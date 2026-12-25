@@ -10,6 +10,7 @@ var normal_load: float = 0.0
 var is_grounded: bool = false
 var contact_position: Vector3 = Vector3.ZERO
 var contact_normal: Vector3 = Vector3.UP
+var surface_friction_scale: float = 1.0
 var steer_angle: float = 0.0
 var slip_ratio: float = 0.0
 var slip_angle: float = 0.0
