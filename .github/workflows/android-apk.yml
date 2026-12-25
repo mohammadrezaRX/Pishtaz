@@ -7,6 +7,7 @@ on:
       - main
       - test/apk-lightweight
       - fix/mobile-camera-controls-visuals-2026-12-25
+      - engineering/overhaul-foundation-2026-12-25
     paths:
       - "project.godot"
       - "scenes/**"
@@ -124,6 +125,16 @@ jobs:
           "$GODOT_BIN" --headless --path . --quit-after 120 2>&1 | tee "$RUNNER_TEMP/godot-smoke.log"
           if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/godot-smoke.log"; then
             echo "::error::Godot gameplay smoke test reported errors."
+            exit 1
+          fi
+
+      - name: Run four-wheel vehicle physics acceptance tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --script res://tests/vehicle_physics_smoke.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-physics-test.log"
+          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/vehicle-physics-test.log"; then
+            echo "::error::Vehicle physics acceptance test reported errors."
             exit 1
           fi
 
