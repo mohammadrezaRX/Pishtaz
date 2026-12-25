@@ -6,14 +6,16 @@ on:
     branches:
       - main
     paths:
-      - "**"
-      - ".github/workflows/android-apk.yml"
+      - "project.godot"
+      - "scenes/**"
+      - "Assets/**"
+      - "export_presets.cfg"
 
 permissions:
   contents: read
 
 concurrency:
-  group: pishtaz-android-${{ github.ref }}
+  group: pishtaz-android-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,8 +28,10 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
-      - name: Checkout project
+      - name: Checkout project (including Git LFS assets)
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
