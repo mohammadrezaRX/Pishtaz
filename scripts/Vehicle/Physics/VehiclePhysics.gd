@@ -24,6 +24,8 @@ var _reverse_input: bool = false
 var _steering_angle: float = 0.0
 var _steering_input_smoothed: float = 0.0
 var _grounded_count: int = 0
+var _abs_active: bool = false
+var _tcs_active: bool = false
 var _vehicle_speed: float = 0.0
 
 func configure(owner_body: RigidBody3D, vehicle_config: VehicleConfig) -> void:
@@ -61,6 +63,8 @@ func _simulate_vehicle(delta: float) -> void:
 	var forward_speed := chassis.linear_velocity.dot(body_forward)
 	_vehicle_speed = chassis.linear_velocity.length()
 	_grounded_count = 0
+	_abs_active = false
+	_tcs_active = false
 
 	for wheel in _wheels:
 		_suspension.update_wheel(chassis, config, wheel, delta)
@@ -125,12 +129,16 @@ func _simulate_vehicle(delta: float) -> void:
 			driven_slip,
 			config.traction_control_enabled and absf(wheel.drive_torque) > 1.0
 		)
+		if tcs_scale < 0.995:
+			_tcs_active = true
 		var drive_torque := wheel.drive_torque * tcs_scale
 		var requested_brake := _brakes.get_wheel_brake_torque(
 			_brake_input, _handbrake_input, wheel.index, config
 		)
 		var braking_slip := wheel.slip_ratio * signf(longitudinal_speed)
 		var abs_scale := _abs.brake_scale(braking_slip, config.abs_enabled)
+		if abs_scale < 0.995:
+			_abs_active = true
 		wheel.brake_torque = requested_brake * abs_scale
 
 		var tire_force := _tyres.calculate_forces(
@@ -195,5 +203,8 @@ func get_debug_data() -> Dictionary:
 		"grounded_wheels": _grounded_count,
 		"steering_angle": _steering_angle,
 		"clutch_engagement": _clutch.engagement,
+		"abs_active": _abs_active,
+		"tcs_active": _tcs_active,
+		"stability_enabled": config.stability_control_enabled,
 		"wheels": wheel_data
 	}
