@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 concurrency:
   group: pishtaz-asset-import
@@ -42,7 +41,6 @@ jobs:
       - name: Commit and push imported assets
         shell: pwsh
         env:
-          GH_TOKEN: \${{ github.token }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -63,11 +61,3 @@ jobs:
           else {
             throw "git diff failed with exit code $diffExit."
           }
-
-      - name: Dispatch Android build after asset import
-        shell: pwsh
-        env:
-          GH_TOKEN: \${{ github.token }}
-        run: |
-          gh workflow run android-apk.yml --ref main
-          if ($LASTEXITCODE -ne 0) { throw 'Could not dispatch the Android APK build.' }
