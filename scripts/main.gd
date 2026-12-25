@@ -205,7 +205,7 @@ func _build_road() -> void:
 	road.add_child(road_shape)
 	road.set_meta("surface_friction", 1.08)
 	var road_physics := PhysicsMaterial.new()
-	road_physics.friction = 1.08
+	road_physics.friction = 1.0
 	road.physics_material_override = road_physics
 
 	var road_surface := MeshInstance3D.new()
