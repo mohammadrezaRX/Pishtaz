@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="VehicleConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/Vehicle/VehicleConfig.gd" id="1_config"]
+
+[resource]
+script = ExtResource("1_config")
+mass = 1450.0
+center_of_mass_offset = Vector3(0, -0.18, 0.04)
+wheelbase = 2.62
+track_width = 1.58
+wheel_radius = 0.34
+suspension_rest_length = 0.42
+suspension_droop = 0.16
+suspension_max_compression = 0.18
+spring_stiffness = 30000.0
+compression_damping = 3900.0
+rebound_damping = 4700.0
+tire_peak_friction = 1.08
+longitudinal_stiffness = 82000.0
+cornering_stiffness = 66000.0
+drive_type = 2
+peak_engine_torque = 265.0
+idle_rpm = 850.0
+redline_rpm = 6800.0
+final_drive = 3.92
+drivetrain_efficiency = 0.88
+service_brake_torque = 2650.0
+handbrake_torque = 3600.0
