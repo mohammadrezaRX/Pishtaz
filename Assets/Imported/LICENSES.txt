@@ -1,10 +1,5 @@
 MODEL SOURCES
-Kenney Racing Kit models: CC0 1.0.
-Source: https://kenney.nl/assets/racing-kit
-Catalogue: https://3d.verdagris.com/
-Includes race-car-red and the racing environment props in Models/Environment.
-
-Generic vehicle alternatives are original Mint models dedicated under CC0 1.0.
+The six generic vehicle models are original Mint models dedicated under CC0 1.0 Universal.
 They are generic vehicle designs, not accurate reproductions of Peugeot, IKCO, or Saipa production cars.
 Source pages:
 - https://mint.gg/free-3d-models/white-car
@@ -13,7 +8,6 @@ Source pages:
 - https://mint.gg/free-3d-models/red-sedan-car
 - https://mint.gg/free-3d-models/yellow-sedan-car
 - https://mint.gg/free-3d-models/orange-sedan-car
-License: CC0 1.0 Universal.
 
 PBR TEXTURES
 All texture packs below are ambientCG, CC0 1.0 Universal, 1K JPG:

@@ -100,13 +100,25 @@ jobs:
           EOF
 
       - name: Validate and import project
+        shell: bash
         run: |
+          set -euo pipefail
           "$GODOT_BIN" --version
-          "$GODOT_BIN" --headless --editor --path . --quit
+          "$GODOT_BIN" --headless --editor --path . --quit 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
+          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/godot-import.log"; then
+            echo "::error::Godot import reported errors."
+            exit 1
+          fi
 
       - name: Run gameplay smoke test
+        shell: bash
         run: |
-          "$GODOT_BIN" --headless --path . --quit-after 120
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --quit-after 120 2>&1 | tee "$RUNNER_TEMP/godot-smoke.log"
+          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/godot-smoke.log"; then
+            echo "::error::Godot gameplay smoke test reported errors."
+            exit 1
+          fi
 
       - name: Export ARM64 Android APK
         run: |

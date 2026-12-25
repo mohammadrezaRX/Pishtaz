@@ -1,13 +1,11 @@
 # Pishtaz asset sources
 
-The Godot project uses source assets from the former WorldEngine `Pishtaz` branch, but does not import the old C++ engine or renderer.
+The Godot prototype reuses selected assets from the former WorldEngine `Pishtaz` asset collection; it does not import the old C++ engine or renderer.
 
-- 17 Kenney racing-kit GLB models for the car and track environment.
-- 6 generic Mint CC0 GLB cars for placeholder traffic/parked vehicles. These are not exact Iranian production-car models.
-- 6 ambientCG 1K PBR texture packs for asphalt, road markings, grass, plaster, concrete, and painted metal.
+- Six Mint CC0 GLB vehicle models are used for the player car and parked traffic. These are generic designs, not exact Iranian production-car models.
+- Six ambientCG 1K PBR texture packs provide asphalt, road markings, grass, plaster, concrete, and painted-metal maps.
+- The current Android-compatible scene uses native Godot meshes for roadside trees, lamps, and fence structures; unsupported compressed Kenney GLBs are excluded from this Godot build.
 
-All imported assets are downloaded and validated by `Tools/install-assets.ps1`, then committed using Git LFS for GLB files. Their licenses and source pages are recorded in `Assets/Imported/LICENSES.txt`.
+The asset installer validates model files and PBR archives before committing them. GLB files are stored using Git LFS. Licenses and source pages are recorded in `Assets/Imported/LICENSES.txt`.
 
-The asset import workflow runs automatically when its installer or source manifest changes. Once import completes, it starts the Android APK workflow.
-
-Import workflow: `.github/workflows/import-assets.yml` downloads and validates the source files, stores GLB binaries with Git LFS, and starts the Godot Android build after import.
+The asset import workflow runs when its installer or source manifest changes. After import, it starts the Android APK workflow.

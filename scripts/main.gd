@@ -3,7 +3,7 @@ extends Node3D
 const PLAYER_CAR_SCRIPT = preload("res://scripts/player_car.gd")
 const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
-const PLAYER_MODEL_PATH := "res://Assets/Imported/Models/Vehicles/race-car-red.glb"
+const PLAYER_MODEL_PATH := "res://Assets/Imported/Models/Vehicles/GenericCC0/red-sedan.glb"
 const PARKED_CAR_MODELS := [
 	"res://Assets/Imported/Models/Vehicles/GenericCC0/white-sedan.glb",
 	"res://Assets/Imported/Models/Vehicles/GenericCC0/beige-sedan.glb",
@@ -122,7 +122,7 @@ func _load_pbr_material(
 	material.albedo_color = Color.WHITE
 	material.roughness = 0.92
 	material.uv1_scale = Vector3(tiling.x, tiling.y, 1.0)
-	material.texture_repeat = BaseMaterial3D.TEXTURE_REPEAT_ENABLED
+	material.texture_repeat = true
 
 	var color_path := base_path + "Color.jpg"
 	assert(ResourceLoader.exists(color_path), "Missing PBR albedo texture: " + color_path)
@@ -259,52 +259,115 @@ func _spawn_parked_car(
 
 
 func _build_roadside_props() -> void:
-	for index in range(8):
-		var z := -154.0 + float(index) * 44.0
-		var tree_path := (
-			"res://Assets/Imported/Models/Environment/tree-pine.glb"
-			if index % 2 == 0
-			else "res://Assets/Imported/Models/Environment/tree-large.glb"
+	var trunk_material := _make_material(Color(0.24, 0.13, 0.065), 0.96)
+	var foliage_material := grass_material.duplicate() as StandardMaterial3D
+	foliage_material.albedo_color = Color(0.48, 0.76, 0.38)
+	var foliage_light := grass_material.duplicate() as StandardMaterial3D
+	foliage_light.albedo_color = Color(0.70, 0.92, 0.48)
+	var lamp_material := _make_material(Color(0.12, 0.15, 0.17), 0.55, 0.45)
+	var lamp_glow := StandardMaterial3D.new()
+	lamp_glow.albedo_color = Color(1.0, 0.82, 0.48)
+	lamp_glow.emission_enabled = true
+	lamp_glow.emission = Color(1.0, 0.68, 0.28)
+	lamp_glow.emission_energy_multiplier = 1.4
+
+	for index in range(9):
+		var z := -164.0 + float(index) * 41.0
+		for side in [-1.0, 1.0]:
+			_spawn_roadside_tree(Vector3(side * 20.0, 0.0, z), trunk_material, foliage_material, foliage_light)
+
+	for index in range(7):
+		var z := -150.0 + float(index) * 48.0
+		for side in [-1.0, 1.0]:
+			_spawn_roadside_lamp(Vector3(side * 14.6, 0.0, z), lamp_material, lamp_glow)
+
+	for side in [-1.0, 1.0]:
+		for segment in range(14):
+			var z := -175.0 + float(segment) * 26.0
+			_add_static_box(
+				"RoadsideFencePost",
+				Vector3(0.16, 1.15, 0.16),
+				Vector3(side * 17.8, 0.58, z),
+				concrete_material
+			)
+		_add_static_box(
+			"RoadsideFenceRail",
+			Vector3(0.16, 0.16, ROAD_LENGTH - 8.0),
+			Vector3(side * 17.8, 0.85, 0.0),
+			concrete_material
 		)
-		for side in [-1.0, 1.0]:
-			_spawn_fitted_prop(
-				tree_path,
-				Vector3(side * 20.0, 0.0, z),
-				Vector3(5.0, 8.5, 5.0),
-				"RoadsideTree"
-			)
-
-	for index in range(6):
-		var z := -142.0 + float(index) * 58.0
-		for side in [-1.0, 1.0]:
-			_spawn_fitted_prop(
-				"res://Assets/Imported/Models/Environment/light-post-modern.glb",
-				Vector3(side * 14.5, 0.0, z),
-				Vector3(0.9, 8.0, 0.9),
-				"RoadsideLight"
-			)
-
-	for index in range(5):
-		var z := -118.0 + float(index) * 58.0
-		for side in [-1.0, 1.0]:
-			_spawn_fitted_prop(
-				"res://Assets/Imported/Models/Environment/fence-straight.glb",
-				Vector3(side * 17.0, 0.0, z),
-				Vector3(5.0, 1.8, 0.8),
-				"RoadsideFence"
-			)
 
 
-func _spawn_fitted_prop(
-	model_path: String,
+func _spawn_roadside_tree(
 	world_position: Vector3,
-	target_size: Vector3,
-	object_name: String
+	trunk_material: Material,
+	foliage_material: Material,
+	foliage_light: Material
 ) -> void:
-	var prop := _instantiate_fitted_model(self, model_path, target_size, object_name)
-	if prop != null:
-		prop.position += world_position
+	var tree := Node3D.new()
+	tree.name = "RoadsideTree"
+	tree.position = world_position
+	add_child(tree)
 
+	var trunk := MeshInstance3D.new()
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.16
+	trunk_mesh.bottom_radius = 0.28
+	trunk_mesh.height = 2.8
+	trunk.mesh = trunk_mesh
+	trunk.position.y = 1.4
+	trunk.material_override = trunk_material
+	tree.add_child(trunk)
+
+	for layer in range(3):
+		var crown := MeshInstance3D.new()
+		var crown_mesh := SphereMesh.new()
+		crown_mesh.radius = 1.0
+		crown_mesh.height = 2.0
+		crown.mesh = crown_mesh
+		var spread := 1.0 - float(layer) * 0.17
+		crown.scale = Vector3(1.65 * spread, 1.35, 1.65 * spread)
+		crown.position.y = 2.65 + float(layer) * 0.72
+		crown.material_override = foliage_material if layer != 1 else foliage_light
+		tree.add_child(crown)
+
+
+func _spawn_roadside_lamp(
+	world_position: Vector3,
+	metal_material: Material,
+	glow_material: Material
+) -> void:
+	var lamp := Node3D.new()
+	lamp.name = "RoadsideLamp"
+	lamp.position = world_position
+	add_child(lamp)
+
+	var pole := MeshInstance3D.new()
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.055
+	pole_mesh.bottom_radius = 0.085
+	pole_mesh.height = 6.2
+	pole.mesh = pole_mesh
+	pole.position.y = 3.1
+	pole.material_override = metal_material
+	lamp.add_child(pole)
+
+	var arm := MeshInstance3D.new()
+	var arm_mesh := BoxMesh.new()
+	arm_mesh.size = Vector3(1.15, 0.09, 0.09)
+	arm.mesh = arm_mesh
+	arm.position = Vector3(-0.5, 6.0, 0.0)
+	arm.material_override = metal_material
+	lamp.add_child(arm)
+
+	var bulb := MeshInstance3D.new()
+	var bulb_mesh := SphereMesh.new()
+	bulb_mesh.radius = 0.18
+	bulb_mesh.height = 0.36
+	bulb.mesh = bulb_mesh
+	bulb.position = Vector3(-1.0, 5.94, 0.0)
+	bulb.material_override = glow_material
+	lamp.add_child(bulb)
 
 func _build_player() -> void:
 	player = CharacterBody3D.new()

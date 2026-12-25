@@ -6,25 +6,8 @@ $modelsRoot = Join-Path $root 'Models'
 $texturesRoot = Join-Path $root 'Textures'
 New-Item -ItemType Directory -Force -Path $modelsRoot, $texturesRoot | Out-Null
 
-# These are the same CC0 model sources/catalogue used by WorldEngine's Pishtaz branch.
+# Godot-compatible CC0 Mint vehicle models used by the current mobile prototype.
 $models = @(
-    @{ Path = 'Vehicles/race-car-red.glb'; Url = 'https://3d.verdagris.com/assets/race-car-red/model.glb'; Source = 'Kenney Racing Kit - Race Car Red' },
-    @{ Path = 'Environment/tree-large.glb'; Url = 'https://3d.verdagris.com/assets/tree-large-racing-kit/model.glb'; Source = 'Kenney Racing Kit - Tree Large' },
-    @{ Path = 'Environment/light-post-modern.glb'; Url = 'https://3d.verdagris.com/assets/light-post-modern/model.glb'; Source = 'Kenney Racing Kit - Light Post Modern' },
-    @{ Path = 'Environment/billboard-low.glb'; Url = 'https://3d.verdagris.com/assets/billboard-low/model.glb'; Source = 'Kenney Racing Kit - Billboard Low' },
-    @{ Path = 'Environment/grand-stand.glb'; Url = 'https://3d.verdagris.com/assets/grand-stand/model.glb'; Source = 'Kenney Racing Kit - Grand Stand' },
-    @{ Path = 'Environment/pits-garage.glb'; Url = 'https://3d.verdagris.com/assets/pits-garage/model.glb'; Source = 'Kenney Racing Kit - Pits Garage' },
-    @{ Path = 'Environment/banner-tower-green.glb'; Url = 'https://3d.verdagris.com/assets/banner-tower-green/model.glb'; Source = 'Kenney Racing Kit - Banner Tower Green' },
-    @{ Path = 'Environment/banner-tower-red.glb'; Url = 'https://3d.verdagris.com/assets/banner-tower-red/model.glb'; Source = 'Kenney Racing Kit - Banner Tower Red' },
-    @{ Path = 'Environment/barrier-wall.glb'; Url = 'https://3d.verdagris.com/assets/barrier-wall/model.glb'; Source = 'Kenney Racing Kit - Barrier Wall' },
-    @{ Path = 'Environment/fence-straight.glb'; Url = 'https://3d.verdagris.com/assets/fence-straight/model.glb'; Source = 'Kenney Racing Kit - Fence Straight' },
-    @{ Path = 'Environment/grand-stand-awning.glb'; Url = 'https://3d.verdagris.com/assets/grand-stand-awning/model.glb'; Source = 'Kenney Racing Kit - Grand Stand Awning' },
-    @{ Path = 'Environment/grand-stand-covered.glb'; Url = 'https://3d.verdagris.com/assets/grand-stand-covered/model.glb'; Source = 'Kenney Racing Kit - Grand Stand Covered' },
-    @{ Path = 'Environment/pits-office-roof.glb'; Url = 'https://3d.verdagris.com/assets/pits-office-roof/model.glb'; Source = 'Kenney Racing Kit - Pits Office Roof' },
-    @{ Path = 'Environment/tent-long.glb'; Url = 'https://3d.verdagris.com/assets/tent-long/model.glb'; Source = 'Kenney Racing Kit - Tent Long' },
-    @{ Path = 'Environment/tent.glb'; Url = 'https://3d.verdagris.com/assets/tent-racing-kit/model.glb'; Source = 'Kenney Racing Kit - Tent' },
-    @{ Path = 'Environment/tree-pine.glb'; Url = 'https://3d.verdagris.com/assets/tree-pine/model.glb'; Source = 'Kenney Toy Car Kit - Tree Pine' },
-    @{ Path = 'Environment/tree-small.glb'; Url = 'https://3d.verdagris.com/assets/tree-small-racing-kit/model.glb'; Source = 'Kenney Racing Kit - Tree Small' },
     @{ Path = 'Vehicles/GenericCC0/white-sedan.glb'; Url = 'https://cdn.mint.gg/owned-artifacts/56957640d078894edc7f75d9aa624ad19cdc2917ba0b2634a60c157ec0c35884'; Source = 'Mint - White Car (CC0 1.0)' },
     @{ Path = 'Vehicles/GenericCC0/beige-sedan.glb'; Url = 'https://cdn.mint.gg/owned-artifacts/87f2d52aeb9a6faae090e6f7262484f90f7bb3572e90dfbfe8fb4d60b31fd77d'; Source = 'Mint - Beige Sedan Car (CC0 1.0)' },
     @{ Path = 'Vehicles/GenericCC0/gray-station-wagon.glb'; Url = 'https://cdn.mint.gg/owned-artifacts/a59d09a355b4f8795de2553823af69845332dc06c9949f6e5d52093811ecf702'; Source = 'Mint - Gray Station Wagon (CC0 1.0)' },
@@ -91,12 +74,7 @@ foreach ($pack in $packs) {
 
 @'
 MODEL SOURCES
-Kenney Racing Kit models: CC0 1.0.
-Source: https://kenney.nl/assets/racing-kit
-Catalogue: https://3d.verdagris.com/
-Includes race-car-red and the racing environment props in Models/Environment.
-
-Generic vehicle alternatives are original Mint models dedicated under CC0 1.0.
+The six generic vehicle models are original Mint models dedicated under CC0 1.0 Universal.
 They are generic vehicle designs, not accurate reproductions of Peugeot, IKCO, or Saipa production cars.
 Source pages:
 - https://mint.gg/free-3d-models/white-car
@@ -105,7 +83,6 @@ Source pages:
 - https://mint.gg/free-3d-models/red-sedan-car
 - https://mint.gg/free-3d-models/yellow-sedan-car
 - https://mint.gg/free-3d-models/orange-sedan-car
-License: CC0 1.0 Universal.
 
 PBR TEXTURES
 All texture packs below are ambientCG, CC0 1.0 Universal, 1K JPG:
