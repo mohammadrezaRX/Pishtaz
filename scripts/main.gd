@@ -1,6 +1,5 @@
 extends Node3D
 
-const PLAYER_CAR_SCRIPT = preload("res://scripts/player_car.gd")
 const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
 const PLAYER_MODEL_PATH := "res://Assets/Imported/Models/Vehicles/GenericCC0/red-sedan.glb"
@@ -13,9 +12,12 @@ const PARKED_CAR_MODELS := [
 	"res://Assets/Imported/Models/Vehicles/GenericCC0/orange-sedan.glb"
 ]
 
-var player: CharacterBody3D
+var player: RigidBody3D
 var follow_camera: Camera3D
 var speed_label: Label
+var debug_label: Label
+var _debug_visible := false
+var _debug_key_was_pressed := false
 var grass_material: StandardMaterial3D
 var asphalt_material: StandardMaterial3D
 var concrete_material: StandardMaterial3D
@@ -41,23 +43,38 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_touch_controls)
 
 
-func _process(delta: float) -> void:
-	if not is_instance_valid(player) or not is_instance_valid(follow_camera):
+func _process(_delta: float) -> void:
+	if not is_instance_valid(player):
 		return
-
-	var forward := -player.global_transform.basis.z.normalized()
-	var speed_ratio := clampf(float(player.call("get_speed_kmh")) / 110.0, 0.0, 1.0)
-	var camera_distance := lerpf(12.5, 15.0, speed_ratio)
-	var camera_height := lerpf(5.2, 5.8, speed_ratio)
-	var desired_position := player.global_position - forward * camera_distance + Vector3.UP * camera_height
-	var follow_weight := 1.0 - exp(-3.8 * delta)
-	follow_camera.global_position = follow_camera.global_position.lerp(desired_position, follow_weight)
-	var look_target := player.global_position + Vector3.UP * 1.0 + forward * 2.2
-	follow_camera.look_at(look_target, Vector3.UP)
-	follow_camera.fov = lerpf(68.0, 76.0, speed_ratio)
 
 	if is_instance_valid(speed_label):
 		speed_label.text = "%03d KM/H" % roundi(float(player.call("get_speed_kmh")))
+
+	var debug_pressed := Input.is_key_pressed(KEY_F3)
+	if debug_pressed and not _debug_key_was_pressed:
+		_debug_visible = not _debug_visible
+		if is_instance_valid(debug_label):
+			debug_label.visible = _debug_visible
+	_debug_key_was_pressed = debug_pressed
+
+	if _debug_visible and is_instance_valid(debug_label):
+		var data: Dictionary = player.call("get_physics_debug_data")
+		var lines := [
+			"RPM: %04d   GEAR: %s" % [roundi(float(data.get("rpm", 0.0))), str(data.get("gear", "-"))],
+			"Grounded wheels: %d/4" % int(data.get("grounded_wheels", 0)),
+			"Steer: %.2f rad" % float(data.get("steering_angle", 0.0))
+		]
+		var wheel_data: Array = data.get("wheels", [])
+		for wheel in wheel_data:
+			lines.append(
+				"W%d  load %4d N  slip %+.2f  comp %.2f m" % [
+					int(wheel.get("index", 0)) + 1,
+					roundi(float(wheel.get("normal_load", 0.0))),
+					float(wheel.get("slip_ratio", 0.0)),
+					float(wheel.get("suspension_compression", 0.0))
+				]
+			)
+		debug_label.text = "\n".join(lines)
 
 
 func _physics_process(_delta: float) -> void:
@@ -65,15 +82,16 @@ func _physics_process(_delta: float) -> void:
 		return
 
 	var steering := 0.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or bool(touch_state["left"]):
+	if bool(touch_state["left"]):
 		steering -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or bool(touch_state["right"]):
+	if bool(touch_state["right"]):
 		steering += 1.0
-
-	var accelerating := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or bool(touch_state["gas"])
-	var braking := Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or bool(touch_state["brake"])
-	player.call("set_drive_input", steering, 1.0 if accelerating else 0.0, 1.0 if braking else 0.0)
-
+	player.call(
+		"set_touch_input",
+		steering,
+		1.0 if bool(touch_state["gas"]) else 0.0,
+		1.0 if bool(touch_state["brake"]) else 0.0
+	)
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
@@ -161,6 +179,10 @@ func _build_ground() -> void:
 	ground_box.size = Vector3(500.0, 0.5, 500.0)
 	ground_shape.shape = ground_box
 	ground.add_child(ground_shape)
+	ground.set_meta("surface_friction", 0.62)
+	var ground_physics := PhysicsMaterial.new()
+	ground_physics.friction = 0.62
+	ground.physics_material_override = ground_physics
 
 	var grass_surface := MeshInstance3D.new()
 	grass_surface.name = "GrassPBRSurface"
@@ -181,6 +203,10 @@ func _build_road() -> void:
 	road_box.size = Vector3(ROAD_WIDTH, 0.24, ROAD_LENGTH)
 	road_shape.shape = road_box
 	road.add_child(road_shape)
+	road.set_meta("surface_friction", 1.08)
+	var road_physics := PhysicsMaterial.new()
+	road_physics.friction = 1.08
+	road.physics_material_override = road_physics
 
 	var road_surface := MeshInstance3D.new()
 	road_surface.name = "AsphaltPBRSurface"
@@ -374,22 +400,26 @@ func _spawn_roadside_lamp(
 	lamp.add_child(bulb)
 
 func _build_player() -> void:
-	player = CharacterBody3D.new()
+	player = RigidBody3D.new()
 	player.name = "PlayerCar"
-	player.set_script(PLAYER_CAR_SCRIPT)
-	player.position = Vector3(0.0, 0.12, 145.0)
+	player.set_script(load("res://scripts/Vehicle/VehicleController.gd"))
+	player.position = Vector3(0.0, 0.96, 145.0)
+	player.mass = 1450.0
+	player.can_sleep = false
+	player.continuous_cd = true
 	add_child(player)
 
 	var collider := CollisionShape3D.new()
 	var collision_box := BoxShape3D.new()
-	collision_box.size = Vector3(2.2, 1.4, 4.5)
+	collision_box.size = Vector3(1.95, 0.62, 4.15)
 	collider.shape = collision_box
-	collider.position.y = 0.70
+	collider.position = Vector3.ZERO
 	player.add_child(collider)
 
-	_instantiate_fitted_model(
+	var player_visual := _instantiate_fitted_model(
 		player, PLAYER_MODEL_PATH, Vector3(2.12, 1.52, 4.35), "PlayerCarModel"
 	)
+	player_visual.position.y -= 0.76
 
 
 func _instantiate_fitted_model(
@@ -465,11 +495,9 @@ func _get_model_bounds(model_root: Node3D) -> AABB:
 func _build_camera() -> void:
 	follow_camera = Camera3D.new()
 	follow_camera.name = "ChaseCamera"
-	follow_camera.fov = 72.0
+	follow_camera.set_script(load("res://scripts/Vehicle/Camera/ChaseCamera.gd"))
 	add_child(follow_camera)
-	follow_camera.global_position = player.global_position + Vector3(0.0, 5.4, 12.0)
-	follow_camera.look_at(player.global_position + Vector3(0.0, 0.9, 0.0), Vector3.UP)
-	follow_camera.current = true
+	follow_camera.call("set_target", player)
 
 
 func _build_hud() -> void:
@@ -493,6 +521,15 @@ func _build_hud() -> void:
 	speed_label.add_theme_constant_override("shadow_offset_y", 2)
 	overlay.add_child(speed_label)
 
+	debug_label = Label.new()
+	debug_label.name = "VehicleTelemetry"
+	debug_label.position = Vector2(24.0, 68.0)
+	debug_label.size = Vector2(340.0, 220.0)
+	debug_label.add_theme_font_size_override("font_size", 13)
+	debug_label.add_theme_color_override("font_color", Color(0.82, 0.95, 1.0))
+	debug_label.visible = false
+	overlay.add_child(debug_label)
+
 	var hint := Label.new()
 	hint.text = "PISHTAZ  |  FREE DRIVE"
 	hint.anchor_left = 0.5
@@ -506,10 +543,10 @@ func _build_hud() -> void:
 	hint.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.9))
 	overlay.add_child(hint)
 
-	_create_touch_button(overlay, "◀", "right", 0.0, 24.0, 144.0)
-	_create_touch_button(overlay, "▶", "left", 0.0, 160.0, 280.0)
-	_create_touch_button(overlay, "BRAKE", "brake", 1.0, -280.0, -148.0)
-	_create_touch_button(overlay, "GAS", "gas", 1.0, -132.0, -12.0)
+	_create_touch_button(overlay, "◀", "left", 0.0, 24.0, 136.0)
+	_create_touch_button(overlay, "▶", "right", 0.0, 148.0, 260.0)
+	_create_touch_button(overlay, "BRAKE", "brake", 1.0, -260.0, -136.0)
+	_create_touch_button(overlay, "GAS", "gas", 1.0, -124.0, -12.0)
 
 
 func _create_touch_button(
