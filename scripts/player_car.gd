@@ -54,6 +54,13 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
-	if get_slide_collision_count() > 0 and absf(_speed) > 2.0 and _impact_cooldown <= 0.0:
+	var hit_side_obstacle := false
+	for collision_index in range(get_slide_collision_count()):
+		var collision := get_slide_collision(collision_index)
+		if absf(collision.get_normal().y) < 0.65:
+			hit_side_obstacle = true
+			break
+
+	if hit_side_obstacle and absf(_speed) > 2.0 and _impact_cooldown <= 0.0:
 		_speed *= 0.72
 		_impact_cooldown = 0.28
