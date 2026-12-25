@@ -128,6 +128,16 @@ jobs:
             exit 1
           fi
 
+      - name: Audit imported GLB vehicle assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --script res://tests/asset_audit.gd 2>&1 | tee "$RUNNER_TEMP/asset-audit.log"
+          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/asset-audit.log"; then
+            echo "::error::GLB asset audit reported errors."
+            exit 1
+          fi
+
       - name: Run four-wheel vehicle physics acceptance tests
         shell: bash
         run: |
