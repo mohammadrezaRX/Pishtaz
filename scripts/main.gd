@@ -60,17 +60,27 @@ func _process(_delta: float) -> void:
 	if _debug_visible and is_instance_valid(debug_label):
 		var data: Dictionary = player.call("get_physics_debug_data")
 		var lines := [
-			"RPM: %04d   GEAR: %s" % [roundi(float(data.get("rpm", 0.0))), str(data.get("gear", "-"))],
+			"RPM: %04d   GEAR: %s   CLUTCH: %d%%" % [
+				roundi(float(data.get("rpm", 0.0))),
+				str(data.get("gear", "-")),
+				roundi(float(data.get("clutch_engagement", 0.0)) * 100.0)
+			],
+			"ABS: %s   TCS: %s   ESC: %s" % [
+				"ACTIVE" if bool(data.get("abs_active", false)) else "READY",
+				"ACTIVE" if bool(data.get("tcs_active", false)) else "READY",
+				"ON" if bool(data.get("stability_enabled", false)) else "OFF"
+			],
 			"Grounded wheels: %d/4" % int(data.get("grounded_wheels", 0)),
 			"Steer: %.2f rad" % float(data.get("steering_angle", 0.0))
 		]
 		var wheel_data: Array = data.get("wheels", [])
 		for wheel in wheel_data:
 			lines.append(
-				"W%d  load %4d N  slip %+.2f  comp %.2f m" % [
+				"W%d load %4dN slip %+.2f angle %+.2f comp %.2fm" % [
 					int(wheel.get("index", 0)) + 1,
 					roundi(float(wheel.get("normal_load", 0.0))),
 					float(wheel.get("slip_ratio", 0.0)),
+					float(wheel.get("slip_angle", 0.0)),
 					float(wheel.get("suspension_compression", 0.0))
 				]
 			)
