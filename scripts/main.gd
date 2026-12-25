@@ -38,7 +38,7 @@ func _process(delta: float) -> void:
 	follow_camera.look_at(player.global_position + Vector3(0.0, 0.9, 0.0), Vector3.UP)
 
 	if is_instance_valid(speed_label):
-		speed_label.text = "%03d KM/H" % roundi(player.get_speed_kmh())
+		speed_label.text = "%03d KM/H" % roundi(float(player.call("get_speed_kmh")))
 
 
 func _physics_process(_delta: float) -> void:
@@ -53,7 +53,7 @@ func _physics_process(_delta: float) -> void:
 
 	var accelerating := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or bool(touch_state["gas"])
 	var braking := Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or bool(touch_state["brake"])
-	player.set_drive_input(steering, 1.0 if accelerating else 0.0, 1.0 if braking else 0.0)
+	player.call("set_drive_input", steering, 1.0 if accelerating else 0.0, 1.0 if braking else 0.0)
 
 
 func _build_environment() -> void:
