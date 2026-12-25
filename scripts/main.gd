@@ -45,11 +45,16 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(player) or not is_instance_valid(follow_camera):
 		return
 
-	var desired_position := player.global_position + player.global_transform.basis * Vector3(0.0, 5.4, 12.0)
-	follow_camera.global_position = follow_camera.global_position.lerp(
-		desired_position, 1.0 - exp(-4.5 * delta)
-	)
-	follow_camera.look_at(player.global_position + Vector3(0.0, 0.9, 0.0), Vector3.UP)
+	var forward := -player.global_transform.basis.z.normalized()
+	var speed_ratio := clampf(float(player.call("get_speed_kmh")) / 110.0, 0.0, 1.0)
+	var camera_distance := lerpf(12.5, 15.0, speed_ratio)
+	var camera_height := lerpf(5.2, 5.8, speed_ratio)
+	var desired_position := player.global_position - forward * camera_distance + Vector3.UP * camera_height
+	var follow_weight := 1.0 - exp(-3.8 * delta)
+	follow_camera.global_position = follow_camera.global_position.lerp(desired_position, follow_weight)
+	var look_target := player.global_position + Vector3.UP * 1.0 + forward * 2.2
+	follow_camera.look_at(look_target, Vector3.UP)
+	follow_camera.fov = lerpf(68.0, 76.0, speed_ratio)
 
 	if is_instance_valid(speed_label):
 		speed_label.text = "%03d KM/H" % roundi(float(player.call("get_speed_kmh")))
@@ -260,10 +265,8 @@ func _spawn_parked_car(
 
 func _build_roadside_props() -> void:
 	var trunk_material := _make_material(Color(0.24, 0.13, 0.065), 0.96)
-	var foliage_material := grass_material.duplicate() as StandardMaterial3D
-	foliage_material.albedo_color = Color(0.48, 0.76, 0.38)
-	var foliage_light := grass_material.duplicate() as StandardMaterial3D
-	foliage_light.albedo_color = Color(0.70, 0.92, 0.48)
+	var foliage_material := _make_material(Color(0.16, 0.38, 0.17), 0.94)
+	var foliage_light := _make_material(Color(0.24, 0.49, 0.20), 0.94)
 	var lamp_material := _make_material(Color(0.12, 0.15, 0.17), 0.55, 0.45)
 	var lamp_glow := StandardMaterial3D.new()
 	lamp_glow.albedo_color = Color(1.0, 0.82, 0.48)
@@ -321,13 +324,14 @@ func _spawn_roadside_tree(
 
 	for layer in range(3):
 		var crown := MeshInstance3D.new()
-		var crown_mesh := SphereMesh.new()
-		crown_mesh.radius = 1.0
-		crown_mesh.height = 2.0
+		var crown_mesh := CylinderMesh.new()
+		crown_mesh.top_radius = 0.04
+		crown_mesh.bottom_radius = 1.35 - float(layer) * 0.18
+		crown_mesh.height = 2.35
 		crown.mesh = crown_mesh
-		var spread := 1.0 - float(layer) * 0.17
-		crown.scale = Vector3(1.65 * spread, 1.35, 1.65 * spread)
-		crown.position.y = 2.65 + float(layer) * 0.72
+		var spread := 1.0 - float(layer) * 0.12
+		crown.scale = Vector3(spread, 1.0, spread)
+		crown.position.y = 2.75 + float(layer) * 0.62
 		crown.material_override = foliage_material if layer != 1 else foliage_light
 		tree.add_child(crown)
 
