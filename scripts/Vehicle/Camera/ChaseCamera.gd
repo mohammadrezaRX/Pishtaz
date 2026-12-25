@@ -12,8 +12,8 @@ class_name PishtazChaseCamera
 var _orbit_yaw: float = 0.0
 var _orbit_pitch: float = 0.16
 var _look_input := Vector2.ZERO
-var _last_target_position := Vector3.ZERO
 var _initialized: bool = false
+var _last_forward_speed: float = 0.0
 
 func set_target(value: Node3D) -> void:
 	target = value
@@ -31,7 +31,12 @@ func _process(delta: float) -> void:
 	if target is RigidBody3D:
 		velocity = (target as RigidBody3D).linear_velocity
 	var forward_speed := velocity.dot(-target.global_transform.basis.z)
+	var longitudinal_acceleration := 0.0
+	if _initialized and delta > 0.0001:
+		longitudinal_acceleration = (forward_speed - _last_forward_speed) / delta
+	_last_forward_speed = forward_speed
 	var speed_ratio := clampf(absf(forward_speed) / 42.0, 0.0, 1.0)
+	_poll_camera_input()
 	_orbit_yaw -= _look_input.x * delta * 1.8
 	_orbit_pitch = clampf(_orbit_pitch + _look_input.y * delta * 1.2, -0.08, 0.58)
 
@@ -42,8 +47,9 @@ func _process(delta: float) -> void:
 		forward = Vector3.FORWARD
 	forward = forward.normalized().rotated(up, _orbit_yaw)
 
-	var distance := base_distance + speed_ratio * 2.2
-	var height := base_height + speed_ratio * 0.55
+	var surge := clampf(longitudinal_acceleration / 12.0, -1.0, 1.0)
+	var distance := base_distance + speed_ratio * 2.2 + maxf(surge, 0.0) * 0.55
+	var height := base_height + speed_ratio * 0.55 + maxf(surge, 0.0) * 0.18 - maxf(-surge, 0.0) * 0.12
 	var pitch_height := tan(_orbit_pitch) * distance * 0.45
 	var look_target := target.global_position + up * 0.95 + forward * 1.8
 	var desired_position := target.global_position - forward * distance + up * (height + pitch_height)
@@ -71,7 +77,26 @@ func _process(delta: float) -> void:
 		desired_transform = desired_transform.looking_at(look_target, up)
 		global_transform = global_transform.interpolate_with(desired_transform, rotation_weight)
 
-	fov = lerpf(base_fov, base_fov + 7.0, speed_ratio)
+	var cinematic_fov := clampf(speed_ratio * 7.0 + maxf(surge, 0.0) * 1.5, 0.0, 9.0)
+	fov = lerpf(base_fov, base_fov + cinematic_fov, 0.75)
+
+func _poll_camera_input() -> void:
+	var keyboard := Vector2.ZERO
+	if Input.is_key_pressed(KEY_J):
+		keyboard.x -= 1.0
+	if Input.is_key_pressed(KEY_L):
+		keyboard.x += 1.0
+	if Input.is_key_pressed(KEY_I):
+		keyboard.y -= 1.0
+	if Input.is_key_pressed(KEY_K):
+		keyboard.y += 1.0
+	var gamepad := Vector2.ZERO
+	var connected := Input.get_connected_joypads()
+	if not connected.is_empty():
+		var joypad_id: int = connected[0]
+		gamepad.x = Input.get_joy_axis(joypad_id, JOY_AXIS_RIGHT_X)
+		gamepad.y = Input.get_joy_axis(joypad_id, JOY_AXIS_RIGHT_Y)
+	_look_input = (keyboard + gamepad).limit_length(1.0)
 
 func set_look_input(value: Vector2) -> void:
 	_look_input = value.limit_length(1.0)
