@@ -10,16 +10,20 @@ on:
       - "scenes/**"
       - "Assets/**"
       - "export_presets.cfg"
+  workflow_run:
+    workflows: ["Pishtaz Asset Import"]
+    types: [completed]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pishtaz-android-\${{ github.ref }}
+  group: pishtaz-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-android:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     name: Build Android APK (Godot 4.8)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
