@@ -1,8 +1,6 @@
 extends Node
 class_name VehiclePhysics
 
-const DEFAULT_CONFIG = preload("res://scripts/Vehicle/VehicleConfig.gd")
-
 var chassis: RigidBody3D
 var config: VehicleConfig
 var _wheels: Array[VehicleWheelState] = []
@@ -75,7 +73,7 @@ func _simulate_vehicle(delta: float) -> void:
 	if not driven_indices.is_empty():
 		average_driven_omega /= float(driven_indices.size())
 
-	_transmission.select_reverse(_reverse_input)
+	_transmission.select_reverse(_reverse_input and absf(forward_speed) < 1.5)
 	_transmission.update(_engine.rpm, delta, config)
 	var gear_ratio := _transmission.get_ratio(config)
 	_engine.set_gear_ratio(gear_ratio)
@@ -103,7 +101,7 @@ func _simulate_vehicle(delta: float) -> void:
 
 		var front_wheel := wheel.index < 2
 		wheel.steer_angle = steering_angles[wheel.index] if front_wheel else 0.0
-		var wheel_forward := (-body_basis.z).rotated(body_up, wheel.steer_angle).normalized()
+		var wheel_forward := (-body_basis.z).rotated(body_up, -wheel.steer_angle).normalized()
 		var contact_normal := wheel.contact_normal.normalized()
 		wheel_forward = (wheel_forward - contact_normal * wheel_forward.dot(contact_normal)).normalized()
 		if wheel_forward.length_squared() < 0.001:
