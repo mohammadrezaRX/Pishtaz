@@ -506,8 +506,8 @@ func _build_hud() -> void:
 	hint.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.9))
 	overlay.add_child(hint)
 
-	_create_touch_button(overlay, "◀", "left", 0.0, 24.0, 144.0)
-	_create_touch_button(overlay, "▶", "right", 0.0, 160.0, 280.0)
+	_create_touch_button(overlay, "◀", "right", 0.0, 24.0, 144.0)
+	_create_touch_button(overlay, "▶", "left", 0.0, 160.0, 280.0)
 	_create_touch_button(overlay, "BRAKE", "brake", 1.0, -280.0, -148.0)
 	_create_touch_button(overlay, "GAS", "gas", 1.0, -132.0, -12.0)
 
