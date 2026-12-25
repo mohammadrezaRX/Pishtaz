@@ -1,0 +1,55 @@
+extends RefCounted
+class_name VehicleSuspension
+
+func update_wheel(
+	chassis: RigidBody3D,
+	config: VehicleConfig,
+	wheel: VehicleWheelState,
+	delta: float
+) -> void:
+	var chassis_up := chassis.global_transform.basis.y.normalized()
+	var mount_world: Vector3 = chassis.global_transform * config.wheel_positions[wheel.index]
+	var ray_length := config.suspension_rest_length + config.suspension_droop + config.wheel_radius
+	var ray_end := mount_world - chassis_up * ray_length
+	var query := PhysicsRayQueryParameters3D.create(mount_world, ray_end)
+	query.collision_mask = chassis.collision_mask
+	query.exclude = [chassis.get_rid()]
+	query.collide_with_areas = false
+	var hit := chassis.get_world_3d().direct_space_state.intersect_ray(query)
+
+	wheel.is_grounded = not hit.is_empty()
+	wheel.normal_load = 0.0
+	if hit.is_empty():
+		wheel.previous_compression = move_toward(wheel.previous_compression, 0.0, delta * 2.5)
+		wheel.suspension_compression = 0.0
+		wheel.suspension_length = config.suspension_rest_length + config.suspension_droop
+		return
+
+	var contact: Vector3 = hit["position"]
+	var distance := mount_world.distance_to(contact)
+	var suspension_length := clampf(
+		distance - config.wheel_radius,
+		0.0,
+		config.suspension_rest_length + config.suspension_droop
+	)
+	var compression := clampf(
+		config.suspension_rest_length - suspension_length,
+		0.0,
+		config.suspension_max_compression
+	)
+	var compression_velocity := (compression - wheel.previous_compression) / maxf(delta, 0.0001)
+	var damping := config.compression_damping if compression_velocity >= 0.0 else config.rebound_damping
+	var spring_force := maxf(0.0, config.spring_stiffness * compression + damping * compression_velocity)
+	var contact_normal: Vector3 = hit["normal"].normalized()
+	var force_direction := chassis_up
+	if force_direction.dot(contact_normal) < 0.15:
+		force_direction = contact_normal
+
+	chassis.apply_force(force_direction * spring_force, contact - chassis.global_position)
+
+	wheel.previous_compression = compression
+	wheel.suspension_compression = compression
+	wheel.suspension_length = suspension_length
+	wheel.normal_load = spring_force
+	wheel.contact_position = contact
+	wheel.contact_normal = contact_normal
