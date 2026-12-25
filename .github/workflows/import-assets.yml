@@ -1,0 +1,73 @@
+name: Pishtaz Asset Import
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Tools/install-assets.ps1"
+      - ".gitattributes"
+      - ".github/workflows/import-assets.yml"
+      - "ASSET_SOURCES.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: pishtaz-asset-import
+  cancel-in-progress: false
+
+jobs:
+  import-assets:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Pishtaz
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          lfs: true
+
+      - name: Install Git LFS
+        shell: pwsh
+        run: |
+          git lfs install
+          if ($LASTEXITCODE -ne 0) { throw 'Git LFS initialization failed.' }
+
+      - name: Download and validate CC0 assets
+        shell: pwsh
+        run: ./Tools/install-assets.ps1
+
+      - name: Commit and push imported assets
+        shell: pwsh
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- Assets/Imported
+          git diff --cached --quiet
+          $diffExit = $LASTEXITCODE
+          if ($diffExit -eq 0) {
+            Write-Host 'All imported assets are already present.'
+          }
+          elseif ($diffExit -eq 1) {
+            git commit -m 'Import CC0 racing models and PBR assets'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not commit imported assets.' }
+            git lfs push origin HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Could not upload imported Git LFS objects.' }
+            git push origin HEAD:main
+            if ($LASTEXITCODE -ne 0) { throw 'Could not push imported assets to main.' }
+          }
+          else {
+            throw "git diff failed with exit code $diffExit."
+          }
+
+      - name: Dispatch Android build after asset import
+        shell: pwsh
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          gh workflow run android-apk.yml --ref main
+          if ($LASTEXITCODE -ne 0) { throw 'Could not dispatch the Android APK build.' }
