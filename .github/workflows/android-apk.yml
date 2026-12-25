@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - test/apk-lightweight
+      - fix/mobile-camera-controls-visuals-2026-12-25
     paths:
       - "project.godot"
       - "scenes/**"
