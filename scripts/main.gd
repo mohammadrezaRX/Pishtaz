@@ -3,10 +3,22 @@ extends Node3D
 const PLAYER_CAR_SCRIPT = preload("res://scripts/player_car.gd")
 const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
+const PLAYER_MODEL_PATH := "res://Assets/Imported/Models/Vehicles/race-car-red.glb"
+const PARKED_CAR_MODELS := [
+	"res://Assets/Imported/Models/Vehicles/GenericCC0/white-sedan.glb",
+	"res://Assets/Imported/Models/Vehicles/GenericCC0/beige-sedan.glb",
+	"res://Assets/Imported/Models/Vehicles/GenericCC0/gray-station-wagon.glb",
+	"res://Assets/Imported/Models/Vehicles/GenericCC0/red-sedan.glb",
+	"res://Assets/Imported/Models/Vehicles/GenericCC0/yellow-sedan.glb",
+	"res://Assets/Imported/Models/Vehicles/GenericCC0/orange-sedan.glb"
+]
 
 var player: CharacterBody3D
 var follow_camera: Camera3D
 var speed_label: Label
+var grass_material: StandardMaterial3D
+var asphalt_material: StandardMaterial3D
+var concrete_material: StandardMaterial3D
 var touch_state: Dictionary = {
 	"left": false,
 	"right": false,
@@ -16,11 +28,13 @@ var touch_state: Dictionary = {
 
 
 func _ready() -> void:
+	_prepare_materials()
 	_build_environment()
 	_build_ground()
 	_build_road()
 	_build_road_markings()
 	_build_parked_cars()
+	_build_roadside_props()
 	_build_player()
 	_build_camera()
 	_build_hud()
@@ -84,6 +98,53 @@ func _build_environment() -> void:
 	add_child(sunlight)
 
 
+func _prepare_materials() -> void:
+	grass_material = _load_pbr_material(
+		"Grass001", "Grass001", Vector2(125.0, 125.0)
+	)
+	asphalt_material = _load_pbr_material(
+		"Asphalt033", "Asphalt033", Vector2(22.0, ROAD_LENGTH)
+	)
+	concrete_material = _load_pbr_material(
+		"Concrete034", "Concrete034", Vector2(3.0, ROAD_LENGTH)
+	)
+
+
+func _load_pbr_material(
+	folder_name: String,
+	texture_prefix: String,
+	tiling: Vector2
+) -> StandardMaterial3D:
+	var base_path := "res://Assets/Imported/Textures/%s/%s_1K-JPG_" % [
+		folder_name, texture_prefix
+	]
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.roughness = 0.92
+	material.uv1_scale = Vector3(tiling.x, tiling.y, 1.0)
+	material.texture_repeat = BaseMaterial3D.TEXTURE_REPEAT_ENABLED
+
+	var color_path := base_path + "Color.jpg"
+	assert(ResourceLoader.exists(color_path), "Missing PBR albedo texture: " + color_path)
+	material.albedo_texture = load(color_path) as Texture2D
+
+	var normal_path := base_path + "NormalGL.jpg"
+	if ResourceLoader.exists(normal_path):
+		material.normal_texture = load(normal_path) as Texture2D
+		material.normal_enabled = material.normal_texture != null
+
+	var roughness_path := base_path + "Roughness.jpg"
+	if ResourceLoader.exists(roughness_path):
+		material.roughness_texture = load(roughness_path) as Texture2D
+
+	var ao_path := base_path + "AmbientOcclusion.jpg"
+	if ResourceLoader.exists(ao_path):
+		material.ao_texture = load(ao_path) as Texture2D
+		material.ao_enabled = material.ao_texture != null
+
+	return material
+
+
 func _build_ground() -> void:
 	var ground := StaticBody3D.new()
 	ground.name = "GrassGround"
@@ -96,13 +157,14 @@ func _build_ground() -> void:
 	ground_shape.shape = ground_box
 	ground.add_child(ground_shape)
 
-	var grass_mesh := MeshInstance3D.new()
-	var grass_box := BoxMesh.new()
-	grass_box.size = Vector3(500.0, 0.5, 500.0)
-	grass_mesh.mesh = grass_box
-	grass_mesh.material_override = _make_material(Color(0.20, 0.36, 0.17), 1.0)
-	ground.add_child(grass_mesh)
-
+	var grass_surface := MeshInstance3D.new()
+	grass_surface.name = "GrassPBRSurface"
+	var grass_plane := PlaneMesh.new()
+	grass_plane.size = Vector2(500.0, 500.0)
+	grass_surface.mesh = grass_plane
+	grass_surface.position.y = 0.255
+	grass_surface.material_override = grass_material
+	ground.add_child(grass_surface)
 
 func _build_road() -> void:
 	var road := StaticBody3D.new()
@@ -115,21 +177,31 @@ func _build_road() -> void:
 	road_shape.shape = road_box
 	road.add_child(road_shape)
 
-	var road_mesh := MeshInstance3D.new()
-	var road_surface := BoxMesh.new()
-	road_surface.size = Vector3(ROAD_WIDTH, 0.24, ROAD_LENGTH)
-	road_mesh.mesh = road_surface
-	road_mesh.material_override = _make_material(Color(0.085, 0.095, 0.11), 0.94)
-	road.add_child(road_mesh)
+	var road_surface := MeshInstance3D.new()
+	road_surface.name = "AsphaltPBRSurface"
+	var road_plane := PlaneMesh.new()
+	road_plane.size = Vector2(ROAD_WIDTH, ROAD_LENGTH)
+	road_surface.mesh = road_plane
+	road_surface.position.y = 0.125
+	road_surface.material_override = asphalt_material
+	road.add_child(road_surface)
 
 	for side in [-1.0, 1.0]:
 		_add_static_box(
-			"RoadEdgeCurb",
+			"ConcreteRoadCurb",
 			Vector3(0.42, 0.48, ROAD_LENGTH),
-			Vector3(side * 11.0, 0.28, 0.0),
-			_make_material(Color(0.48, 0.50, 0.49), 0.92)
+			Vector3(side * 11.0, 0.26, 0.0),
+			concrete_material
 		)
 
+		var shoulder := MeshInstance3D.new()
+		shoulder.name = "ConcreteRoadsideShoulder"
+		var shoulder_plane := PlaneMesh.new()
+		shoulder_plane.size = Vector2(2.8, ROAD_LENGTH)
+		shoulder.mesh = shoulder_plane
+		shoulder.position = Vector3(side * 12.75, 0.006, 0.0)
+		shoulder.material_override = concrete_material
+		add_child(shoulder)
 
 func _build_road_markings() -> void:
 	var line_material := _make_material(Color(0.88, 0.89, 0.84), 0.85)
@@ -152,23 +224,21 @@ func _build_road_markings() -> void:
 
 
 func _build_parked_cars() -> void:
-	var paint_colors: Array[Color] = [
-		Color(0.78, 0.80, 0.82),
-		Color(0.10, 0.24, 0.43),
-		Color(0.60, 0.13, 0.10),
-		Color(0.18, 0.20, 0.21),
-		Color(0.78, 0.62, 0.24),
-		Color(0.23, 0.34, 0.28)
-	]
-
 	for index in range(6):
 		var left_z := -112.0 + float(index) * 43.0
 		var right_z := -91.0 + float(index) * 43.0
-		_spawn_parked_car(-7.35, left_z, paint_colors[index % paint_colors.size()], false)
-		_spawn_parked_car(7.35, right_z, paint_colors[(index + 2) % paint_colors.size()], true)
+		var left_model: String = PARKED_CAR_MODELS[index % PARKED_CAR_MODELS.size()]
+		var right_model: String = PARKED_CAR_MODELS[(index + 2) % PARKED_CAR_MODELS.size()]
+		_spawn_parked_car(-7.35, left_z, left_model, false)
+		_spawn_parked_car(7.35, right_z, right_model, true)
 
 
-func _spawn_parked_car(x: float, z: float, paint_color: Color, face_backwards: bool) -> void:
+func _spawn_parked_car(
+	x: float,
+	z: float,
+	model_path: String,
+	face_backwards: bool
+) -> void:
 	var parked_car := StaticBody3D.new()
 	parked_car.name = "ParkedCar"
 	parked_car.position = Vector3(x, 0.12, z)
@@ -183,7 +253,57 @@ func _spawn_parked_car(x: float, z: float, paint_color: Color, face_backwards: b
 	collider.position.y = 0.70
 	parked_car.add_child(collider)
 
-	_build_car_visual(parked_car, paint_color)
+	_instantiate_fitted_model(
+		parked_car, model_path, Vector3(2.12, 1.48, 4.35), "ParkedCarModel"
+	)
+
+
+func _build_roadside_props() -> void:
+	for index in range(8):
+		var z := -154.0 + float(index) * 44.0
+		var tree_path := (
+			"res://Assets/Imported/Models/Environment/tree-pine.glb"
+			if index % 2 == 0
+			else "res://Assets/Imported/Models/Environment/tree-large.glb"
+		)
+		for side in [-1.0, 1.0]:
+			_spawn_fitted_prop(
+				tree_path,
+				Vector3(side * 20.0, 0.0, z),
+				Vector3(5.0, 8.5, 5.0),
+				"RoadsideTree"
+			)
+
+	for index in range(6):
+		var z := -142.0 + float(index) * 58.0
+		for side in [-1.0, 1.0]:
+			_spawn_fitted_prop(
+				"res://Assets/Imported/Models/Environment/light-post-modern.glb",
+				Vector3(side * 14.5, 0.0, z),
+				Vector3(0.9, 8.0, 0.9),
+				"RoadsideLight"
+			)
+
+	for index in range(5):
+		var z := -118.0 + float(index) * 58.0
+		for side in [-1.0, 1.0]:
+			_spawn_fitted_prop(
+				"res://Assets/Imported/Models/Environment/fence-straight.glb",
+				Vector3(side * 17.0, 0.0, z),
+				Vector3(5.0, 1.8, 0.8),
+				"RoadsideFence"
+			)
+
+
+func _spawn_fitted_prop(
+	model_path: String,
+	world_position: Vector3,
+	target_size: Vector3,
+	object_name: String
+) -> void:
+	var prop := _instantiate_fitted_model(self, model_path, target_size, object_name)
+	if prop != null:
+		prop.position += world_position
 
 
 func _build_player() -> void:
@@ -200,68 +320,80 @@ func _build_player() -> void:
 	collider.position.y = 0.70
 	player.add_child(collider)
 
-	_build_car_visual(player, Color(0.10, 0.34, 0.78))
+	_instantiate_fitted_model(
+		player, PLAYER_MODEL_PATH, Vector3(2.12, 1.52, 4.35), "PlayerCarModel"
+	)
 
 
-func _build_car_visual(parent: Node3D, paint_color: Color) -> void:
-	var paint := _make_material(paint_color, 0.42, 0.12)
-	var glass := _make_material(Color(0.055, 0.12, 0.17), 0.18, 0.22)
-	var rubber := _make_material(Color(0.025, 0.029, 0.033), 0.92)
-	var rim := _make_material(Color(0.56, 0.59, 0.61), 0.34, 0.68)
-	var dark_trim := _make_material(Color(0.045, 0.052, 0.058), 0.7)
-	var headlamp := _make_material(Color(0.94, 0.91, 0.72), 0.25)
-	var tail_lamp := _make_material(Color(0.72, 0.035, 0.025), 0.3)
+func _instantiate_fitted_model(
+	parent: Node3D,
+	model_path: String,
+	target_size: Vector3,
+	object_name: String
+) -> Node3D:
+	assert(ResourceLoader.exists(model_path), "Missing 3D model asset: " + model_path)
+	var packed_scene := load(model_path) as PackedScene
+	assert(packed_scene != null, "Could not import GLB model: " + model_path)
 
-	_add_box(parent, "CarBody", Vector3(1.92, 0.58, 4.18), Vector3(0.0, 0.64, 0.0), paint)
-	_add_box(parent, "Cabin", Vector3(1.57, 0.72, 2.12), Vector3(0.0, 1.20, 0.16), paint)
-	_add_box(parent, "Roof", Vector3(1.42, 0.08, 1.12), Vector3(0.0, 1.60, 0.16), paint)
+	var visual_root := Node3D.new()
+	visual_root.name = object_name
+	parent.add_child(visual_root)
 
-	_add_box(parent, "FrontWindshield", Vector3(1.38, 0.42, 0.055),
-		Vector3(0.0, 1.27, -0.82), glass).rotation.x = -0.42
-	_add_box(parent, "RearWindshield", Vector3(1.34, 0.40, 0.055),
-		Vector3(0.0, 1.27, 1.12), glass).rotation.x = 0.42
+	var model_instance := packed_scene.instantiate()
+	assert(model_instance is Node3D, "GLB root must be Node3D: " + model_path)
+	visual_root.add_child(model_instance)
 
-	for side in [-1.0, 1.0]:
-		_add_box(parent, "SideWindow", Vector3(0.045, 0.39, 1.12),
-			Vector3(side * 0.795, 1.32, 0.15), glass)
-		_add_box(parent, "Mirror", Vector3(0.18, 0.13, 0.25),
-			Vector3(side * 0.98, 1.16, -0.62), paint)
+	var bounds := _get_model_bounds(visual_root)
+	assert(
+		bounds.size.x > 0.001 and bounds.size.y > 0.001 and bounds.size.z > 0.001,
+		"Model has invalid mesh bounds: " + model_path
+	)
 
-		for axle in [-1.0, 1.0]:
-			var wheel := MeshInstance3D.new()
-			var tire_mesh := CylinderMesh.new()
-			tire_mesh.top_radius = 0.42
-			tire_mesh.bottom_radius = 0.42
-			tire_mesh.height = 0.34
-			tire_mesh.radial_segments = 20
-			wheel.mesh = tire_mesh
-			wheel.position = Vector3(side * 0.98, 0.42, axle * 1.34)
-			wheel.rotation.z = PI / 2.0
-			wheel.material_override = rubber
-			parent.add_child(wheel)
+	var scale_x := target_size.x / bounds.size.x
+	var scale_y := target_size.y / bounds.size.y
+	var scale_z := target_size.z / bounds.size.z
+	var uniform_scale := minf(scale_x, minf(scale_y, scale_z))
+	visual_root.scale = Vector3.ONE * uniform_scale
+	var center := bounds.get_center()
+	visual_root.position = Vector3(
+		-center.x * uniform_scale,
+		-bounds.position.y * uniform_scale + 0.025,
+		-center.z * uniform_scale
+	)
+	return visual_root
 
-			var wheel_rim := MeshInstance3D.new()
-			var rim_mesh := CylinderMesh.new()
-			rim_mesh.top_radius = 0.22
-			rim_mesh.bottom_radius = 0.22
-			rim_mesh.height = 0.355
-			rim_mesh.radial_segments = 16
-			wheel_rim.mesh = rim_mesh
-			wheel_rim.position = wheel.position
-			wheel_rim.rotation.z = PI / 2.0
-			wheel_rim.material_override = rim
-			parent.add_child(wheel_rim)
 
-	_add_box(parent, "FrontBumper", Vector3(1.88, 0.16, 0.16), Vector3(0.0, 0.39, -2.12), dark_trim)
-	_add_box(parent, "RearBumper", Vector3(1.88, 0.16, 0.16), Vector3(0.0, 0.39, 2.12), dark_trim)
-	_add_box(parent, "FrontGrille", Vector3(0.72, 0.22, 0.045), Vector3(0.0, 0.68, -2.105), dark_trim)
+func _get_model_bounds(model_root: Node3D) -> AABB:
+	var mesh_nodes := model_root.find_children("*", "MeshInstance3D", true, false)
+	if model_root is MeshInstance3D:
+		mesh_nodes.push_front(model_root)
 
-	for side in [-1.0, 1.0]:
-		_add_box(parent, "Headlight", Vector3(0.36, 0.17, 0.055),
-			Vector3(side * 0.64, 0.76, -2.12), headlamp)
-		_add_box(parent, "TailLight", Vector3(0.34, 0.19, 0.055),
-			Vector3(side * 0.66, 0.77, 2.12), tail_lamp)
+	var result := AABB()
+	var has_bounds := false
+	var root_inverse := model_root.global_transform.affine_inverse()
 
+	for node in mesh_nodes:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+
+		var mesh_bounds := mesh_instance.get_aabb()
+		var mesh_to_root := root_inverse * mesh_instance.global_transform
+		for corner_index in range(8):
+			var corner := Vector3(
+				mesh_bounds.position.x if (corner_index & 1) == 0 else mesh_bounds.end.x,
+				mesh_bounds.position.y if (corner_index & 2) == 0 else mesh_bounds.end.y,
+				mesh_bounds.position.z if (corner_index & 4) == 0 else mesh_bounds.end.z
+			)
+			var point := mesh_to_root * corner
+			if has_bounds:
+				result = result.expand(point)
+			else:
+				result = AABB(point, Vector3.ZERO)
+				has_bounds = true
+
+	assert(has_bounds, "GLB contains no MeshInstance3D nodes: " + model_root.name)
+	return result
 
 func _build_camera() -> void:
 	follow_camera = Camera3D.new()
@@ -307,10 +439,10 @@ func _build_hud() -> void:
 	hint.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.9))
 	overlay.add_child(hint)
 
-	_create_touch_button(overlay, "◀", "left", 0.0, 24.0, 104.0)
-	_create_touch_button(overlay, "▶", "right", 0.0, 112.0, 192.0)
-	_create_touch_button(overlay, "BRAKE", "brake", 1.0, -196.0, -108.0)
-	_create_touch_button(overlay, "GAS", "gas", 1.0, -100.0, -12.0)
+	_create_touch_button(overlay, "◀", "left", 0.0, 24.0, 144.0)
+	_create_touch_button(overlay, "▶", "right", 0.0, 160.0, 280.0)
+	_create_touch_button(overlay, "BRAKE", "brake", 1.0, -280.0, -148.0)
+	_create_touch_button(overlay, "GAS", "gas", 1.0, -132.0, -12.0)
 
 
 func _create_touch_button(
@@ -329,21 +461,21 @@ func _create_touch_button(
 	button.anchor_bottom = 1.0
 	button.offset_left = left_offset
 	button.offset_right = right_offset
-	button.offset_top = -108.0
-	button.offset_bottom = -22.0
+	button.offset_top = -130.0
+	button.offset_bottom = -18.0
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 19 if button_text.length() <= 2 else 14)
+	button.add_theme_font_size_override("font_size", 34 if button_text.length() <= 2 else 17)
 
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.035, 0.055, 0.075, 0.78)
-	normal.set_corner_radius_all(14)
-	normal.set_border_width_all(1)
-	normal.border_color = Color(0.82, 0.88, 0.91, 0.45)
+	normal.bg_color = Color(0.025, 0.045, 0.065, 0.82)
+	normal.set_corner_radius_all(20)
+	normal.set_border_width_all(2)
+	normal.border_color = Color(0.82, 0.90, 0.96, 0.62)
 	var pressed := StyleBoxFlat.new()
-	pressed.bg_color = Color(0.10, 0.34, 0.58, 0.92)
-	pressed.set_corner_radius_all(14)
-	pressed.set_border_width_all(2)
-	pressed.border_color = Color(0.9, 0.95, 1.0, 0.9)
+	pressed.bg_color = Color(0.08, 0.36, 0.62, 0.96)
+	pressed.set_corner_radius_all(20)
+	pressed.set_border_width_all(3)
+	pressed.border_color = Color(0.94, 0.98, 1.0, 0.98)
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", normal)
 	button.add_theme_stylebox_override("pressed", pressed)
@@ -351,7 +483,6 @@ func _create_touch_button(
 	button.button_down.connect(_set_touch_state.bind(action, true))
 	button.button_up.connect(_set_touch_state.bind(action, false))
 	parent.add_child(button)
-
 
 func _set_touch_state(action: String, pressed: bool) -> void:
 	touch_state[action] = pressed
