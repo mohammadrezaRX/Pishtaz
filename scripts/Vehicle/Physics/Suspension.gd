@@ -19,6 +19,7 @@ func update_wheel(
 
 	wheel.is_grounded = not hit.is_empty()
 	wheel.normal_load = 0.0
+	wheel.surface_friction_scale = 1.0
 	if hit.is_empty():
 		wheel.previous_compression = move_toward(wheel.previous_compression, 0.0, delta * 2.5)
 		wheel.suspension_compression = 0.0
@@ -41,6 +42,9 @@ func update_wheel(
 	var damping := config.compression_damping if compression_velocity >= 0.0 else config.rebound_damping
 	var spring_force := maxf(0.0, config.spring_stiffness * compression + damping * compression_velocity)
 	var contact_normal: Vector3 = hit["normal"].normalized()
+	var collider: Object = hit["collider"]
+	if collider is Node and collider.has_meta("surface_friction"):
+		wheel.surface_friction_scale = clampf(float(collider.get_meta("surface_friction")), 0.2, 1.8)
 	var force_direction := chassis_up
 	if force_direction.dot(contact_normal) < 0.15:
 		force_direction = contact_normal
