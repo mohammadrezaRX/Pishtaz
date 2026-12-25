@@ -9,6 +9,11 @@ const MODEL_PATHS := [
 	"res://Assets/Imported/Models/Vehicles/GenericCC0/yellow-sedan.glb"
 ]
 
+func _texture_info(texture: Texture2D) -> String:
+	if texture == null:
+		return "-"
+	return "%s:%dx%d" % [texture.resource_path.get_file(), texture.get_width(), texture.get_height()]
+
 func _initialize() -> void:
 	call_deferred("_audit_models")
 
@@ -92,6 +97,17 @@ func _audit_models() -> void:
 							base_material.metallic,
 							base_material.roughness,
 							str(base_material.albedo_color)
+						]
+					)
+					print(
+						"ASSET_TEXTURES file=%s albedo=%s normal=%s metallic=%s roughness=%s ao=%s"
+						% [
+							path.get_file(),
+							_texture_info(base_material.albedo_texture),
+							_texture_info(base_material.normal_texture),
+							_texture_info(base_material.metallic_texture),
+							_texture_info(base_material.roughness_texture),
+							_texture_info(base_material.ao_texture)
 						]
 					)
 
