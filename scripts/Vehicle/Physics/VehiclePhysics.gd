@@ -23,6 +23,7 @@ var _brake_input: float = 0.0
 var _handbrake_input: float = 0.0
 var _reverse_input: bool = false
 var _steering_angle: float = 0.0
+var _steering_input_smoothed: float = 0.0
 var _grounded_count: int = 0
 var _vehicle_speed: float = 0.0
 
@@ -82,13 +83,12 @@ func _simulate_vehicle(delta: float) -> void:
 
 	var total_drive_torque := _engine.output_torque * gear_ratio * config.final_drive * config.drivetrain_efficiency
 	var drive_torques := _differential.distribute_torque(total_drive_torque, config)
-	var steering_angles := _steering.get_wheel_angles(_steering_input, forward_speed, config)
-	var smoothed_steering := clampf(
-		_steering_input * lerpf(config.max_steering_angle, config.high_speed_steering_angle, clampf(absf(forward_speed) / 42.0, 0.0, 1.0)),
-		-config.max_steering_angle,
-		config.max_steering_angle
-	)
-	_steering_angle = move_toward(_steering_angle, smoothed_steering, config.steering_response * delta)
+	var speed_steering_ratio := clampf(absf(forward_speed) / 42.0, 0.0, 1.0)
+	var max_steer_at_speed := lerpf(config.max_steering_angle, config.high_speed_steering_angle, speed_steering_ratio)
+	var target_steering_angle := _steering_input * max_steer_at_speed
+	_steering_angle = move_toward(_steering_angle, target_steering_angle, config.steering_response * delta)
+	_steering_input_smoothed = _steering_angle / maxf(max_steer_at_speed, 0.001)
+	var steering_angles := _steering.get_wheel_angles(_steering_input_smoothed, forward_speed, config)
 
 	var body_up := body_basis.y.normalized()
 	for wheel in _wheels:
@@ -131,13 +131,12 @@ func _simulate_vehicle(delta: float) -> void:
 		var abs_scale := _abs.brake_scale(wheel.slip_ratio, config.abs_enabled)
 		wheel.brake_torque = requested_brake * abs_scale
 
-		var surface_scale := _get_surface_friction_scale(wheel.contact_position)
 		var tire_force := _tyres.calculate_forces(
 			wheel.slip_ratio,
 			wheel.slip_angle,
 			wheel.normal_load,
 			config,
-			surface_scale
+			wheel.surface_friction_scale
 		)
 		wheel.longitudinal_force = tire_force.x
 		wheel.lateral_force = tire_force.y
@@ -167,17 +166,11 @@ func _simulate_vehicle(delta: float) -> void:
 		if correction.length_squared() > 0.0:
 			chassis.apply_torque(correction)
 
-func _get_surface_friction_scale(contact_position: Vector3) -> float:
-	var query := PhysicsPointQueryParameters3D.new()
-	query.position = contact_position + Vector3.UP * 0.04
-	query.collision_mask = chassis.collision_mask
-	query.collide_with_areas = false
-	var hits := chassis.get_world_3d().direct_space_state.intersect_point(query, 4)
-	for hit in hits:
-		var collider: Object = hit.get("collider")
-		if collider is Node and collider.has_meta("surface_friction"):
-			return clampf(float(collider.get_meta("surface_friction")), 0.2, 1.8)
-	return 1.0
+func shift_up() -> void:
+	_transmission.shift_up(config)
+
+func shift_down() -> void:
+	_transmission.shift_down()
 
 func get_debug_data() -> Dictionary:
 	var wheel_data: Array[Dictionary] = []
