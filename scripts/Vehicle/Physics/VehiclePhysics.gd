@@ -7,6 +7,7 @@ var _wheels: Array[VehicleWheelState] = []
 var _suspension := VehicleSuspension.new()
 var _tyres := VehicleTireModel.new()
 var _engine := VehicleEngine.new()
+var _clutch := VehicleClutch.new()
 var _transmission := VehicleTransmission.new()
 var _differential := VehicleDifferential.new()
 var _brakes := VehicleBrakeSystem.new()
@@ -79,7 +80,8 @@ func _simulate_vehicle(delta: float) -> void:
 	_engine.set_gear_ratio(gear_ratio)
 	_engine.update(_throttle_input, average_driven_omega, config, delta)
 
-	var total_drive_torque := _engine.output_torque * gear_ratio * config.final_drive * config.drivetrain_efficiency
+	var clutch_engagement := _clutch.update(forward_speed, _throttle_input)
+	var total_drive_torque := _engine.output_torque * clutch_engagement * gear_ratio * config.final_drive * config.drivetrain_efficiency
 	var drive_torques := _differential.distribute_torque(total_drive_torque, config)
 	var speed_steering_ratio := clampf(absf(forward_speed) / 42.0, 0.0, 1.0)
 	var max_steer_at_speed := lerpf(config.max_steering_angle, config.high_speed_steering_angle, speed_steering_ratio)
@@ -118,15 +120,17 @@ func _simulate_vehicle(delta: float) -> void:
 		wheel.slip_ratio = clampf(slip_ratio, -3.0, 3.0)
 		wheel.slip_angle = clampf(slip_angle, -1.2, 1.2)
 
+		var driven_slip := wheel.slip_ratio * signf(wheel.drive_torque)
 		var tcs_scale := _traction_control.torque_scale(
-			wheel.slip_ratio,
-			config.traction_control_enabled and wheel.drive_torque * _throttle_input > 0.0
+			driven_slip,
+			config.traction_control_enabled and absf(wheel.drive_torque) > 1.0
 		)
 		var drive_torque := wheel.drive_torque * tcs_scale
 		var requested_brake := _brakes.get_wheel_brake_torque(
 			_brake_input, _handbrake_input, wheel.index, config
 		)
-		var abs_scale := _abs.brake_scale(wheel.slip_ratio, config.abs_enabled)
+		var braking_slip := wheel.slip_ratio * signf(longitudinal_speed)
+		var abs_scale := _abs.brake_scale(braking_slip, config.abs_enabled)
 		wheel.brake_torque = requested_brake * abs_scale
 
 		var tire_force := _tyres.calculate_forces(
@@ -190,5 +194,6 @@ func get_debug_data() -> Dictionary:
 		"gear": -1 if _transmission.reverse_selected else _transmission.gear_index + 1,
 		"grounded_wheels": _grounded_count,
 		"steering_angle": _steering_angle,
+		"clutch_engagement": _clutch.engagement,
 		"wheels": wheel_data
 	}
