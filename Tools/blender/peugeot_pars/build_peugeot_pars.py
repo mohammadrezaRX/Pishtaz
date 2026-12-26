@@ -168,7 +168,7 @@ def materials():
     """Automotive PBR material library; keep each optical/physical part distinct."""
     return {
       "paint": mat("BODY | metallic blue basecoat + clearcoat",
-          (0.035, 0.115, 0.225, 1), .78, .22, coat=.72, coat_rough=.075, ior=1.5),
+          (0.035, 0.115, 0.225, 1), .76, .265, coat=.54, coat_rough=.12, ior=1.5),
       "paint_accent": mat("BODY | dark metallic accent",
           (0.018, 0.027, 0.040, 1), .68, .25, coat=.42, coat_rough=.10),
       "black": mat("TRIM | textured satin polymer",(.009,.013,.018,1),.08,.48),
@@ -349,13 +349,22 @@ def create_panels(m):
         [(0,1,2,3)],m["paint"],.012)
     trunk["customization_slot"]="trunk"
 
+    # Subtle stamped hood character lines follow the hood crown.
+    for side in (-1,1):
+      line("PANEL_HoodCrease_"+str(side),
+        [(1.02,side*.27,.925),(1.42,side*.285,.895),
+         (1.78,side*.295,.855),(2.08,side*.29,.825)],
+        .006,m["paint_accent"])
+    line("PANEL_TrunkEdge",
+      [(-2.04,-.48,.805),(-2.04,.48,.805)],.006,m["paint_accent"])
+
     # Panel shut-lines, handles and a continuous shoulder character line.
     for side in (-1,1):
       y=side*.902
       for idx,(x0,x1) in enumerate(((-.98,-.08),(-.02,.88))):
         line("SEAM_Door_%s_%s"%(side,idx),
           [(x0,y,.91),(x0+.025,y,.48),((x0+x1)*.5,y,.40),(x1-.025,y,.48),(x1,y,.90)],
-          .0055,m["black"])
+          .0038,m["black"])
         cube("HANDLE_Door_%s_%s"%(side,idx),
           ((x0+x1)*.5,side*.91,.82),(.16,.024,.035),m["chrome"],.01)
       line("BODY_ShoulderLine_"+str(side),
@@ -363,7 +372,7 @@ def create_panels(m):
          (.68,side*.905,.75),(1.58,side*.86,.705)],.010,m["paint_accent"])
       line("TRIM_LowerSill_"+str(side),
         [(-1.28,side*.89,.30),(-.50,side*.925,.285),(.42,side*.925,.285),(1.28,side*.88,.31)],
-        .025,m["black"])
+        .012,m["black"])
       # Separate arch lips follow the corrected wheel-opening profile.
       for axle_x in WHEEL_X:
         arch_points=[]
@@ -371,7 +380,7 @@ def create_panels(m):
           ax=axle_x-.49+(.98*step/24)
           arch_points.append((ax,side*.899,arch_floor(ax)+.012))
         lip=line("TRIM_WheelArch_%s_%s"%(side,"F" if axle_x>0 else "R"),
-          arch_points,.012,m["paint_accent"])
+          arch_points,.008,m["paint_accent"])
         lip["component"]="wheel_arch_trim"
       # Small fender vents are decorative, not functional openings.
       for j in range(3):
@@ -389,29 +398,42 @@ def create_panels(m):
     sphere("BADGE_Front",(2.337,0,.625),(.012,.075,.052),m["chrome"])
 
     for side in (-1,1):
-      # Layered projector lamps: outer lens, reflector, projector and DRL strip.
-      h=sphere("LIGHT_HeadlampHousing_"+str(side),(2.145,side*.59,.78),(.105,.245,.085),m["black"])
-      h["customization_slot"]="headlight"
-      sphere("LIGHT_HeadlampLens_"+str(side),(2.205,side*.59,.785),(.035,.205,.064),m["white"])
-      sphere("LIGHT_Reflector_"+str(side),(2.230,side*.59,.785),(.018,.145,.043),m["lamp_inner"])
-      sphere("LIGHT_Projector_"+str(side),(2.250,side*.54,.785),(.018,.055,.042),m["headlight_emit"])
+      # Recessed rectangular projector assembly with a clear outer lens.
+      housing=cube("LIGHT_HeadlampHousing_"+str(side),
+        (2.145,side*.59,.78),(.105,.39,.17),m["black"],.045)
+      housing["customization_slot"]="headlight"
+      lens=cube("LIGHT_HeadlampLens_"+str(side),
+        (2.207,side*.59,.78),(.025,.335,.12),m["white"],.032)
+      lens["component"]="headlamp_lens"
+      cube("LIGHT_Reflector_"+str(side),
+        (2.222,side*.59,.78),(.008,.255,.075),m["lamp_inner"],.022)
+      sphere("LIGHT_Projector_"+str(side),
+        (2.228,side*.54,.785),(.012,.045,.038),m["headlight_emit"])
       line("LIGHT_DRL_"+str(side),
-        [(2.242,side*.70,.822),(2.250,side*.62,.835),(2.250,side*.46,.835)],.010,m["drl_emit"])
-      sphere("LIGHT_Indicator_"+str(side),(2.18,side*.77,.70),(.045,.06,.035),m["amber"])
+        [(2.222,side*.735,.825),(2.225,side*.64,.832),(2.225,side*.47,.832)],
+        .009,m["drl_emit"])
+      cube("LIGHT_Indicator_"+str(side),
+        (2.205,side*.81,.70),(.028,.075,.052),m["amber"],.018)
       line("LIGHT_IndicatorLED_"+str(side),
-        [(2.225,side*.78,.69),(2.23,side*.73,.69)],.008,m["indicator_emit"])
+        [(2.222,side*.82,.69),(2.223,side*.77,.69)],.006,m["indicator_emit"])
 
-      # Rear lamp cluster has separate red lens, brake and reverse elements.
-      t=sphere("LIGHT_TailHousing_"+str(side),(-2.13,side*.61,.77),(.085,.245,.11),m["black"])
-      t["customization_slot"]="taillight"
-      sphere("LIGHT_TailLens_"+str(side),(-2.185,side*.61,.775),(.035,.205,.082),m["red"])
+      # Flush rear lamp cluster: dark housing, red lens and separate functions.
+      tail=cube("LIGHT_TailHousing_"+str(side),
+        (-2.145,side*.61,.77),(.13,.37,.20),m["black"],.045)
+      tail["customization_slot"]="taillight"
+      cube("LIGHT_TailLens_"+str(side),
+        (-2.207,side*.61,.775),(.025,.315,.15),m["red"],.032)
       line("LIGHT_BrakeBar_"+str(side),
-        [(-2.222,side*.75,.80),(-2.225,side*.61,.80),(-2.222,side*.47,.80)],.012,m["brake_emit"])
-      sphere("LIGHT_Reverse_"+str(side),(-2.223,side*.55,.735),(.012,.045,.025),m["reverse_emit"])
+        [(-2.224,side*.75,.80),(-2.225,side*.61,.80),(-2.224,side*.47,.80)],
+        .010,m["brake_emit"])
+      cube("LIGHT_Reverse_"+str(side),
+        (-2.222,side*.55,.735),(.015,.065,.035),m["reverse_emit"],.012)
 
       # Real mirror optic is a distinct reflective piece, not just a painted shell.
       cube("MIRROR_Stem_"+str(side),(.72,side*.88,1.12),(.12,.09,.045),m["black"],.02)
-      sphere("MIRROR_Housing_"+str(side),(.78,side*.96,1.15),(.13,.085,.065),m["paint"])
+      mirror_shell=cube("MIRROR_Housing_"+str(side),
+        (.78,side*.96,1.15),(.18,.16,.12),m["paint"],.055)
+      mirror_shell["customization_slot"]="side_mirror"
       # Mirror glass is angled to face rearward as well as outward.
       mx,my,mz=.835,side*1.015,1.15
       ux,uy=.058,side*.040
@@ -568,7 +590,7 @@ def create_wheels(m):
 
 def create_interior(m):
     cube("INTERIOR_Floor",(-.02,0,.73),(2.40,1.35,.10),m["interior"],.04)
-    cube("INTERIOR_Dashboard",(.83,0,1.03),(.30,1.28,.20),m["interior"],.055)
+    cube("INTERIOR_Dashboard",(.83,0,.99),(.28,1.24,.12),m["interior"],.045)
     cube("INTERIOR_CenterConsole",(.30,0,.91),(.72,.34,.13),m["interior"],.035)
     for side in (-1,1):
       cube("SEAT_FrontBase_"+str(side),(.28,side*.39,.88),(.48,.42,.14),m["seat"],.07)
@@ -590,8 +612,8 @@ def preview_setup():
     cam=bpy.context.object; cam.name="PREVIEW_Camera"; cam.data.lens=52
     look_at(cam,(0,0,.78)); bpy.context.scene.camera=cam
     for i,(loc,power,size) in enumerate([
-        ((4.5,-4.5,6.5),1850,5),((-4,2.8,5),1450,4),((0,5,3.2),1050,3),
-        ((-1,-5,2.6),650,2.5)]):
+        ((4.5,-4.5,6.5),1250,7),((-4,2.8,5),1050,6),((0,5,3.2),760,5),
+        ((-1,-5,2.6),430,4)]):
       bpy.ops.object.light_add(type="AREA",location=loc)
       l=bpy.context.object; l.name="PREVIEW_AreaLight_"+str(i)
       l.data.energy=power; l.data.shape="DISK"; l.data.size=size
