@@ -102,7 +102,6 @@ def materials():
     mats = {
         "paint": material("Pars | OEM solid glacier white basecoat", (.90, .905, .91), .065, .205, .54, .16),
         "paint_dark": material("Pars | white paint edge shadow", (.77, .785, .79), .045, .235, .34, .18),
-        "paint_shadow": material("Pars | white paint shaded bodywork", (.68, .69, .70), .035, .275, .25, .20),
         "glass": material("Pars | green smoke safety glazing", (.012, .030, .034), .12, .13, .22, .10, .16),
         "glass_edge": material("Pars | black glass ceramic frit", (.004, .006, .007), .02, .38),
         "rubber": material("Pars | tyre sidewall rubber", (.009, .011, .012), .0, .86),
@@ -256,7 +255,7 @@ def build_curved_end_skin(name, center_x, front_sign, z_levels, half_widths, mat
             cc = d + 1
             face = (a, b, cc, d)
             faces.append(face if front_sign > 0 else tuple(reversed(face)))
-    obj = mesh_object(name, verts, faces, mat, smooth=True, solidify=.018)
+    obj = mesh_object(name, verts, faces, mat, smooth=True, solidify=.003)
     obj["surface_profile"] = "curved full-width pressed end closure"
     return obj
 
@@ -423,8 +422,12 @@ def build_lower_body(m):
                 b = a + len(rows)
                 face = (a, b, b + 1, a + 1)
                 faces.append(face if side > 0 else tuple(reversed(face)))
-        panel = mesh_object("Body_Side_Skin_" + str(side), verts, faces, m["paint"])
+        panel = mesh_object("Body_Side_Skin_" + str(side), verts, faces, m["paint"], solidify=.004)
+        edge = panel.modifiers.new("Soft stamped panel edge", "BEVEL")
+        edge.width = .0015
+        edge.segments = 2
         panel["surface"] = "formed side skin with wheel-arch boundary and shoulder crown"
+        panel["construction"] = "241 longitudinal stations x 17 cross-section rows"
 
     # Hood and boot top surfaces are lofted across width with a shallow crown.
     def make_deck(name, x_start, x_end):
@@ -445,7 +448,10 @@ def build_lower_body(m):
                 a = i * len(ys) + j
                 b = a + len(ys)
                 faces.append((a, b, b + 1, a + 1))
-        mesh_object(name, verts, faces, m["paint"])
+        deck = mesh_object(name, verts, faces, m["paint"], solidify=.003)
+        edge = deck.modifiers.new("Hood and boot edge radius", "BEVEL")
+        edge.width = .0015
+        edge.segments = 2
     make_deck("Panel_Hood_Main", .91, LENGTH * .5)
     make_deck("Panel_Trunk_Main", -LENGTH * .5, -1.16)
 
@@ -483,7 +489,7 @@ def build_greenhouse(m):
             a = i * 5 + j
             b = a + 5
             faces.append((a, b, b + 1, a + 1))
-    mesh_object("Body_Roof_Crowned", verts, faces, m["paint"])
+    mesh_object("Body_Roof_Crowned", verts, faces, m["paint"], solidify=.003)
 
     for side in (-1, 1):
         # A/C pillars and a strong central B-pillar.
@@ -1067,6 +1073,8 @@ def build_preview():
                 space = area.spaces.active
                 space.shading.type = "MATERIAL"
                 space.shading.color_type = "MATERIAL"
+                space.shading.use_scene_lights = True
+                space.shading.use_scene_world = True
                 space.shading.show_cavity = True
                 space.region_3d.view_perspective = "PERSP"
                 space.region_3d.view_location = (0, 0, .72)
