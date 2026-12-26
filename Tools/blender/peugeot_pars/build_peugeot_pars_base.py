@@ -302,7 +302,17 @@ def setup_preview():
     bpy.ops.mesh.primitive_plane_add(size=200); floor=bpy.context.object
     floor.name="Preview_Ground"; floor["pars_preview_asset"]=True
     floor.data.materials.append(mat("Preview floor",(.045,.05,.06),0,.7))
-    s=bpy.context.scene; s.render.engine="BLENDER_EEVEE_NEXT"; s.render.resolution_x=1500; s.render.resolution_y=900; s.render.resolution_percentage=100
+    s=bpy.context.scene
+    # Blender 4.0.x exposes BLENDER_EEVEE; Blender 4.2+ uses BLENDER_EEVEE_NEXT.
+    # Select only an engine identifier actually registered by this Blender build.
+    available_engines={item.identifier for item in s.render.bl_rna.properties["engine"].enum_items}
+    if "BLENDER_EEVEE_NEXT" in available_engines:
+        s.render.engine="BLENDER_EEVEE_NEXT"
+    elif "BLENDER_EEVEE" in available_engines:
+        s.render.engine="BLENDER_EEVEE"
+    else:
+        s.render.engine="BLENDER_WORKBENCH"
+    s.render.resolution_x=1500; s.render.resolution_y=900; s.render.resolution_percentage=100
     s.render.image_settings.file_format="PNG"
     try: s.view_settings.view_transform="AgX"
     except: pass
