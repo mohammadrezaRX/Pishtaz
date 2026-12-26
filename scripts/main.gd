@@ -18,6 +18,7 @@ var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "bra
 
 var _mobile_mode := false
 var _debug_refresh_accumulator := 0.0
+var _last_displayed_speed := -1
 
 func _ready() -> void:
 	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
@@ -38,7 +39,10 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	if is_instance_valid(speed_label):
-		speed_label.text = "%03d KM/H" % roundi(float(player.call("get_speed_kmh")))
+		var displayed_speed := roundi(float(player.call("get_speed_kmh")))
+		if displayed_speed != _last_displayed_speed:
+			speed_label.text = "%03d KM/H" % displayed_speed
+			_last_displayed_speed = displayed_speed
 	var pressed := Input.is_key_pressed(KEY_F3)
 	if pressed and not _debug_key_was_pressed:
 		_set_debug_panel_visible(not _debug_visible)
