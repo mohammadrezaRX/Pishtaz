@@ -63,7 +63,7 @@ jobs:
           assert len(tyres) == 4, "Expected four built tyres, found {}".format(len(tyres))
           for axle in ("Front","Rear"):
               for side in ("Left","Right"):
-                  tire = bpy.data.objects["Tire_{}_{ }".format(axle,side)] if False else bpy.data.objects["Tire_{}_{}".format(axle,side)]
+                  tire = bpy.data.objects["Tire_{}_{}".format(axle,side)]
                   spin = bpy.data.objects["Wheel_{}_{}_SpinPivot".format(axle,side)]
                   assert tire.parent == spin, "Tyre is not parented to its spin pivot: {}".format(tire.name)
           camera = scene.camera
