@@ -55,6 +55,7 @@ jobs:
           from mathutils import Vector
 
           scene = bpy.context.scene
+          wheel_center_z = 0.31075  # 185/65 R15 nominal outer radius in metres
           root = bpy.data.objects.get("PEUGEOT_PARS_BASE")
           assert root is not None, "Vehicle root missing; refusing to render a partial scene"
           assert root.get("review_scene_validation") == "passed", "Scene validation did not complete"
@@ -117,9 +118,9 @@ jobs:
 
               # Aim at the front side's centre-cap face and tyre shoulder.
               for label,sample in (
-                  ("hub_cap",Vector((1.338,-.833,WHEEL_CENTER_Z))),
-                  ("tyre_shoulder",Vector((1.338,-.814,WHEEL_CENTER_Z+.245))),
-                  ("tyre_outer_side",Vector((1.338,-.8175,WHEEL_CENTER_Z+.0))),
+                  ("hub_cap",Vector((1.338,-.833,wheel_center_z))),
+                  ("tyre_shoulder",Vector((1.338,-.814,wheel_center_z+.245))),
+                  ("tyre_outer_side",Vector((1.338,-.8175,wheel_center_z+.0))),
               ):
                   ray=(sample-camera.location).normalized()
                   found,hit_loc,hit_n,hit_i,hit_obj,hit_m=scene.ray_cast(
