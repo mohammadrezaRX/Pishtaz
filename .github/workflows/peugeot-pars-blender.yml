@@ -1,12 +1,13 @@
 name: Peugeot Pars Blender Asset
 
 on:
-  push:
-    branches:
-      - assets/blender-peugeot-pars-2026-12-26
-    paths:
-      - "Tools/blender/peugeot_pars/**"
-      - ".github/workflows/peugeot-pars-blender.yml"
+  workflow_dispatch:
+    inputs:
+      final_approved:
+        description: "Explicit approval to create the final BLEND/GLB output files"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +18,7 @@ concurrency:
 
 jobs:
   build-and-validate:
+    if: inputs.final_approved == true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -40,7 +42,7 @@ jobs:
           PISHTAZ_RENDER_PREVIEW: "1"
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py
+          xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py -- --final-export
           test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_White_Base.blend
           test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_White_Base.glb
           test -s Tools/blender/peugeot_pars/output/manifest.json
