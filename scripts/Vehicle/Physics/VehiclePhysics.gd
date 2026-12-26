@@ -38,11 +38,14 @@ var _right_normal_load := 0.0
 var _longitudinal_acceleration := 0.0
 var _lateral_acceleration := 0.0
 var _previous_linear_velocity := Vector3.ZERO
+var _gravity_vector := Vector3(0.0, -9.8, 0.0)
 var _has_previous_velocity := false
 
 func configure(owner: RigidBody3D, vehicle_config: VehicleConfig) -> void:
 	chassis = owner
 	config = vehicle_config
+	var gravity_direction: Vector3 = ProjectSettings.get_setting("physics/3d/default_gravity_vector", Vector3.DOWN)
+	_gravity_vector = gravity_direction.normalized() * float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 	_wheels.clear()
 	for i in range(4):
 		var wheel := VehicleWheelState.new()
@@ -277,13 +280,7 @@ func _update_chassis_acceleration(delta: float, forward: Vector3, right: Vector3
 		chassis.linear_velocity - _previous_linear_velocity
 	) / maxf(delta, 0.0001)
 	# Remove gravity before resolving chassis acceleration in its local road plane.
-	var gravity_direction: Vector3 = ProjectSettings.get_setting(
-		"physics/3d/default_gravity_vector", Vector3.DOWN
-	)
-	var gravity_vector := gravity_direction.normalized() * float(
-		ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
-	)
-	var tire_plane_acceleration := world_acceleration - gravity_vector
+	var tire_plane_acceleration := world_acceleration - _gravity_vector
 	_longitudinal_acceleration = clampf(
 		tire_plane_acceleration.dot(forward), -18.0, 18.0
 	)
