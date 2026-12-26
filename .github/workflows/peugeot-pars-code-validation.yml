@@ -73,6 +73,20 @@ jobs:
               scene.render.filepath = "/tmp/peugeot-pars-review-" + label + ".png"
               bpy.ops.render.render(write_still=True)
               print("REVIEW_RENDER_CREATED", label, scene.render.filepath)
+
+          # Diagnostic-only close view: hide only the two exterior side skins.
+          # If the tyre/rim appears here, it is being occluded by body geometry;
+          # if not, wheel placement or assembly visibility is at fault.
+          for name in ("Body_Side_Skin_-1", "Body_Side_Skin_1"):
+              bpy.data.objects[name].hide_render = True
+          camera.location = (1.338, -2.95, 1.03)
+          target = Vector((1.338, -0.725, 0.311))
+          camera.data.lens = 58
+          camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
+          scene.render.resolution_percentage = 85
+          scene.render.filepath = "/tmp/peugeot-pars-wheel-clearance-diagnostic.png"
+          bpy.ops.render.render(write_still=True)
+          print("REVIEW_RENDER_CREATED", "wheel-clearance-diagnostic", scene.render.filepath)
           PY
           xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py --python /tmp/render_pars_review.py
           
