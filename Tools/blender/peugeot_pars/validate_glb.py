@@ -45,7 +45,7 @@ def load_glb(path: Path):
             if document is not None:
                 fail("multiple JSON chunks")
             try:
-                document = json.loads(payload.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+                document = json.loads(payload.decode("utf-8").rstrip(" \t\r\n\0"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 fail(f"cannot decode GLB JSON chunk: {exc}")
         elif chunk_type == BIN_CHUNK:
