@@ -1,78 +1,98 @@
-# Blender Procedural Vehicle — Peugeot Pars Sport
+# PISHTAZ — Peugeot Pars Sport Blender Asset
 
-Procedural Blender Python generator for an original sporty sedan inspired by the
-Peugeot Pars. This is a game-oriented interpretation, not an OEM-accurate replica.
+A procedural, editable game-asset generator for an original sporty sedan inspired
+by the Peugeot Pars. It is not an OEM-accurate or manufacturer-authorized
+replica. The asset is built in meters, faces +X, and is intended for inspection
+and integration in Godot after the checks below.
 
 ## Requirements
 
-- Blender 4.x with the bundled glTF 2.0 exporter enabled.
-- No external Python packages.
+- Blender 4.x.
+- The Blender glTF 2.0 exporter.
+- No third-party Python packages are needed by the asset generator itself.
 
-## Run
+## Generate the asset
 
-Open Blender, switch to **Scripting**, open `build_peugeot_pars.py` and press
-**Run Script**. Alternatively, run this from a terminal:
+Open Blender, switch to **Scripting**, open `build_peugeot_pars.py`, and run it.
+
+Or run:
 
 ```bash
 blender --background --python build_peugeot_pars.py
 ```
 
-The script writes two files into the `output` folder:
+The generated files are written to the adjacent `output/` folder:
 
-- `Pishtaz_Peugeot_Pars_Sport.blend`
-- `Pishtaz_Peugeot_Pars_Sport.glb`
+- `Pishtaz_Peugeot_Pars_Sport.blend` — editable Blender source scene.
+- `Pishtaz_Peugeot_Pars_Sport.glb` — glTF 2.0 binary for Godot.
+- `Pishtaz_Peugeot_Pars_Manifest.json` — scene/export validation report.
+- `Pishtaz_Peugeot_Pars_Preview.png` — optional studio render when
+  `PISHTAZ_RENDER_PREVIEW=1` is set in the environment.
 
-## Asset structure
+The .blend is saved before export-only conversion. Curves such as trim lines,
+window seals, lamp accents, wheel-arch lips and tire tread remain editable in
+Blender. A temporary export pass converts them to mesh geometry so they are
+preserved in the GLB.
 
-All game-asset objects are parented to `PARS_SPORT_ROOT`. Preview camera,
-studio lights and ground are separate and excluded from GLB export. The root
-contains asset metadata, uses meters, and faces +X.
+## Model structure
 
-Each wheel has its own pivot Empty, tire, rim barrel, rim face, hub, spokes,
-brake disc, caliper, lug hardware and sidewall bead. Front wheel pivots are
-tagged `steerable`. Tire and rim are distinct, independently replaceable parts.
+All game objects are parented beneath `PARS_SPORT_ROOT`. Preview camera,
+studio lights and ground are outside the root and are omitted from GLB export.
 
-Body panels, door seams, handles, side sill trim, four independent wheel-arch
-lips, mirrors, lighting clusters, glass panels, seats and cockpit elements are
-separate objects. The loft includes denser stations around the wheel openings;
-the lower sill profile is shaped to clear the tyre crown. Important parts
-carry `customization_slot` metadata for later customization tooling.
+Four separate wheel pivots are provided. Each pivot owns its own tire mesh,
+tread detail, rim barrel, rim face, hub, five spokes, lug hardware, brake disc,
+caliper and sidewall bead. Front pivots expose separate steering-axis metadata
+and all pivots expose the local spin axis, wheel radius and tire width.
 
-## Automotive PBR material library
+The body uses a lofted shell with a welded center seam and a shaped outer
+wheel-arch edge, leaving the central underbody lower and level. The cabin is
+built from distinct pillars and rails with independent side windows,
+windshield, rear screen, seals and rear-window defroster lines.
 
-The material library is split by physical/optical role rather than using one
-generic material:
+Major parts have `customization_slot` metadata for future paint, wheel, lamp,
+bumper and accessory customization.
 
-- **Paint:** metallic basecoat with a strong, low-roughness clearcoat layer.
-- **Glass:** separate laminated windshield, side glazing and darker rear glass,
-  using transmission, alpha, IOR and a small Solidify thickness.
-- **Mirrors:** independent reflective optical surfaces inside painted housings.
-- **Lighting:** clear polycarbonate lenses, polished reflectors, projector/DRL
-  emitters, amber indicators, red brake emitters and reverse-light emitters.
-- **Wheels/brakes:** machined aluminum, graphite alloy, chrome hardware and a
-  dedicated iron brake-rotor material.
-- **Tires/interior:** high-roughness rubber and separate soft-touch/fabric
-  materials.
+## Automotive PBR materials
 
-Materials are built around Principled BSDF properties chosen to map cleanly to
-glTF metallic-roughness PBR. Blender-only procedural shader effects are
-intentionally avoided so the exported GLB does not silently lose important
-appearance when imported into Godot.
+Materials are separated by physical role:
 
-## Godot import notes
+- Metallic basecoat and clearcoat for the painted body panels.
+- Different laminated, smoked and privacy-tinted glazing materials.
+- Reflective optical surfaces for the mirror glass.
+- Polycarbonate lamp lenses, metallic reflectors and emissive LED elements.
+- Machined aluminum, graphite alloy, chrome and iron brake materials.
+- High-roughness tire rubber and separate interior soft-touch/fabric materials.
 
-Import the generated GLB as a 3D scene. Keep material overrides disabled on the
-first import so the authored PBR materials are preserved. In the Godot material
-inspector, inspect the transparent glass surfaces and verify the project's
-transparency/refraction settings on the target renderer. Clearcoat, transmission
-and alpha support can vary by engine version and renderer; the Blender material
-preview is not a substitute for checking the actual Godot import.
+The GLB exports standard metallic/roughness values and glTF material
+extensions where supported by the Blender exporter, including clearcoat,
+transmission, IOR and emissive strength. The appearance of transmission,
+refraction and clearcoat still depends on the Godot version and renderer.
+Check those material settings after the first Godot import instead of assuming
+the Blender preview and game renderer are identical.
 
-## Development notes\n\nThe wheel-opening profile was corrected in the 0.3.x pass after review found\nthe original arch-height function was inverted. Asset metadata is written before\nthe editable BLEND is saved, so both BLEND and GLB carry the version, scale,\nforward-axis and material-profile tags.\n\n## Validation status
+## Validation
 
-This is an improved procedural development pass, not yet a production-approved
-vehicle asset. The script has been updated on the feature branch, but the
-Blender generation/export and Godot import still need to be run and visually
-inspected. Review silhouette and dimensions, panel intersections, glass
-thickness and normals, mirror placement, wheel-arch clearance, pivot orientation,
-material appearance, and GLB import before integrating it into Pishtaz.
+The generator performs scene checks before export and validates the GLB
+container after export. The independent validator checks the binary container,
+scene/node references, required wheel/cabin/glass/mirror nodes, mesh accessors,
+buffer views, and core PBR material fields.
+
+Run the standalone validator from the repository root:
+
+```bash
+python Tools/blender/peugeot_pars/validate_glb.py
+```
+
+A GitHub Actions workflow on this feature branch installs Blender and its
+headless graphics dependencies, generates the files, runs both validators,
+reopens the .blend file, and uploads the outputs as a downloadable workflow
+artifact.
+
+## Current status and remaining review
+
+The Blender batch build and GLB structure have been exercised in GitHub Actions.
+That automated check does not prove that the vehicle is OEM-accurate, that every
+panel intersection is visually perfect, or that its materials look identical
+in Godot. Before production integration, inspect the saved .blend from front,
+rear, side and three-quarter views, and verify the imported GLB in the target
+Godot renderer and project scale.
