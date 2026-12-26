@@ -1477,6 +1477,11 @@ def validate():
     ):
         for side_name,side in (("Left",-1),("Right",1)):
             tire=bpy.data.objects["Tire_"+axle+"_"+side_name]
+            steer=bpy.data.objects["Wheel_"+axle+"_"+side_name+"_SteerPivot"]
+            spin=bpy.data.objects["Wheel_"+axle+"_"+side_name+"_SpinPivot"]
+            assert steer.parent==root, "Steer pivot must remain under the vehicle root"
+            assert spin.parent==steer, "Spin pivot must remain under its steer pivot"
+            assert tire.parent==spin, "Tyre must be attached to its independent spin pivot"
             bounds=[world_x_bounds(tire)]
             corners=[tire.matrix_world @ Vector(corner) for corner in tire.bound_box]
             minimum=Vector((min(p.x for p in corners),min(p.y for p in corners),min(p.z for p in corners)))
