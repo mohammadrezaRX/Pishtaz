@@ -1,17 +1,11 @@
 extends RefCounted
 class_name VehicleSuspension
 
-func update_wheel(
-	chassis: RigidBody3D,
-	config: VehicleConfig,
-	wheel: VehicleWheelState,
-	delta: float
-) -> void:
+func update_wheel(chassis: RigidBody3D, config: VehicleConfig, wheel: VehicleWheelState, delta: float) -> void:
 	var chassis_up := chassis.global_transform.basis.y.normalized()
 	var mount_world: Vector3 = chassis.global_transform * config.wheel_positions[wheel.index]
 	var ray_length := config.suspension_rest_length + config.suspension_droop + config.wheel_radius
-	var ray_end := mount_world - chassis_up * ray_length
-	var query := PhysicsRayQueryParameters3D.create(mount_world, ray_end)
+	var query := PhysicsRayQueryParameters3D.create(mount_world, mount_world - chassis_up * ray_length)
 	query.collision_mask = chassis.collision_mask
 	query.exclude = [chassis.get_rid()]
 	query.collide_with_areas = false
@@ -20,27 +14,23 @@ func update_wheel(
 	wheel.is_grounded = not hit.is_empty()
 	wheel.normal_load = 0.0
 	wheel.surface_friction_scale = 1.0
+	wheel.suspension_velocity = 0.0
 	if hit.is_empty():
-		wheel.previous_compression = move_toward(wheel.previous_compression, 0.0, delta * 2.5)
-		wheel.suspension_compression = 0.0
+		wheel.previous_compression = move_toward(wheel.previous_compression, -config.suspension_droop, delta * 4.0)
+		wheel.suspension_compression = -config.suspension_droop
 		wheel.suspension_length = config.suspension_rest_length + config.suspension_droop
 		return
 
 	var contact: Vector3 = hit["position"]
 	var distance := mount_world.distance_to(contact)
-	var suspension_length := clampf(
-		distance - config.wheel_radius,
-		0.0,
-		config.suspension_rest_length + config.suspension_droop
-	)
-	var compression := clampf(
-		config.suspension_rest_length - suspension_length,
-		0.0,
-		config.suspension_max_compression
-	)
+	var suspension_length := clampf(distance - config.wheel_radius, 0.0, config.suspension_rest_length + config.suspension_droop)
+	var compression := clampf(config.suspension_rest_length - suspension_length, -config.suspension_droop, config.suspension_max_compression)
 	var compression_velocity := (compression - wheel.previous_compression) / maxf(delta, 0.0001)
+	wheel.suspension_velocity = clampf(compression_velocity, -12.0, 12.0)
 	var damping := config.compression_damping if compression_velocity >= 0.0 else config.rebound_damping
-	var spring_force := maxf(0.0, config.spring_stiffness * compression + damping * compression_velocity)
+	var spring_component := config.spring_stiffness * maxf(compression, 0.0)
+	var spring_force := clampf(spring_component + damping * wheel.suspension_velocity, 0.0, config.maximum_suspension_force)
+
 	var contact_normal: Vector3 = hit["normal"].normalized()
 	var collider: Object = hit["collider"]
 	if collider is Node and collider.has_meta("surface_friction"):
@@ -48,7 +38,6 @@ func update_wheel(
 	var force_direction := chassis_up
 	if force_direction.dot(contact_normal) < 0.15:
 		force_direction = contact_normal
-
 	chassis.apply_force(force_direction * spring_force, contact - chassis.global_position)
 
 	wheel.previous_compression = compression

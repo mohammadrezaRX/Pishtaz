@@ -10,6 +10,8 @@ func get_driven_wheel_indices(config: VehicleConfig) -> Array[int]:
 		_:
 			return [0, 1, 2, 3]
 
+# Open differential baseline: equal axle torque split; per-wheel tyre limits
+# and traction control then determine usable torque.
 func distribute_torque(total_torque: float, config: VehicleConfig) -> Array[float]:
 	var result: Array[float] = [0.0, 0.0, 0.0, 0.0]
 	var driven := get_driven_wheel_indices(config)

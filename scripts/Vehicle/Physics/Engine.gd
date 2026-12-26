@@ -3,32 +3,33 @@ class_name VehicleEngine
 
 var rpm: float = 850.0
 var output_torque: float = 0.0
-
-func update(
-	throttle: float,
-	average_driven_wheel_angular_speed: float,
-	config: VehicleConfig,
-	delta: float
-) -> void:
-	var overall_ratio := config.final_drive * _current_gear_ratio
-	var coupled_rpm := absf(average_driven_wheel_angular_speed) * overall_ratio * 60.0 / TAU
-	var free_rev_rpm := config.idle_rpm + throttle * (config.redline_rpm - config.idle_rpm) * 0.34
-	var clutch_speed := clampf(absf(average_driven_wheel_angular_speed) * config.wheel_radius / 5.0, 0.0, 1.0)
-	var target_rpm := lerpf(free_rev_rpm, coupled_rpm, clutch_speed)
-	target_rpm = clampf(target_rpm, config.idle_rpm, config.redline_rpm)
-	rpm = move_toward(rpm, target_rpm, 5200.0 * delta)
-	output_torque = evaluate_torque(throttle, rpm, config)
-
+var throttle_state: float = 0.0
 var _current_gear_ratio: float = 1.0
 
 func set_gear_ratio(value: float) -> void:
 	_current_gear_ratio = absf(value)
 
+func update(throttle: float, average_driven_wheel_angular_speed: float, clutch_engagement: float, config: VehicleConfig, delta: float) -> void:
+	throttle_state = move_toward(throttle_state, clampf(throttle, 0.0, 1.0), config.throttle_response * delta)
+	var coupled_rpm := absf(average_driven_wheel_angular_speed) * maxf(config.final_drive * _current_gear_ratio, 0.01) * 60.0 / TAU
+	var free_rev_rpm := config.idle_rpm + pow(throttle_state, 0.82) * (config.redline_rpm - config.idle_rpm) * 0.48
+	var target_rpm := lerpf(free_rev_rpm, clampf(coupled_rpm, config.idle_rpm, config.redline_rpm), clampf(clutch_engagement, 0.0, 1.0))
+	target_rpm = clampf(target_rpm, config.idle_rpm, config.redline_rpm)
+	var inertia_scale := 0.28 / maxf(config.engine_inertia, 0.05)
+	var rate := config.engine_rpm_rise_rate if target_rpm > rpm else config.engine_rpm_fall_rate
+	rpm = move_toward(rpm, target_rpm, rate * inertia_scale * delta)
+	output_torque = evaluate_torque(throttle_state, rpm, config)
+	if rpm < config.idle_rpm + 100.0 and throttle_state < 0.08:
+		output_torque = maxf(output_torque, config.idle_control_torque)
+	if throttle_state < 0.02:
+		var rpm_fraction := clampf((rpm - config.idle_rpm) / maxf(config.redline_rpm - config.idle_rpm, 1.0), 0.0, 1.0)
+		output_torque -= config.engine_braking_torque * rpm_fraction
+	if rpm >= config.redline_rpm * 0.995 and throttle_state > 0.05:
+		output_torque = minf(output_torque, 0.0)
+
 func evaluate_torque(throttle: float, engine_rpm: float, config: VehicleConfig) -> float:
-	var normalized_rpm := clampf(
-		(engine_rpm - config.idle_rpm) / maxf(config.redline_rpm - config.idle_rpm, 1.0),
-		0.0,
-		1.0
-	)
-	var curve_factor := 0.76 + 0.27 * sin(normalized_rpm * PI * 0.92)
-	return config.peak_engine_torque * curve_factor * clampf(throttle, 0.0, 1.0)
+	var normalized := clampf((engine_rpm - config.idle_rpm) / maxf(config.redline_rpm - config.idle_rpm, 1.0), 0.0, 1.0)
+	var curve := 0.78 + 0.24 * sin(normalized * PI * 0.78)
+	if normalized > 0.62:
+		curve -= (normalized - 0.62) * 0.38
+	return config.peak_engine_torque * clampf(curve, 0.62, 1.04) * pow(clampf(throttle, 0.0, 1.0), 0.92)
