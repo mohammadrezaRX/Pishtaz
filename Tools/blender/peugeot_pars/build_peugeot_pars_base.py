@@ -884,19 +884,19 @@ def build_front_and_rear(m):
         cut_panel_opening(front_bumper,"Fog_Lamp_"+str(side),
                           (2.162,side*.620,.410),(.34,.205,.108))
     # A thin black rub strip sits on the bumper's outside surface, not underneath it.
-    rounded_panel_x("Front_Bumper_Black_Rubstrip", 2.238, 0, .506, 1.555, .061, .010,
+    rounded_panel_x("Front_Bumper_Black_Rubstrip", 2.242, 0, .506, 1.555, .061, .010,
                     m["black"], front_sign=1, corner=.025, crown=.002)
     curved_strip_x("Front_Bumper_Turquoise_Pinstripe", 2.241, -.755, .755, .548,
                    .0035, m["accent"], front_sign=1)
 
     # Broad lower air mouth with rounded ends and horizontal vanes.
-    rounded_panel_x("Front_Lower_Intake_Bezel", 2.185, 0, .388, .935, .135, .035,
+    rounded_panel_x("Front_Lower_Intake_Bezel", 2.197, 0, .388, .935, .135, .030,
                     m["black"], front_sign=1, corner=.045, crown=.003)
-    rounded_panel_x("Front_Lower_Intake_Inner", 2.207, 0, .390, .850, .082, .012,
+    rounded_panel_x("Front_Lower_Intake_Inner", 2.219, 0, .390, .850, .082, .010,
                     m["black_gloss"], front_sign=1, corner=.030, crown=.002)
     for i,z in enumerate((.365,.390,.415)):
-        rounded_panel_x("Front_Intake_Vane_" + str(i),2.218,0,z,
-                        .760,.007,.008,m["alloy_dark"],
+        rounded_panel_x("Front_Intake_Vane_" + str(i),2.227,0,z,
+                        .760,.007,.006,m["alloy_dark"],
                         front_sign=1,corner=.003,crown=.0008)
 
     # Thin upper grille, horizontal bright bars and centred Peugeot shield.
@@ -940,12 +940,12 @@ def build_front_and_rear(m):
                   (.004,.009,.009),m["white_lamp"],20,12)
 
         # Rectangular fog lamp is inset into the bumper corner, not floating outside it.
-        rounded_panel_x("Front_Fog_Lamp_Bezel_" + str(side), 2.194, side * .620, .410,
-                        .190, .096, .025, m["black"], front_sign=1, corner=.032, crown=.003)
-        rounded_panel_x("Front_Fog_Lamp_Reflector_" + str(side),2.196,side*.620,.410,
-                        .078,.044,.006,m["reflector"],front_sign=1,corner=.018,crown=.001)
-        rounded_panel_x("Front_Fog_Lamp_Lens_" + str(side), 2.211, side * .620, .410,
-                        .135, .058, .008, m["lamp_glass"], front_sign=1, corner=.024, crown=.003)
+        rounded_panel_x("Front_Fog_Lamp_Bezel_" + str(side), 2.220, side * .620, .410,
+                        .190, .096, .022, m["black"], front_sign=1, corner=.032, crown=.002)
+        rounded_panel_x("Front_Fog_Lamp_Reflector_" + str(side),2.218,side*.620,.410,
+                        .078,.044,.004,m["reflector"],front_sign=1,corner=.018,crown=.001)
+        rounded_panel_x("Front_Fog_Lamp_Lens_" + str(side), 2.239, side * .620, .410,
+                        .135, .058, .006, m["lamp_glass"], front_sign=1, corner=.024, crown=.001)
         # Omit the old floating corner inserts; the bumper corners remain clean.
 
     rounded_panel_x("Front_Number_Plate_Bezel", 2.238, 0, .292,
@@ -960,7 +960,7 @@ def build_front_and_rear(m):
     for side in (-1,1):
         cut_panel_opening(rear_bumper,"Corner_Reflector_"+str(side),
                           (-2.162,side*.735,.415),(.34,.118,.055))
-    rounded_panel_x("Rear_Bumper_Black_Rubstrip", -2.238, 0, .501, 1.560, .060, .012,
+    rounded_panel_x("Rear_Bumper_Black_Rubstrip", -2.241, 0, .501, 1.560, .060, .010,
                     m["black"], front_sign=-1, corner=.023, crown=.002)
     curved_strip_x("Rear_Bumper_Turquoise_Pinstripe", -2.241, -.755, .755, .543,
                    .0035, m["accent"], front_sign=-1)
@@ -1014,12 +1014,12 @@ def build_front_and_rear(m):
                     m["white_lamp"], front_sign=-1, corner=.007, crown=.0006)
     rounded_panel_x("Rear_Plate_Lamp_Right", -2.210, .185, .745, .052, .018, .005,
                     m["white_lamp"], front_sign=-1, corner=.007, crown=.0006)
-    rounded_panel_x("Rear_Peugeot_Badge_Base", -2.199, 0, .835, .080, .078, .012,
+    rounded_panel_x("Rear_Peugeot_Badge_Base", -2.207, 0, .835, .080, .078, .010,
                     m["chrome"], front_sign=-1, corner=.024, crown=.001)
-    uv_sphere("Rear_Peugeot_Lion_Emblem", (-2.203, 0, .836),
+    uv_sphere("Rear_Peugeot_Lion_Emblem", (-2.211, 0, .836),
               (.004, .020, .024), m["alloy_dark"], 20, 12)
-    add_rear_text("Rear_Peugeot_Text","PEUGEOT",-2.207,-.515,.824,.026,m["chrome"])
-    add_rear_text("Rear_Pars_Text","PARS",-2.207,.515,.824,.032,m["chrome"])
+    add_rear_text("Rear_Peugeot_Text","PEUGEOT",-2.213,-.515,.824,.026,m["chrome"])
+    add_rear_text("Rear_Pars_Text","PARS",-2.213,.515,.824,.032,m["chrome"])
 
     rounded_panel_x("Rear_Bumper_Reflector_Left", -2.244, -.735, .415,
                     .105, .042, .006, m["red"], front_sign=-1, corner=.015, crown=.001)
@@ -1263,8 +1263,8 @@ def build_wipers_and_small_details(m):
         cube("Hood_Washer_Nozzle_" + str(side), (.92, side * .22, .948),
              (.022, .026, .006), m["black"], .002)
     for side in (-1, 1):
-        cube("Rear_Plate_Lamp_" + str(side), (-2.198, side * .20, .745),
-             (.006, .052, .014), m["white_lamp"], .003)
+        cube("Rear_Plate_Lamp_" + str(side), (-2.212, side * .20, .745),
+             (.004, .052, .012), m["white_lamp"], .002)
 
 def build_preview():
     bpy.ops.object.camera_add(location=(6.15, -7.65, 3.05))
