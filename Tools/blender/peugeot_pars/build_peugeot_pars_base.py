@@ -100,9 +100,9 @@ def add_microtexture(mat, scale, strength, distance):
 
 def materials():
     mats = {
-        "paint": material("Pars | OEM solid glacier white basecoat", (.90, .915, .93), .055, .215, .48, .17),
-        "paint_dark": material("Pars | white paint edge shadow", (.76, .785, .80), .045, .245, .30, .20),
-        "paint_shadow": material("Pars | white paint shaded bodywork", (.66, .69, .71), .035, .29, .22, .22),
+        "paint": material("Pars | OEM solid glacier white basecoat", (.90, .905, .91), .065, .205, .54, .16),
+        "paint_dark": material("Pars | white paint edge shadow", (.77, .785, .79), .045, .235, .34, .18),
+        "paint_shadow": material("Pars | white paint shaded bodywork", (.68, .69, .70), .035, .275, .25, .20),
         "glass": material("Pars | green smoke safety glazing", (.012, .030, .034), .12, .13, .22, .10, .16),
         "glass_edge": material("Pars | black glass ceramic frit", (.004, .006, .007), .02, .38),
         "rubber": material("Pars | tyre sidewall rubber", (.009, .011, .012), .0, .86),
@@ -231,6 +231,44 @@ def curved_strip_x(name, x, y0, y1, z, thickness, mat, front_sign=1):
         zz = z + .006 * (1.0 - (2.0 * t - 1.0) ** 2)
         points.append((x + front_sign * .006, y, zz))
     return curve(name, points, thickness, mat)
+
+
+
+def build_curved_end_skin(name, center_x, front_sign, z_levels, half_widths, mat, crown=.034):
+    """High-density curved front/rear closure following the body's end section."""
+    ny = 45
+    verts = []
+    for z, half_width in zip(z_levels, half_widths):
+        for j in range(ny):
+            u = -1.0 + 2.0 * j / (ny - 1)
+            y = half_width * u
+            # The end face is crowned in the middle and rolls back toward both corners.
+            x_bulge = crown * (1.0 - u * u)
+            vertical_roll = .004 * math.cos((z - z_levels[0]) /
+                                             max(z_levels[-1] - z_levels[0], 1e-6) * math.pi)
+            verts.append((center_x + front_sign * (x_bulge + vertical_roll), y, z))
+    faces = []
+    for iz in range(len(z_levels) - 1):
+        for iy in range(ny - 1):
+            a = iz * ny + iy
+            b = a + 1
+            d = a + ny
+            cc = d + 1
+            face = (a, b, cc, d)
+            faces.append(face if front_sign > 0 else tuple(reversed(face)))
+    obj = mesh_object(name, verts, faces, mat, smooth=True, solidify=.018)
+    obj["surface_profile"] = "curved full-width pressed end closure"
+    return obj
+
+
+def add_lamp_rib(name, x, y0, y1, z, sign, mat):
+    points = []
+    for i in range(17):
+        t = i / 16
+        y = y0 + (y1 - y0) * t
+        zz = z + .0018 * (1.0 - (2.0 * t - 1.0) ** 2)
+        points.append((x + sign * .002, y, zz))
+    return curve(name, points, .0017, mat)
 
 def uv_sphere(name, location, scale, mat, segments=24, rings=12):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=1, location=location)
@@ -595,12 +633,18 @@ def build_doors_and_side_details(m):
                  (x, side * .690, .715), (.36, .055, .050), m["seat_insert"], .018)
 
 def build_front_and_rear(m):
-    # Structural painted end panels close the shell and give the lamps/grilles
-    # a real mounting surface rather than leaving them as floating primitives.
-    rounded_panel_x("Body_Front_End_Panel", 2.112, 0, .720, 1.535, .365, .078,
-                    m["paint"], front_sign=1, corner=.095, crown=.010)
-    rounded_panel_x("Body_Rear_End_Panel", -2.112, 0, .735, 1.535, .385, .078,
-                    m["paint"], front_sign=-1, corner=.090, crown=.010)
+    # Full-width, crowned end skins close the shell and provide real mounting
+    # surfaces for the lamps, grille and registration recess.
+    build_curved_end_skin(
+        "Body_Front_End_Panel", 2.176, 1,
+        (.255, .315, .405, .520, .635, .735, .805),
+        (.625, .715, .770, .792, .778, .735, .665), m["paint"], .032
+    )
+    build_curved_end_skin(
+        "Body_Rear_End_Panel", -2.176, -1,
+        (.245, .315, .425, .560, .690, .790, .865),
+        (.625, .710, .765, .785, .770, .720, .655), m["paint"], .036
+    )
 
     # The front fascia follows the Pars facelift: two long headlamp units,
     # narrow upper grille, central lion badge, black bumper strip and lower intake.
@@ -684,14 +728,19 @@ def build_front_and_rear(m):
                         .370, .190, .045, m["black"], front_sign=-1, corner=.050, crown=.006)
         rounded_panel_x("Rear_Lamp_Red_Lens_" + str(side), -2.210, cy, .745,
                         .346, .164, .018, m["red"], front_sign=-1, corner=.043, crown=.006)
-        rounded_panel_x("Rear_Lamp_Upper_Red_" + str(side), -2.222, cy, .798,
-                        .318, .035, .010, m["red_dark"], front_sign=-1, corner=.014, crown=.002)
-        rounded_panel_x("Rear_Lamp_Lower_Red_" + str(side), -2.222, cy, .704,
-                        .312, .032, .010, m["red"], front_sign=-1, corner=.012, crown=.002)
-        rounded_panel_x("Rear_Lamp_Reverse_" + str(side), -2.224, cy, .750,
-                        .270, .025, .010, m["white_lamp"], front_sign=-1, corner=.010, crown=.002)
-        rounded_panel_x("Rear_Lamp_Amber_" + str(side), -2.224, cy + side * .115, .750,
-                        .075, .026, .010, m["amber"], front_sign=-1, corner=.010, crown=.002)
+        # Upper clear section and lower red chamber follow the production lens layout.
+        rounded_panel_x("Rear_Lamp_Upper_Clear_" + str(side), -2.222, cy, .793,
+                        .318, .043, .010, m["white_lamp"], front_sign=-1, corner=.014, crown=.002)
+        rounded_panel_x("Rear_Lamp_Lower_Red_" + str(side), -2.222, cy, .722,
+                        .312, .092, .010, m["red"], front_sign=-1, corner=.020, crown=.003)
+        rounded_panel_x("Rear_Lamp_Reverse_" + str(side), -2.224, cy - side * .095, .793,
+                        .125, .030, .010, m["white_lamp"], front_sign=-1, corner=.010, crown=.002)
+        rounded_panel_x("Rear_Lamp_Amber_" + str(side), -2.224, cy + side * .105, .793,
+                        .080, .030, .010, m["amber"], front_sign=-1, corner=.010, crown=.002)
+        for rib in range(6):
+            yy = cy - .125 + rib * .050
+            add_lamp_rib("Rear_Lamp_Lens_Rib_" + str(side) + "_" + str(rib),
+                         -2.231, yy, yy + .002, .745, -1, m["red_dark"])
         curve("Rear_Lamp_Side_Return_" + str(side),
               [(-2.16, side * .775, .825), (-2.12, side * .795, .810),
                (-2.10, side * .795, .745), (-2.13, side * .780, .675)],
@@ -1035,8 +1084,8 @@ def validate():
         "Panel_Hood_Main", "Panel_Trunk_Main", "Body_Front_End_Panel",
         "Body_Rear_End_Panel", "Front_Bumper_Shell", "Rear_Bumper_Shell",
         "Front_Upper_Grille_Recess", "Headlamp_Clear_Lens_1",
-        "Rear_Lamp_Red_Lens_1", "Rear_Plate_BodyColour_Bezel",
-        "Rear_Plate_Blue_Field", "Rear_Lamp_Amber_1",
+        "Rear_Lamp_Lower_Red_1", "Rear_Plate_BodyColour_Bezel",
+        "Rear_Plate_Blue_Field", "Rear_Lamp_Upper_Clear_1", "Rear_Lamp_Amber_1",
         "Front_Seat_Back_Driver", "Engine_Block"
     )
     missing = [name for name in required if bpy.data.objects.get(name) is None]
