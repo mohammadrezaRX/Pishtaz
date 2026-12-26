@@ -44,7 +44,7 @@ jobs:
         env:
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py
+          xvfb-run -a blender --background -t 2 --python-exit-code 1 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py
 
       - name: Render three review angles (temporary PNGs only)
         env:
@@ -55,6 +55,11 @@ jobs:
           from mathutils import Vector
 
           scene = bpy.context.scene
+          root = bpy.data.objects.get("PEUGEOT_PARS_BASE")
+          assert root is not None, "Vehicle root missing; refusing to render a partial scene"
+          assert root.get("review_scene_validation") == "passed", "Scene validation did not complete"
+          assert root.get("review_scene_render_ready") is True, "Scene is not marked render-ready"
+          assert len([o for o in root.children_recursive if o.name.startswith("Tire_")]) == 4, "Expected four built tyres"
           camera = scene.camera
           # Moderate preview settings keep CPU-only CI renders fast while
           # preserving enough detail to inspect silhouette and part alignment.
@@ -95,10 +100,10 @@ jobs:
               distance=(target-camera.location).length
           )
           with open("/tmp/peugeot-pars-diagnostic-ray.txt","w",encoding="utf-8") as report:
-              report.write("hub_ray_hit=%s\\n" % hit)
-              report.write("hub_ray_object=%s\\n" % (hit_object.name if hit_object else "None"))
-              report.write("hub_ray_location=%s\\n" % (tuple(round(v,5) for v in location) if hit else "None"))
-              report.write("hub_target=%s\\n" % tuple(round(v,5) for v in target))
+              report.write("hub_ray_hit={}\\n".format(hit))
+              report.write("hub_ray_object={}\\n".format(hit_object.name if hit_object else "None"))
+              report.write("hub_ray_location={}\\n".format(tuple(round(v,5) for v in location) if hit else "None"))
+              report.write("hub_target={}\\n".format(tuple(round(v,5) for v in target)))
 
               # Aim at the front side's centre-cap face and tyre shoulder.
               for label,sample in (
@@ -111,7 +116,7 @@ jobs:
                       bpy.context.view_layer.depsgraph,camera.location,ray,
                       distance=(sample-camera.location).length
                   )
-                  report.write("%s=%s [%s]\\n" % (
+                  report.write("{}={} [{}]\\n".format(
                       label,found,hit_obj.name if found else "None"
                   ))
           print("WHEEL_DIAGNOSTIC_FIRST_HIT",hit_object.name if hit_object else "None")
@@ -138,7 +143,7 @@ jobs:
                       "x=%.2f"%x,z,hit_obj.name if found else "NO_HIT",material_name
                   ))
           with open("/tmp/peugeot-pars-diagnostic-side-rays.txt","w",encoding="utf-8") as report:
-              report.write("\\n".join(side_report))
+              report.write("\n".join(side_report))
           for item in side_report:
               print("SIDE_DIAGNOSTIC",item)
 
@@ -155,7 +160,7 @@ jobs:
           assert __import__("os").path.isfile(scene.render.filepath), "Isolated wheel render was not written"
           print("REVIEW_RENDER_CREATED", "wheel-isolated-diagnostic", scene.render.filepath)
           PY
-          xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py --python /tmp/render_pars_review.py
+          xvfb-run -a blender --background -t 2 --python-exit-code 1 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py --python /tmp/render_pars_review.py
           
       - name: Upload temporary review renders
         uses: actions/upload-artifact@v4
