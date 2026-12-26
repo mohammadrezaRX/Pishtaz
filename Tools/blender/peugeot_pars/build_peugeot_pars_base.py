@@ -2,7 +2,7 @@
 Blender 4.x / bpy. Geometric blockout based on published Pars dimensions
 and visual references. This is a reviewable first-pass shape, not an OEM scan.
 """
-import bpy, math, os, json
+import bpy, math, os, json, argparse
 from mathutils import Vector
 
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),"output")
@@ -249,4 +249,12 @@ def build():
     with open(os.path.join(OUT,"manifest.json"),"w") as f: json.dump(report,f,indent=2)
     print("PARS WHITE BASE BUILD PASSED",json.dumps(report))
 
-if __name__=="__main__": build()
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description="Build the Peugeot Pars base asset only after explicit final approval.")
+    parser.add_argument("--final-export", action="store_true",
+        help="Create output directory and export BLEND/GLB/preview/manifest. Requires explicit approval.")
+    args=parser.parse_args()
+    if not args.final_export:
+        print("DESIGN-ONLY MODE: no output directory or files were created.")
+    else:
+        build()
