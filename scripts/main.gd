@@ -2,15 +2,6 @@ extends Node3D
 
 const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
-const PLAYER_MODEL_PATH := "res://Assets/Imported/Models/Vehicles/GenericCC0/red-sedan.glb"
-const PARKED_CAR_MODELS := [
-	"res://Assets/Imported/Models/Vehicles/GenericCC0/white-sedan.glb",
-	"res://Assets/Imported/Models/Vehicles/GenericCC0/beige-sedan.glb",
-	"res://Assets/Imported/Models/Vehicles/GenericCC0/gray-station-wagon.glb",
-	"res://Assets/Imported/Models/Vehicles/GenericCC0/red-sedan.glb",
-	"res://Assets/Imported/Models/Vehicles/GenericCC0/yellow-sedan.glb",
-	"res://Assets/Imported/Models/Vehicles/GenericCC0/orange-sedan.glb"
-]
 
 var player: RigidBody3D
 var follow_camera: Camera3D
@@ -265,20 +256,19 @@ func _build_road_markings() -> void:
 
 
 func _build_parked_cars() -> void:
+	var placeholder_material := _make_material(Color(0.34, 0.39, 0.45), 0.84, 0.05)
 	for index in range(6):
 		var left_z := -112.0 + float(index) * 43.0
 		var right_z := -91.0 + float(index) * 43.0
-		var left_model: String = PARKED_CAR_MODELS[index % PARKED_CAR_MODELS.size()]
-		var right_model: String = PARKED_CAR_MODELS[(index + 2) % PARKED_CAR_MODELS.size()]
-		_spawn_parked_car(-7.35, left_z, left_model, false)
-		_spawn_parked_car(7.35, right_z, right_model, true)
+		_spawn_parked_car(-7.35, left_z, false, placeholder_material)
+		_spawn_parked_car(7.35, right_z, true, placeholder_material)
 
 
 func _spawn_parked_car(
 	x: float,
 	z: float,
-	model_path: String,
-	face_backwards: bool
+	face_backwards: bool,
+	placeholder_material: Material
 ) -> void:
 	var parked_car := StaticBody3D.new()
 	parked_car.name = "ParkedCar"
@@ -294,8 +284,12 @@ func _spawn_parked_car(
 	collider.position.y = 0.70
 	parked_car.add_child(collider)
 
-	_instantiate_fitted_model(
-		parked_car, model_path, Vector3(2.12, 1.48, 4.35), "ParkedCarModel"
+	_add_box(
+		parked_car,
+		"ParkedCarPlaceholderCube",
+		Vector3(2.12, 1.48, 4.35),
+		Vector3(0.0, 0.74, 0.0),
+		placeholder_material
 	)
 
 
@@ -426,81 +420,93 @@ func _build_player() -> void:
 	collider.position = Vector3.ZERO
 	player.add_child(collider)
 
-	var player_visual := _instantiate_fitted_model(
-		player, PLAYER_MODEL_PATH, Vector3(2.12, 1.52, 4.35), "PlayerCarModel"
-	)
-	player_visual.position.y -= 0.76
+	_build_geometric_player_car()
 
 
-func _instantiate_fitted_model(
-	parent: Node3D,
-	model_path: String,
-	target_size: Vector3,
-	object_name: String
-) -> Node3D:
-	assert(ResourceLoader.exists(model_path), "Missing 3D model asset: " + model_path)
-	var packed_scene := load(model_path) as PackedScene
-	assert(packed_scene != null, "Could not import GLB model: " + model_path)
+func _build_geometric_player_car() -> void:
+	var geometry := Node3D.new()
+	geometry.name = "PlayerCarGeometry"
+	player.add_child(geometry)
 
-	var visual_root := Node3D.new()
-	visual_root.name = object_name
-	parent.add_child(visual_root)
+	var body_paint := _make_material(Color(0.075, 0.22, 0.36), 0.27, 0.38)
+	var body_highlight := _make_material(Color(0.11, 0.31, 0.48), 0.30, 0.32)
+	var glass_material := _make_material(Color(0.018, 0.055, 0.078), 0.16, 0.12)
+	var rubber_material := _make_material(Color(0.018, 0.021, 0.024), 0.94)
+	var rim_material := _make_material(Color(0.48, 0.53, 0.58), 0.24, 0.82)
+	var headlamp_material := _make_material(Color(0.90, 0.94, 1.0), 0.18, 0.12)
+	var tail_lamp_material := _make_material(Color(0.72, 0.025, 0.018), 0.28, 0.08)
+	var trim_material := _make_material(Color(0.035, 0.045, 0.052), 0.48, 0.35)
 
-	var model_instance := packed_scene.instantiate()
-	assert(model_instance is Node3D, "GLB root must be Node3D: " + model_path)
-	visual_root.add_child(model_instance)
+	# Temporary low-poly body: nose points toward local -Z.
+	_add_box(geometry, "MainBody", Vector3(1.76, 0.42, 3.86), Vector3(0.0, -0.015, 0.0), body_paint)
+	_add_box(geometry, "FrontHood", Vector3(1.72, 0.23, 1.22), Vector3(0.0, 0.245, -1.23), body_highlight)
+	_add_box(geometry, "RearDeck", Vector3(1.72, 0.23, 0.78), Vector3(0.0, 0.245, 1.48), body_paint)
+	_add_box(geometry, "Cabin", Vector3(1.43, 0.59, 1.88), Vector3(0.0, 0.49, 0.12), body_paint)
+	_add_box(geometry, "Roof", Vector3(1.38, 0.105, 1.34), Vector3(0.0, 0.835, 0.16), body_highlight)
 
-	var bounds := _get_model_bounds(visual_root)
-	assert(
-		bounds.size.x > 0.001 and bounds.size.y > 0.001 and bounds.size.z > 0.001,
-		"Model has invalid mesh bounds: " + model_path
-	)
+	_add_box(geometry, "FrontWindshield", Vector3(1.28, 0.37, 0.035), Vector3(0.0, 0.60, -0.835), glass_material)
+	_add_box(geometry, "RearWindshield", Vector3(1.25, 0.34, 0.035), Vector3(0.0, 0.60, 1.075), glass_material)
+	_add_box(geometry, "LeftSideWindow", Vector3(0.035, 0.31, 1.31), Vector3(-0.727, 0.56, 0.13), glass_material)
+	_add_box(geometry, "RightSideWindow", Vector3(0.035, 0.31, 1.31), Vector3(0.727, 0.56, 0.13), glass_material)
 
-	var scale_x := target_size.x / bounds.size.x
-	var scale_y := target_size.y / bounds.size.y
-	var scale_z := target_size.z / bounds.size.z
-	var uniform_scale := minf(scale_x, minf(scale_y, scale_z))
-	visual_root.scale = Vector3.ONE * uniform_scale
-	var center := bounds.get_center()
-	visual_root.position = Vector3(
-		-center.x * uniform_scale,
-		-bounds.position.y * uniform_scale + 0.025,
-		-center.z * uniform_scale
-	)
-	return visual_root
+	_add_box(geometry, "FrontBumper", Vector3(1.84, 0.15, 0.12), Vector3(0.0, -0.12, -1.96), trim_material)
+	_add_box(geometry, "RearBumper", Vector3(1.84, 0.15, 0.12), Vector3(0.0, -0.12, 1.96), trim_material)
+	_add_box(geometry, "FrontGrille", Vector3(0.68, 0.13, 0.035), Vector3(0.0, 0.015, -2.025), trim_material)
+	_add_box(geometry, "LeftHeadlamp", Vector3(0.34, 0.105, 0.045), Vector3(-0.61, 0.105, -1.995), headlamp_material)
+	_add_box(geometry, "RightHeadlamp", Vector3(0.34, 0.105, 0.045), Vector3(0.61, 0.105, -1.995), headlamp_material)
+	_add_box(geometry, "LeftTailLamp", Vector3(0.38, 0.12, 0.045), Vector3(-0.59, 0.105, 2.005), tail_lamp_material)
+	_add_box(geometry, "RightTailLamp", Vector3(0.38, 0.12, 0.045), Vector3(0.59, 0.105, 2.005), tail_lamp_material)
 
+	var controller := player as VehicleController
+	var visual_config: VehicleConfig = controller.vehicle_config
+	var wheel_labels := ["FL", "FR", "RL", "RR"]
+	for wheel_index in range(visual_config.wheel_positions.size()):
+		var mount: Vector3 = visual_config.wheel_positions[wheel_index]
+		var wheel_pivot := Node3D.new()
+		wheel_pivot.name = "Wheel_" + wheel_labels[wheel_index]
+		wheel_pivot.position = Vector3(
+			mount.x,
+			mount.y - visual_config.suspension_rest_length,
+			mount.z
+		)
+		geometry.add_child(wheel_pivot)
 
-func _get_model_bounds(model_root: Node3D) -> AABB:
-	var mesh_nodes := model_root.find_children("*", "MeshInstance3D", true, false)
-	if model_root is MeshInstance3D:
-		mesh_nodes.push_front(model_root)
+		var tire_instance := MeshInstance3D.new()
+		tire_instance.name = "TireMesh"
+		var tire_mesh := CylinderMesh.new()
+		tire_mesh.top_radius = visual_config.wheel_radius
+		tire_mesh.bottom_radius = visual_config.wheel_radius
+		tire_mesh.height = 0.26
+		tire_mesh.radial_segments = 24
+		tire_instance.mesh = tire_mesh
+		tire_instance.rotation.z = PI * 0.5
+		tire_instance.material_override = rubber_material
+		wheel_pivot.add_child(tire_instance)
 
-	var result := AABB()
-	var has_bounds := false
-	var root_inverse := model_root.global_transform.affine_inverse()
+		var rim_instance := MeshInstance3D.new()
+		rim_instance.name = "RimMesh"
+		var rim_mesh := CylinderMesh.new()
+		rim_mesh.top_radius = visual_config.wheel_radius * 0.59
+		rim_mesh.bottom_radius = visual_config.wheel_radius * 0.59
+		rim_mesh.height = 0.272
+		rim_mesh.radial_segments = 20
+		rim_instance.mesh = rim_mesh
+		rim_instance.rotation.z = PI * 0.5
+		rim_instance.material_override = rim_material
+		wheel_pivot.add_child(rim_instance)
 
-	for node in mesh_nodes:
-		var mesh_instance := node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
+		var hub_instance := MeshInstance3D.new()
+		hub_instance.name = "WheelHub"
+		var hub_mesh := CylinderMesh.new()
+		hub_mesh.top_radius = 0.075
+		hub_mesh.bottom_radius = 0.075
+		hub_mesh.height = 0.285
+		hub_mesh.radial_segments = 16
+		hub_instance.mesh = hub_mesh
+		hub_instance.rotation.z = PI * 0.5
+		hub_instance.material_override = trim_material
+		wheel_pivot.add_child(hub_instance)
 
-		var mesh_bounds := mesh_instance.get_aabb()
-		var mesh_to_root := root_inverse * mesh_instance.global_transform
-		for corner_index in range(8):
-			var corner := Vector3(
-				mesh_bounds.position.x if (corner_index & 1) == 0 else mesh_bounds.end.x,
-				mesh_bounds.position.y if (corner_index & 2) == 0 else mesh_bounds.end.y,
-				mesh_bounds.position.z if (corner_index & 4) == 0 else mesh_bounds.end.z
-			)
-			var point := mesh_to_root * corner
-			if has_bounds:
-				result = result.expand(point)
-			else:
-				result = AABB(point, Vector3.ZERO)
-				has_bounds = true
-
-	assert(has_bounds, "GLB contains no MeshInstance3D nodes: " + model_root.name)
-	return result
 
 func _build_camera() -> void:
 	follow_camera = Camera3D.new()

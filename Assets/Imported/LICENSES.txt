@@ -1,14 +1,3 @@
-MODEL SOURCES
-The six generic vehicle models are original Mint models dedicated under CC0 1.0 Universal.
-They are generic vehicle designs, not accurate reproductions of Peugeot, IKCO, or Saipa production cars.
-Source pages:
-- https://mint.gg/free-3d-models/white-car
-- https://mint.gg/free-3d-models/beige-sedan-car
-- https://mint.gg/free-3d-models/gray-station-wagon
-- https://mint.gg/free-3d-models/red-sedan-car
-- https://mint.gg/free-3d-models/yellow-sedan-car
-- https://mint.gg/free-3d-models/orange-sedan-car
-
 PBR TEXTURES
 All texture packs below are ambientCG, CC0 1.0 Universal, 1K JPG:
 - Asphalt 033: https://ambientcg.com/view?id=Asphalt033

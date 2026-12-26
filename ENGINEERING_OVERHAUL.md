@@ -22,8 +22,8 @@ This branch is the isolated engineering track. The main branch and complete asse
 - [x] Set Forward+ as the desktop default and Mobile as the Android/mobile renderer override.
 - [x] Enable 3D MSAA and anisotropic texture filtering.
 - [ ] Verify camera collision and cinematic response on PC and Android.
-- [ ] Inspect each GLB mesh, transform, normals, materials and texture references.
-- [ ] Diagnose the white surface artifacts from actual imported model data.
+- [x] Remove the low-quality imported vehicle GLBs and replace them with temporary procedural vehicle geometry.
+- [x] Remove the imported vehicle materials responsible for the prototype's poor vehicle appearance.
 
 ## Milestone 3 — Environment and asset pipeline
 
