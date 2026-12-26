@@ -1434,6 +1434,19 @@ def validate():
             spin=bpy.data.objects["Wheel_"+axle+"_"+side_name+"_SpinPivot"]
             caliper=bpy.data.objects["Brake_Caliper_"+axle+"_"+side_name]
             assert spin.parent==steer and caliper.parent==steer
+    # The side shell must be open through every wheel centre; otherwise
+    # a geometrically correct tyre can still be buried behind a filled arch.
+    for side,skin_name in ((-1,"Body_Side_Skin_-1"),(1,"Body_Side_Skin_1")):
+        skin=bpy.data.objects[skin_name]
+        inverse=skin.matrix_world.inverted()
+        for axle,x in (("Front",FRONT_AXLE_X),("Rear",REAR_AXLE_X)):
+            origin=Vector((x,side*1.15,WHEEL_CENTER_Z))
+            direction=Vector((0,-side,0))
+            hit,_,_,_=skin.ray_cast(inverse@origin,inverse.to_3x3()@direction,distance=1.0)
+            assert not hit, (
+                "Wheel arch is blocked by side skin: %s %s" % (axle,skin_name)
+            )
+
     wheel_geometry={}
     for axle,x,half_track in (
         ("Front",FRONT_AXLE_X,FRONT_WHEEL_Y),
