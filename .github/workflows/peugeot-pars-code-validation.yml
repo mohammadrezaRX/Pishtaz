@@ -87,6 +87,18 @@ jobs:
           scene.render.filepath = "/tmp/peugeot-pars-wheel-clearance-diagnostic.png"
           bpy.ops.render.render(write_still=True)
           print("REVIEW_RENDER_CREATED", "wheel-clearance-diagnostic", scene.render.filepath)
+
+          # Isolate all wheel assemblies to distinguish a bad wheel mesh from
+          # an unrelated body/interior object occluding the normal view.
+          root = bpy.data.objects["PEUGEOT_PARS_BASE"]
+          keep_prefixes = ("Wheel_", "Tire_", "Brake_", "Front_Strut_",
+                           "Front_Lower_Control_Arm_", "Front_Tie_Rod_")
+          for obj in root.children_recursive:
+              if not obj.name.startswith(keep_prefixes):
+                  obj.hide_render = True
+          scene.render.filepath = "/tmp/peugeot-pars-wheel-isolated-diagnostic.png"
+          bpy.ops.render.render(write_still=True)
+          print("REVIEW_RENDER_CREATED", "wheel-isolated-diagnostic", scene.render.filepath)
           PY
           xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py --python /tmp/render_pars_review.py
           
