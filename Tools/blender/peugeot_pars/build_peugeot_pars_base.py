@@ -36,12 +36,18 @@ def mesh(name,verts,faces,m,bevel=0):
         b=o.modifiers.new("Small manufactured edge radius","BEVEL"); b.width=bevel; b.segments=3
     return parent(o)
 
-def cube(name,loc,dim,m,bevel=.02):
+def cube(name,loc,dim,m,bevel=.02,rotation=(0,0,0)):
     bpy.ops.mesh.primitive_cube_add(size=1,location=loc); o=bpy.context.object; o.name=name; o.dimensions=dim
-    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); assign(o,m)
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); o.rotation_euler=rotation; assign(o,m)
     if bevel:
         b=o.modifiers.new("Rounded pressed edge","BEVEL"); b.width=bevel; b.segments=4
     return parent(o)
+
+def attach_keep_world(o,target):
+    world=o.matrix_world.copy()
+    o.parent=target
+    o.matrix_world=world
+    return o
 
 def curve(name,pts,r,m):
     c=bpy.data.curves.new(name+"_Curve","CURVE"); c.dimensions="3D"; c.resolution_u=16
@@ -77,14 +83,19 @@ def clear():
 
 def materials():
     return {
-      "white":mat("Body | standard solid white",(.82,.83,.82),.12,.34),
-      "glass":mat("Glass | dark neutral",(.025,.038,.045),.05,.23),
-      "black":mat("Trim | black polymer",(.012,.015,.017),.02,.58),
-      "tire":mat("Tire | rubber",(.012,.014,.016),0,.86),
-      "silver":mat("Wheel | standard silver",(.48,.51,.53),.72,.29),
-      "lamp":mat("Headlamp | clear",(.72,.79,.82),.12,.18),
-      "red":mat("Tail lamp | red",(.42,.012,.018),.08,.24),
-      "dark":mat("Grille | charcoal",(.035,.042,.045),.15,.42)
+      "white":mat("Body | factory solid white",(.88,.89,.88),.08,.31),
+      "glass":mat("Glass | smoked green-black",(.018,.030,.034),.04,.18),
+      "black":mat("Trim | satin black polymer",(.009,.012,.014),.02,.55),
+      "tire":mat("Tire | detailed rubber",(.010,.012,.014),0,.88),
+      "silver":mat("Wheel | silver alloy",(.52,.55,.57),.78,.25),
+      "chrome":mat("Exterior | bright chrome",(.68,.71,.72),.86,.19),
+      "lamp":mat("Headlamp | clear lens",(.72,.80,.85),.18,.16),
+      "reflector":mat("Headlamp | reflector",(.48,.53,.56),.78,.22),
+      "red":mat("Tail lamp | ruby red",(.48,.012,.022),.12,.2),
+      "amber":mat("Lamp | amber indicator",(.95,.29,.025),.12,.22),
+      "reverse":mat("Tail lamp | reverse white",(.78,.83,.81),.15,.2),
+      "dark":mat("Grille | charcoal",(.022,.028,.030),.12,.38),
+      "accent":mat("Bumper | thin turquoise accent",(.025,.42,.49),.42,.25)
     }
 
 # Longitudinal stations describe the 405-derived three-box saloon body.
@@ -96,110 +107,187 @@ ST=[
 (1.95,.825,.86),(2.18,.78,.82),(2.249,.70,.78)]
 
 def wheel_arch_z(x):
-    z=.29
+    z=.295
+    arch_radius=.405
     for cx in (-AX,AX):
         d=abs(x-cx)
-        if d<.455:
-            z=max(z,.29+(WHEEL_Z+.335-.29)*math.sqrt(max(0,1-(d/.455)**2)))
+        if d<arch_radius:
+            z=max(z,WHEEL_Z+math.sqrt(max(0,arch_radius**2-d**2)))
     return z
 
 def build_body(m):
-    # Side shell, with a restrained shoulder and rocker taper.
+    # Continuous pressed-steel side volume: broad shoulders, tapered nose,
+    # upright boot and squared four-door saloon proportions.
     verts=[]; faces=[]; n=len(ST)
-    profile=[(.0,.30),(.72,.29),(.92,.36),(1,.57),(.98,.77),(.91,.91),(.72,1),(0,1)]
+    profile=[(0.0,1.0),(.58,.995),(.86,.95),(.96,.87),(1.0,.70),
+             (1.0,.43),(.98,.15),(.93,0.0)]
     for side in (-1,1):
-      for x,w,top in ST:
-        low=wheel_arch_z(x)
-        for yf,zf in profile:
-            z=low+(top-low)*zf
-            y=side*yf*w
-            verts.append((x,y,z))
+        for x,w,top in ST:
+            low=wheel_arch_z(x)
+            for yf,zf in profile:
+                verts.append((x,side*yf*w,low+(top-low)*zf))
+    ring=len(profile)
     for si in range(2):
-      off=si*n*len(profile)
-      for i in range(n-1):
-        for j in range(len(profile)-1):
-          a=off+i*len(profile)+j; b=a+len(profile)
-          faces.append((a,b,b+1,a+1) if si==0 else (a,a+1,b+1,b))
-    o=mesh("Body_ContinuousSideShell",verts,faces,m["white"])
-    o["construction"]="longitudinal cross-section loft"
-    # End caps and simple lower floor pan.
-    cube("Underbody_Floor",(0,0,.285),(3.92,1.42,.09),m["black"],.025)
-
+        off=si*n*ring
+        for i in range(n-1):
+            for j in range(ring-1):
+                a=off+i*ring+j; b=a+ring
+                faces.append((a,b,b+1,a+1) if si==0 else (a,a+1,b+1,b))
+    shell=mesh("Body_ContinuousPressedShell",verts,faces,m["white"])
+    shell["construction"]="multi-station pressed body loft with formed wheel openings"
+    shell["design_reference"]="Peugeot Pars / Peugeot 405 four-door saloon"
+    cube("Underbody_Floor",(0,0,.285),(3.92,1.39,.075),m["black"],.025)
+    mesh("Panel_Hood_Crown",
+      [(1.00,-.70,.924),(1.00,0,.946),(1.00,.70,.924),
+       (2.16,.65,.835),(2.18,0,.858),(2.16,-.65,.835)],
+      [(0,1,4,3),(1,2,5,4)],m["white"])
+    mesh("Panel_Trunk_Crown",
+      [(-2.16,-.65,.835),(-2.16,0,.858),(-2.16,.65,.835),
+       (-1.18,-.70,.924),(-1.18,0,.945),(-1.18,.70,.924)],
+      [(0,1,4,3),(1,2,5,4)],m["white"])
+    for side in (-1,1):
+        curve("Hood_Character_Line_"+str(side),
+          [(1.02,side*.59,.934),(1.42,side*.60,.915),(1.82,side*.60,.887),(2.14,side*.57,.86)],
+          .009,m["white"])
+        curve("Trunk_Deck_Edge_"+str(side),
+          [(-2.13,side*.62,.85),(-1.78,side*.66,.88),(-1.40,side*.68,.91),(-1.20,side*.68,.93)],
+          .008,m["white"])
 def build_greenhouse(m):
-    # A recognisable 405/Pars roof: long, gently crowned, with sloped front
-    # windscreen and a more upright rear screen; no fastback roof silhouette.
-    roof_rows=[(-.91,.54,1.365),(-.70,.60,1.405),(.25,.60,1.405),(.48,.55,1.385)]
+    # A short, gently crowned roof, swept windscreen and upright rear glass
+    # preserve the recognizable Peugeot 405/Pars three-box profile.
+    roof_rows=[(.47,.555,1.375),(.27,.605,1.405),(-.56,.605,1.405),(-.91,.555,1.378)]
     v=[]
-    for x,w,z in roof_rows: v += [(x,-w,z-.015),(x,0,z),(x,w,z-.015)]
+    for x,w,z in roof_rows:
+        v.extend([(x,-w,z-.014),(x,0,z),(x,w,z-.014)])
     f=[]
     for i in range(len(roof_rows)-1):
-        a=i*3; b=a+3; f += [(a,b,b+1,a+1),(a+1,b+1,b+2,a+2)]
-    mesh("Body_Roof",v,f,m["white"])
+        a=i*3; b=a+3
+        f.extend([(a,b,b+1,a+1),(a+1,b+1,b+2,a+2)])
+    roof=mesh("Body_Roof_Crowned",v,f,m["white"])
+    roof["shape"]="subtle three-section roof crown"
     for side in (-1,1):
-        y=side*.70
-        # A, B and C pillars form the squared four-door greenhouse.
-        curve("Pillar_A_"+str(side),[(.98,side*.77,.91),(.48,side*.55,1.385)],.045,m["white"])
-        curve("Pillar_B_"+str(side),[(-.08,side*.85,.92),(-.12,side*.60,1.40)],.038,m["white"])
-        curve("Pillar_C_"+str(side),[(-1.16,side*.77,.90),(-.91,side*.55,1.365)],.048,m["white"])
-        # Belt rail and roof side rail.
-        curve("Belt_Rail_"+str(side),[(-1.16,side*.77,.90),(-.4,side*.85,.92),(.45,side*.84,.92),(.98,side*.77,.91)],.024,m["white"])
-        curve("Roof_Rail_"+str(side),[(-.91,side*.55,1.365),(-.70,side*.60,1.405),(.25,side*.60,1.405),(.48,side*.55,1.385)],.022,m["white"])
-        # Side windows: front and rear panes separated by a strong B-pillar.
+        curve("Pillar_A_"+str(side),[(.985,side*.765,.925),(.47,side*.565,1.375)],.047,m["white"])
+        curve("Pillar_B_"+str(side),[(-.075,side*.842,.935),(-.075,side*.605,1.397)],.043,m["black"])
+        curve("Pillar_C_"+str(side),[(-1.18,side*.765,.915),(-.91,side*.565,1.378)],.050,m["white"])
+        curve("Belt_Rail_"+str(side),
+          [(-1.18,side*.765,.915),(-.55,side*.835,.935),(.20,side*.84,.935),(.985,side*.765,.925)],
+          .021,m["white"])
+        curve("Roof_Rail_"+str(side),
+          [(-.91,side*.565,1.378),(-.56,side*.605,1.405),(.27,side*.605,1.405),(.47,side*.565,1.375)],
+          .019,m["white"])
         mesh("Glass_FrontSide_"+str(side),
-          [(.42,side*.615,1.365),(.34,side*.615,1.365),(-.055,side*.615,1.365),(-.055,side*.70,.945),(.83,side*.70,.945)],
+          [(.405,side*.612,1.355),(.30,side*.612,1.355),(-.035,side*.612,1.355),
+           (-.035,side*.696,.954),(.815,side*.696,.952)],
           [(0,1,2,3,4)],m["glass"])
         mesh("Glass_RearSide_"+str(side),
-          [(-.17,side*.615,1.365),(-.78,side*.565,1.345),(-1.02,side*.70,.925),(-.17,side*.70,.945)],
+          [(-.165,side*.612,1.355),(-.79,side*.57,1.345),
+           (-1.055,side*.696,.932),(-.165,side*.696,.952)],
           [(0,1,2,3)],m["glass"])
-        curve("Window_Seal_Front_"+str(side),[(.83,side*.704,.945),(.42,side*.62,1.37),(-.055,side*.62,1.37),(-.055,side*.704,.945),(.83,side*.704,.945)],.009,m["black"])
-        curve("Window_Seal_Rear_"+str(side),[(-.17,side*.704,.945),(-.17,side*.62,1.37),(-.78,side*.57,1.35),(-1.02,side*.704,.925),(-.17,side*.704,.945)],.009,m["black"])
-    # Windscreen and rear screen surfaces.
-    mesh("Glass_Windshield",[(.99,-.69,.92),(.99,.69,.92),(.48,.55,1.385),(.48,-.55,1.385)],[(0,1,2,3)],m["glass"])
-    mesh("Glass_RearScreen",[(-1.16,-.69,.90),(-.91,-.55,1.365),(-.91,.55,1.365),(-1.16,.69,.90)],[(0,1,2,3)],m["glass"])
-
+        curve("Window_Seal_Front_"+str(side),
+          [(.815,side*.704,.952),(.405,side*.62,1.36),(-.035,side*.62,1.36),
+           (-.035,side*.704,.952),(.815,side*.704,.952)],.008,m["black"])
+        curve("Window_Seal_Rear_"+str(side),
+          [(-.165,side*.704,.952),(-.165,side*.62,1.36),(-.79,side*.58,1.35),
+           (-1.055,side*.704,.932),(-.165,side*.704,.952)],.008,m["black"])
+    mesh("Glass_Windshield",
+      [(.985,-.695,.925),(.985,.695,.925),(.47,.555,1.375),(.47,-.555,1.375)],
+      [(0,1,2,3)],m["glass"])
+    mesh("Glass_RearScreen",
+      [(-1.18,-.695,.915),(-.91,-.555,1.378),(-.91,.555,1.378),(-1.18,.695,.915)],
+      [(0,1,2,3)],m["glass"])
+    for side in (-1,1):
+        curve("Windshield_Seal_"+str(side),[(.985,side*.695,.925),(.47,side*.555,1.375)],.011,m["black"])
+        curve("RearScreen_Seal_"+str(side),[(-1.18,side*.695,.915),(-.91,side*.555,1.378)],.011,m["black"])
 def build_panels(m):
-    # Flat, restrained body-colour hood and boot; the three-box proportions
-    # are the identity cue, not decorative styling.
-    mesh("Panel_Hood",[(.93,-.76,.91),(.93,.76,.91),(2.15,.70,.82),(2.15,-.70,.82)],[(0,1,2,3)],m["white"])
-    mesh("Panel_Trunk",[(-2.15,-.70,.82),(-2.15,.70,.82),(-1.17,.76,.91),(-1.17,-.76,.91)],[(0,1,2,3)],m["white"])
+    # Four door seams, black Pars rub strip, body-colour handles and mirrors.
     for side in (-1,1):
-        y=side*.858
-        # Four-door seam layout and black side rub strip typical of the base Pars.
-        for x in (-.99,-.08,.91):
-            curve("Door_Gap_"+str(side)+"_"+str(x),[(x,y,.87),(x+.015,y,.52),(x,y,.30)],.004,m["black"])
-        curve("Side_Moulding_"+str(side),[(-1.83,side*.854,.59),(-.9,side*.87,.59),(0,side*.87,.59),(.9,side*.86,.59),(1.78,side*.83,.59)],.018,m["black"])
-        for x in (-.52,.47):
-            cube("Door_Handle_"+str(side)+"_"+str(x),(x,side*.866,.82),(.16,.025,.035),m["black"],.012)
-        # Simple body-colour mirror shell.
-        cube("Mirror_Stem_"+str(side),(.78,side*.82,1.03),(.13,.08,.045),m["black"],.018)
-        cube("Mirror_"+str(side),(.79,side*.91,1.07),(.19,.12,.12),m["white"],.045)
-    # Simple standard bumpers, not sporty aero parts.
-    cube("Bumper_Front",(2.19,0,.43),(.12,1.60,.20),m["white"],.055)
-    cube("Bumper_Rear",(-2.19,0,.43),(.12,1.60,.20),m["white"],.055)
-    # Pars front fascia: wide horizontal grille and long rectangular lamps.
-    cube("Front_Grille",(2.255,0,.70),(.035,.58,.105),m["dark"],.025)
-    for side in (-1,1):
-        cube("Headlamp_"+str(side),(2.245,side*.55,.72),(.055,.34,.15),m["lamp"],.045)
-        cube("TailLamp_"+str(side),(-2.245,side*.55,.70),(.05,.30,.16),m["red"],.035)
-    # Plain black lower intake and number plate blanks.
-    cube("Front_Lower_Intake",(2.255,0,.48),(.025,.78,.075),m["black"],.018)
-    cube("Front_Plate_Blank",(2.265,0,.36),(.018,.40,.095),m["white"],.008)
-    cube("Rear_Plate_Blank",(-2.265,0,.48),(.018,.40,.095),m["white"],.008)
+        for x in (-1.13,-.09,.91):
+            curve("Door_Gap_"+str(side)+"_"+str(x),
+              [(x,side*.855,.91),(x,side*.872,.75),(x,side*.874,.54),(x,side*.86,.34)],.0045,m["dark"])
+        curve("Side_Moulding_"+str(side),
+          [(-1.88,side*.854,.585),(-1.35,side*.87,.59),(-.75,side*.875,.59),
+           (0,side*.875,.59),(.72,side*.865,.585),(1.72,side*.83,.575)],
+          .022,m["black"])
+        curve("Side_Moulding_Chrome_"+str(side),
+          [(-1.78,side*.856,.612),(-.8,side*.877,.615),(.7,side*.868,.61),(1.60,side*.835,.603)],
+          .0035,m["chrome"])
+        for x in (.38,-.62):
+            cube("Door_Handle_Base_"+str(side)+"_"+str(x),(x,side*.867,.825),(.17,.025,.048),m["black"],.016)
+            cube("Door_Handle_"+str(side)+"_"+str(x),(x,side*.884,.833),(.12,.012,.022),m["chrome"],.008)
+        cube("Mirror_Stem_"+str(side),(.78,side*.82,1.015),(.13,.075,.05),m["black"],.018)
+        cube("Mirror_Housing_"+str(side),(.79,side*.91,1.075),(.205,.125,.125),m["white"],.045)
+        cube("Mirror_Glass_"+str(side),(.79,side*.977,1.078),(.145,.012,.075),m["black"],.024)
+        cube("Mirror_Indicator_"+str(side),(.79,side*.985,1.047),(.095,.008,.012),m["amber"],.005)
+        cube("Fender_Side_Indicator_"+str(side),(1.12,side*.862,.70),(.105,.014,.045),m["amber"],.012)
+        for axle,cx in (("Front",AX),("Rear",-AX)):
+            pts=[]; radius=.405
+            for i in range(25):
+                a=math.pi-math.pi*i/24
+                pts.append((cx+radius*math.cos(a),side*.858,WHEEL_Z+radius*math.sin(a)+.008))
+            curve("Wheel_Arch_Lip_"+axle+"_"+str(side),pts,.012,m["white"])
 
+    cube("Bumper_Front_Main",(2.205,0,.425),(.135,1.625,.235),m["white"],.075)
+    cube("Bumper_Front_RubStrip",(2.279,0,.505),(.025,1.53,.064),m["black"],.018)
+    cube("Bumper_Front_Accent",(2.294,0,.541),(.012,1.49,.009),m["accent"],.004)
+    for side in (-1,1):
+        cube("Headlamp_Housing_"+str(side),(2.252,side*.585,.765),(.055,.405,.175),m["black"],.038)
+        cube("Headlamp_Lens_"+str(side),(2.284,side*.585,.765),(.018,.375,.148),m["lamp"],.032)
+        cube("Headlamp_Reflector_Outer_"+str(side),(2.296,side*.70,.765),(.012,.095,.105),m["reflector"],.018)
+        cube("Headlamp_Reflector_Inner_"+str(side),(2.296,side*.49,.765),(.012,.095,.105),m["reflector"],.018)
+        cube("Headlamp_Indicator_"+str(side),(2.297,side*.77,.765),(.012,.025,.12),m["amber"],.009)
+        cube("FogLamp_Bezel_"+str(side),(2.281,side*.62,.405),(.022,.19,.105),m["black"],.030)
+        cube("FogLamp_Lens_"+str(side),(2.296,side*.62,.405),(.012,.125,.061),m["lamp"],.022)
+    cube("Front_Grille_Back",(2.258,0,.775),(.035,.49,.105),m["dark"],.018)
+    for z in (.748,.785,.818):
+        cube("Front_Grille_Slat_"+str(z),(2.281,0,z),(.012,.425,.009),m["chrome"],.004)
+    cube("Front_Peugeot_Badge",(2.291,0,.785),(.014,.092,.084),m["dark"],.018)
+    cube("Front_Lower_Intake",(2.267,0,.56),(.025,.92,.075),m["black"],.022)
+    cube("Front_Plate_Blank",(2.284,0,.315),(.018,.42,.095),m["white"],.009)
+
+    cube("Bumper_Rear_Main",(-2.205,0,.425),(.135,1.625,.235),m["white"],.075)
+    cube("Bumper_Rear_RubStrip",(-2.279,0,.505),(.025,1.53,.064),m["black"],.018)
+    cube("Bumper_Rear_Accent",(-2.294,0,.541),(.012,1.49,.009),m["accent"],.004)
+    for side in (-1,1):
+        cube("TailLamp_Housing_"+str(side),(-2.252,side*.60,.735),(.06,.405,.205),m["black"],.025)
+        cube("TailLamp_Red_Outer_"+str(side),(-2.287,side*.60,.755),(.018,.30,.15),m["red"],.020)
+        cube("TailLamp_Reverse_"+str(side),(-2.300,side*.60,.70),(.012,.105,.055),m["reverse"],.012)
+        cube("TailLamp_Indicator_"+str(side),(-2.300,side*.71,.70),(.012,.075,.055),m["amber"],.012)
+    cube("Rear_NumberPlate_Recess",(-2.267,0,.655),(.022,.455,.12),m["black"],.016)
+    cube("Rear_NumberPlate",(-2.282,0,.655),(.012,.405,.078),m["white"],.008)
+    cube("Rear_Peugeot_Emblem",(-2.284,0,.815),(.012,.085,.075),m["chrome"],.012)
+    cube("Rear_Badge_Peugeot",(-2.279,-.53,.82),(.012,.24,.035),m["chrome"],.006)
+    cube("Rear_Badge_Pars",(-2.279,.53,.82),(.012,.18,.035),m["chrome"],.006)
 def build_wheels(m):
+    # Four independent assemblies; tyre, rim and hub rotate around each axle pivot.
     for axle,x in (("Front",AX),("Rear",-AX)):
-      for side,y in (("Left",-.69),("Right",.69)):
-        pivot=bpy.data.objects.new("Wheel_"+axle+"_"+side+"_Pivot",None); bpy.context.collection.objects.link(pivot)
-        pivot.parent=bpy.data.objects[ROOT]; pivot.location=(x,y,WHEEL_Z)
-        pivot["wheelbase_position_m"]=x; pivot["steerable"]=(axle=="Front")
-        # Tire cylinder axis is Y; independent mesh, separate from body.
-        bpy.ops.mesh.primitive_torus_add(major_segments=64,minor_segments=20,location=(x,y,WHEEL_Z),
-          major_radius=.265,minor_radius=.070,rotation=(math.pi/2,0,0))
-        tire=bpy.context.object; tire.name="Tire_"+axle+"_"+side; assign(tire,m["tire"])
-        tire.parent=pivot; tire.matrix_parent_inverse=pivot.matrix_world.inverted(); tire["component"]="separate_tire"
-        cylinder_y("Wheel_Center_"+axle+"_"+side,(x,y+(-.075 if y<0 else .075),WHEEL_Z),.19,.035,m["silver"])
-        cylinder_y("Wheel_Hub_"+axle+"_"+side,(x,y+(-.097 if y<0 else .097),WHEEL_Z),.065,.025,m["dark"])
-
+        for side_name,y,side_sign in (("Left",-.69,-1),("Right",.69,1)):
+            pivot=bpy.data.objects.new("Wheel_"+axle+"_"+side_name+"_Pivot",None)
+            bpy.context.collection.objects.link(pivot)
+            pivot.location=(x,y,WHEEL_Z)
+            pivot["wheelbase_position_m"]=x
+            pivot["steerable"]=(axle=="Front")
+            pivot["independent_assembly"]=True
+            bpy.ops.mesh.primitive_torus_add(major_segments=64,minor_segments=20,
+                location=(x,y,WHEEL_Z),major_radius=.265,minor_radius=.070,
+                rotation=(math.pi/2,0,0))
+            tire=bpy.context.object; tire.name="Tire_"+axle+"_"+side_name
+            assign(tire,m["tire"]); tire["component"]="separate_tire"
+            attach_keep_world(tire,pivot)
+            face_y=y+side_sign*.079
+            rim=cylinder_y("Alloy_Rim_"+axle+"_"+side_name,(x,face_y,WHEEL_Z),.205,.038,m["silver"])
+            attach_keep_world(rim,pivot)
+            hub=cylinder_y("Wheel_Hub_"+axle+"_"+side_name,(x,face_y+side_sign*.022,WHEEL_Z),.071,.025,m["chrome"])
+            attach_keep_world(hub,pivot)
+            center=cylinder_y("Wheel_Center_Cap_"+axle+"_"+side_name,(x,face_y+side_sign*.038,WHEEL_Z),.043,.012,m["dark"])
+            attach_keep_world(center,pivot)
+            for spoke in range(8):
+                angle=2*math.pi*spoke/8
+                sx=x+math.sin(angle)*.125
+                sz=WHEEL_Z+math.cos(angle)*.125
+                sp=cube("Wheel_Spoke_"+axle+"_"+side_name+"_"+str(spoke),
+                    (sx,face_y+side_sign*.032,sz),(.035,.018,.112),m["chrome"],.012,
+                    rotation=(0,angle,0))
+                attach_keep_world(sp,pivot)
 def setup_preview():
     bpy.ops.object.camera_add(location=(6.3,-7.2,3.4)); cam=bpy.context.object
     cam.name="Pars_Preview_Camera"; cam["pars_preview_asset"]=True
