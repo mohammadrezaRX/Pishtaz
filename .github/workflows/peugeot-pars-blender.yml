@@ -26,21 +26,21 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install --yes blender python3-numpy
+          sudo apt-get install --yes blender python3-numpy xvfb libegl1 libgl1 libxrender1 libxi6 libxkbcommon0 libxfixes3
           blender --background --version
 
       - name: Verify Blender exporter dependency
         env:
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          blender --background --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
+          xvfb-run -a blender --background --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
 
       - name: Generate editable BLEND and Godot GLB
         env:
           PISHTAZ_RENDER_PREVIEW: "1"
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          blender --background --python Tools/blender/peugeot_pars/build_peugeot_pars.py
+          xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars.py
           test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Sport.blend
           test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Sport.glb
           test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Manifest.json
@@ -51,7 +51,7 @@ jobs:
 
       - name: Reopen and inspect the saved Blender project
         run: |
-          blender --background Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Sport.blend --python-expr "import bpy; r=bpy.data.objects.get('PARS_SPORT_ROOT'); assert r is not None; assert len([o for o in r.children_recursive if 'wheel_corner' in o]) == 4; print('BLEND REOPEN VALIDATION PASSED')"
+          xvfb-run -a blender --background Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Sport.blend --python-expr "import bpy; r=bpy.data.objects.get('PARS_SPORT_ROOT'); assert r is not None; assert len([o for o in r.children_recursive if 'wheel_corner' in o]) == 4; print('BLEND REOPEN VALIDATION PASSED')"
 
       - name: Upload generated vehicle asset
         if: always()
