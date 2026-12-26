@@ -54,7 +54,13 @@ func _process(_delta: float) -> void:
 			"Grounded wheels: %d/4   Aero drag: %.0fN" % [
 				int(data.get("grounded_wheels", 0)), float(data.get("aerodynamic_drag", 0.0))
 			],
-			"Steer: %.2f rad" % float(data.get("steering_angle", 0.0))
+			"Steer: %.2f rad" % float(data.get("steering_angle", 0.0)),
+			"FPS: %d | Draw calls: %d | Render objects: %d | Physics pairs: %d" % [
+				Engine.get_frames_per_second(),
+				roundi(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+				roundi(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+				roundi(Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS))
+			]
 		]
 		for wheel in data.get("wheels", []):
 			lines.append("W%d load %4dN slip %+.2f angle %+.2f brake %.2f" % [
@@ -188,115 +194,164 @@ func _build_road() -> void:
 func _build_road_markings() -> void:
 	var line := _make_material(Color(0.88, 0.89, 0.84), 0.85)
 	var yellow := _make_material(Color(0.93, 0.71, 0.19), 0.8)
+
+	var edge_mesh := BoxMesh.new()
+	edge_mesh.size = Vector3(0.14, 0.025, ROAD_LENGTH - 2.0)
+	var edge_transforms: Array[Transform3D] = []
+	var parking_mesh := BoxMesh.new()
+	parking_mesh.size = Vector3(0.12, 0.025, ROAD_LENGTH - 2.0)
+	var parking_transforms: Array[Transform3D] = []
 	for side in [-1.0, 1.0]:
-		_add_box(self, "RoadEdgeLine", Vector3(0.14, 0.025, ROAD_LENGTH - 2.0), Vector3(side * 10.45, 0.135, 0.0), line)
-		_add_box(self, "ParkingLaneLine", Vector3(0.12, 0.025, ROAD_LENGTH - 2.0), Vector3(side * 4.7, 0.135, 0.0), yellow)
+		edge_transforms.append(Transform3D(Basis(), Vector3(side * 10.45, 0.135, 0.0)))
+		parking_transforms.append(Transform3D(Basis(), Vector3(side * 4.7, 0.135, 0.0)))
+	_add_multimesh_batch("RoadEdgeMarkingBatch", edge_mesh, line, edge_transforms)
+	_add_multimesh_batch("ParkingLaneMarkingBatch", parking_mesh, yellow, parking_transforms)
+
+	var dash_mesh := BoxMesh.new()
+	dash_mesh.size = Vector3(0.16, 0.026, 6.0)
+	var dash_transforms: Array[Transform3D] = []
 	for z in range(-175, 176, 14):
-		_add_box(self, "CenterLaneDash", Vector3(0.16, 0.026, 6.0), Vector3(0.0, 0.137, float(z)), line)
+		dash_transforms.append(Transform3D(Basis(), Vector3(0.0, 0.137, float(z))))
+	_add_multimesh_batch("CenterLaneMarkingBatch", dash_mesh, line, dash_transforms)
+
+	var bay_mesh := BoxMesh.new()
+	bay_mesh.size = Vector3(4.7, 0.025, 0.12)
+	var bay_transforms: Array[Transform3D] = []
 	for z in range(-145, 146, 48):
 		for side in [-1.0, 1.0]:
-			_add_box(self, "ParkingBayEnd", Vector3(4.7, 0.025, 0.12), Vector3(side * 7.35, 0.138, float(z)), line)
+			bay_transforms.append(Transform3D(Basis(), Vector3(side * 7.35, 0.138, float(z))))
+	_add_multimesh_batch("ParkingBayMarkingBatch", bay_mesh, line, bay_transforms)
 
 func _build_parked_cars() -> void:
 	var material := _make_material(Color(0.34, 0.39, 0.45), 0.84, 0.05)
-	for i in range(6):
-		_spawn_parked_car(-7.35, -112.0 + float(i) * 43.0, false, material)
-		_spawn_parked_car(7.35, -91.0 + float(i) * 43.0, true, material)
+	var collision_body := StaticBody3D.new()
+	collision_body.name = "ParkedCarsCollision"
+	add_child(collision_body)
 
-func _spawn_parked_car(x: float, z: float, backwards: bool, material: Material) -> void:
-	var car := StaticBody3D.new()
-	car.name = "ParkedCar"
-	car.position = Vector3(x, 0.12, z)
-	if backwards:
-		car.rotation.y = PI
-	add_child(car)
+	var collision_shape := BoxShape3D.new()
+	collision_shape.size = Vector3(2.2, 1.4, 4.5)
+	var visual_mesh := BoxMesh.new()
+	visual_mesh.size = Vector3(2.12, 1.48, 4.35)
+	var visual_transforms: Array[Transform3D] = []
+
+	for i in range(6):
+		var left_z := -112.0 + float(i) * 43.0
+		var right_z := -91.0 + float(i) * 43.0
+		_add_parked_car_collision(collision_body, collision_shape, -7.35, left_z, false)
+		_add_parked_car_collision(collision_body, collision_shape, 7.35, right_z, true)
+		visual_transforms.append(Transform3D(Basis(), Vector3(-7.35, 0.86, left_z)))
+		visual_transforms.append(Transform3D(Basis().rotated(Vector3.UP, PI), Vector3(7.35, 0.86, right_z)))
+
+	_add_multimesh_batch("ParkedCarVisualBatch", visual_mesh, material, visual_transforms)
+
+
+func _add_parked_car_collision(parent: StaticBody3D, shape: Shape3D, x: float, z: float, backwards: bool) -> void:
 	var collider := CollisionShape3D.new()
-	var collision_box := BoxShape3D.new()
-	collision_box.size = Vector3(2.2, 1.4, 4.5)
-	collider.shape = collision_box
-	collider.position.y = 0.70
-	car.add_child(collider)
-	_add_box(car, "ParkedCarPlaceholderCube", Vector3(2.12, 1.48, 4.35), Vector3(0.0, 0.74, 0.0), material)
+	collider.shape = shape
+	collider.position = Vector3(x, 0.82, z)
+	if backwards:
+		collider.rotation.y = PI
+	parent.add_child(collider)
+
 
 func _build_roadside_props() -> void:
-	var trunk := _make_material(Color(0.24, 0.13, 0.065), 0.96)
-	var foliage := _make_material(Color(0.16, 0.38, 0.17), 0.94)
-	var foliage_light := _make_material(Color(0.24, 0.49, 0.20), 0.94)
+	var trunk_material := _make_material(Color(0.24, 0.13, 0.065), 0.96)
+	var foliage_material := _make_material(Color(0.16, 0.38, 0.17), 0.94)
+	var foliage_light_material := _make_material(Color(0.24, 0.49, 0.20), 0.94)
 	var lamp_metal := _make_material(Color(0.12, 0.15, 0.17), 0.55, 0.45)
 	var lamp_glow := StandardMaterial3D.new()
 	lamp_glow.albedo_color = Color(1.0, 0.82, 0.48)
 	lamp_glow.emission_enabled = true
 	lamp_glow.emission = Color(1.0, 0.68, 0.28)
 	lamp_glow.emission_energy_multiplier = 1.4
+
+	var tree_positions: Array[Vector3] = []
 	for i in range(9):
 		var z := -164.0 + float(i) * 41.0
 		for side in [-1.0, 1.0]:
-			_spawn_roadside_tree(Vector3(side * 20.0, 0.0, z), trunk, foliage, foliage_light)
-	for i in range(7):
-		var z := -150.0 + float(i) * 48.0
-		for side in [-1.0, 1.0]:
-			_spawn_roadside_lamp(Vector3(side * 14.6, 0.0, z), lamp_metal, lamp_glow)
-	for side in [-1.0, 1.0]:
-		for segment in range(14):
-			_add_static_box("RoadsideFencePost", Vector3(0.16, 1.15, 0.16), Vector3(side * 17.8, 0.58, -175.0 + float(segment) * 26.0), concrete_material)
-		_add_static_box("RoadsideFenceRail", Vector3(0.16, 0.16, ROAD_LENGTH - 8.0), Vector3(side * 17.8, 0.85, 0.0), concrete_material)
+			tree_positions.append(Vector3(side * 20.0, 0.0, z))
 
-func _spawn_roadside_tree(position: Vector3, trunk_material: Material, foliage_material: Material, light_material: Material) -> void:
-	var tree := Node3D.new()
-	tree.name = "RoadsideTree"
-	tree.position = position
-	add_child(tree)
-	var trunk := MeshInstance3D.new()
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.16
 	trunk_mesh.bottom_radius = 0.28
 	trunk_mesh.height = 2.8
-	trunk.mesh = trunk_mesh
-	trunk.position.y = 1.4
-	trunk.material_override = trunk_material
-	tree.add_child(trunk)
-	for layer in range(3):
-		var crown := MeshInstance3D.new()
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.04
-		mesh.bottom_radius = 1.35 - float(layer) * 0.18
-		mesh.height = 2.35
-		crown.mesh = mesh
-		var spread := 1.0 - float(layer) * 0.12
-		crown.scale = Vector3(spread, 1.0, spread)
-		crown.position.y = 2.75 + float(layer) * 0.62
-		crown.material_override = foliage_material if layer != 1 else light_material
-		tree.add_child(crown)
+	var trunk_transforms: Array[Transform3D] = []
+	for tree_position in tree_positions:
+		trunk_transforms.append(Transform3D(Basis(), tree_position + Vector3(0.0, 1.4, 0.0)))
+	_add_multimesh_batch("RoadsideTreeTrunkBatch", trunk_mesh, trunk_material, trunk_transforms)
 
-func _spawn_roadside_lamp(position: Vector3, metal: Material, glow: Material) -> void:
-	var lamp := Node3D.new()
-	lamp.name = "RoadsideLamp"
-	lamp.position = position
-	add_child(lamp)
-	var pole := MeshInstance3D.new()
+	for layer in range(3):
+		var crown_mesh := CylinderMesh.new()
+		crown_mesh.top_radius = 0.04
+		crown_mesh.bottom_radius = 1.35 - float(layer) * 0.18
+		crown_mesh.height = 2.35
+		var spread := 1.0 - float(layer) * 0.12
+		var crown_transforms: Array[Transform3D] = []
+		for tree_position in tree_positions:
+			var crown_position := tree_position + Vector3(0.0, 2.75 + float(layer) * 0.62, 0.0)
+			var crown_basis := Basis().scaled(Vector3(spread, 1.0, spread))
+			crown_transforms.append(Transform3D(crown_basis, crown_position))
+		var crown_material: Material = foliage_material if layer != 1 else foliage_light_material
+		_add_multimesh_batch("RoadsideTreeCanopy%dBatch" % layer, crown_mesh, crown_material, crown_transforms)
+
+	var lamp_positions: Array[Vector3] = []
+	for i in range(7):
+		var z := -150.0 + float(i) * 48.0
+		for side in [-1.0, 1.0]:
+			lamp_positions.append(Vector3(side * 14.6, 0.0, z))
+
 	var pole_mesh := CylinderMesh.new()
 	pole_mesh.top_radius = 0.055
 	pole_mesh.bottom_radius = 0.085
 	pole_mesh.height = 6.2
-	pole.mesh = pole_mesh
-	pole.position.y = 3.1
-	pole.material_override = metal
-	lamp.add_child(pole)
-	var arm := MeshInstance3D.new()
+	var pole_transforms: Array[Transform3D] = []
 	var arm_mesh := BoxMesh.new()
 	arm_mesh.size = Vector3(1.15, 0.09, 0.09)
-	arm.mesh = arm_mesh
-	arm.position = Vector3(-0.5, 6.0, 0.0)
-	arm.material_override = metal
-	lamp.add_child(arm)
-	var bulb := MeshInstance3D.new()
-	var bulb_mesh := SphereMesh.new()
-	bulb_mesh.radius = 0.18
-	bulb_mesh.height = 0.36
-	bulb.mesh = bulb_mesh
-	bulb.position = Vector3(-1.0, 5.94, 0.0)
-	bulb.material_override = glow
-	lamp.add_child(bulb)
+	var arm_transforms: Array[Transform3D] = []
+	# A compact rectangular lamp housing replaces the visually detached tiny sphere.
+	var fixture_mesh := BoxMesh.new()
+	fixture_mesh.size = Vector3(0.34, 0.12, 0.24)
+	var fixture_transforms: Array[Transform3D] = []
+	for lamp_position in lamp_positions:
+		pole_transforms.append(Transform3D(Basis(), lamp_position + Vector3(0.0, 3.1, 0.0)))
+		arm_transforms.append(Transform3D(Basis(), lamp_position + Vector3(-0.5, 6.0, 0.0)))
+		fixture_transforms.append(Transform3D(Basis(), lamp_position + Vector3(-1.0, 5.94, 0.0)))
+	_add_multimesh_batch("RoadsideLampPoleBatch", pole_mesh, lamp_metal, pole_transforms)
+	_add_multimesh_batch("RoadsideLampArmBatch", arm_mesh, lamp_metal, arm_transforms)
+	_add_multimesh_batch("RoadsideLampFixtureBatch", fixture_mesh, lamp_glow, fixture_transforms)
+
+	# Preserve fence collision while avoiding dozens of separate StaticBody3D nodes.
+	var fence_collision := StaticBody3D.new()
+	fence_collision.name = "RoadsideFenceCollision"
+	add_child(fence_collision)
+	var post_size := Vector3(0.16, 1.15, 0.16)
+	var post_shape := BoxShape3D.new()
+	post_shape.size = post_size
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = post_size
+	var post_transforms: Array[Transform3D] = []
+	var rail_size := Vector3(0.16, 0.16, ROAD_LENGTH - 8.0)
+	var rail_shape := BoxShape3D.new()
+	rail_shape.size = rail_size
+	var rail_mesh := BoxMesh.new()
+	rail_mesh.size = rail_size
+	var rail_transforms: Array[Transform3D] = []
+	for side in [-1.0, 1.0]:
+		for segment in range(14):
+			var post_position := Vector3(side * 17.8, 0.58, -175.0 + float(segment) * 26.0)
+			var post_collider := CollisionShape3D.new()
+			post_collider.shape = post_shape
+			post_collider.position = post_position
+			fence_collision.add_child(post_collider)
+			post_transforms.append(Transform3D(Basis(), post_position))
+		var rail_position := Vector3(side * 17.8, 0.85, 0.0)
+		var rail_collider := CollisionShape3D.new()
+		rail_collider.shape = rail_shape
+		rail_collider.position = rail_position
+		fence_collision.add_child(rail_collider)
+		rail_transforms.append(Transform3D(Basis(), rail_position))
+	_add_multimesh_batch("RoadsideFencePostBatch", post_mesh, concrete_material, post_transforms)
+	_add_multimesh_batch("RoadsideFenceRailBatch", rail_mesh, concrete_material, rail_transforms)
 
 func _build_player() -> void:
 	player = RigidBody3D.new()
@@ -472,6 +527,30 @@ func _set_touch_state(action: String, pressed: bool) -> void:
 
 func _layout_touch_controls() -> void:
 	pass
+
+func _add_multimesh_batch(batch_name: String, mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> MultiMeshInstance3D:
+	if transforms.is_empty():
+		return null
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = mesh
+	batch.instance_count = transforms.size()
+	var mesh_bounds := mesh.get_aabb()
+	var combined_bounds := AABB()
+	for index in range(transforms.size()):
+		var instance_transform := transforms[index]
+		batch.set_instance_transform(index, instance_transform)
+		var instance_bounds: AABB = instance_transform * mesh_bounds
+		combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
+	batch.custom_aabb = combined_bounds.grow(0.25)
+
+	var instance := MultiMeshInstance3D.new()
+	instance.name = batch_name
+	instance.multimesh = batch
+	instance.material_override = material
+	add_child(instance)
+	return instance
+
 
 func _add_static_box(object_name: String, box_size: Vector3, position: Vector3, material: Material) -> StaticBody3D:
 	var body := StaticBody3D.new()

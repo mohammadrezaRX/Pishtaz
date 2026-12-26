@@ -353,6 +353,13 @@ func shift_up() -> bool:
 func shift_down() -> bool:
 	return _transmission.shift_down(config, _clutch.engagement)
 
+func get_wheel_visual_values(index: int) -> Vector3:
+	if index < 0 or index >= _wheels.size():
+		return Vector3(config.suspension_rest_length if config != null else 0.0, 0.0, 0.0)
+	var wheel := _wheels[index]
+	return Vector3(wheel.suspension_length, wheel.steer_angle, wheel.spin_angle)
+
+
 func get_debug_data() -> Dictionary:
 	var wheel_data: Array[Dictionary] = []
 	for wheel in _wheels:

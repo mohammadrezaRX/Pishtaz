@@ -11,6 +11,8 @@ var _touch_handbrake := 0.0
 var _touch_clutch := 0.0
 var _shift_up_was_pressed := false
 var _shift_down_was_pressed := false
+var _wheel_visual_pivots: Array[Node3D] = []
+var _wheel_visual_meshes: Array = []
 
 func _ready() -> void:
 	if vehicle_config == null:
@@ -105,21 +107,38 @@ func _process(_delta: float) -> void:
 func _sync_wheel_visuals() -> void:
 	if vehicle_config == null or _physics_system == null:
 		return
+	if _wheel_visual_pivots.size() != 4:
+		_cache_wheel_visual_nodes()
+		if _wheel_visual_pivots.size() != 4:
+			return
+	for i in range(mini(4, vehicle_config.wheel_positions.size())):
+		var pivot := _wheel_visual_pivots[i]
+		if not is_instance_valid(pivot):
+			continue
+		var values: Vector3 = _physics_system.get_wheel_visual_values(i)
+		var mount: Vector3 = vehicle_config.wheel_positions[i]
+		pivot.position = Vector3(mount.x, mount.y - values.x, mount.z)
+		pivot.rotation.y = -values.y
+		var spin := values.z
+		for mesh in _wheel_visual_meshes[i]:
+			if is_instance_valid(mesh):
+				mesh.rotation = Vector3(spin, 0.0, PI * 0.5)
+
+
+func _cache_wheel_visual_nodes() -> void:
 	var geometry := get_node_or_null("PlayerCarGeometry") as Node3D
 	if geometry == null:
 		return
-	var wheels: Array = _physics_system.get_debug_data().get("wheels", [])
 	var labels := ["FL", "FR", "RL", "RR"]
-	for i in range(mini(wheels.size(), vehicle_config.wheel_positions.size())):
-		var wheel: Dictionary = wheels[i]
-		var pivot := geometry.get_node_or_null("Wheel_" + labels[i]) as Node3D
-		if pivot == null:
-			continue
-		var mount: Vector3 = vehicle_config.wheel_positions[i]
-		pivot.position = Vector3(mount.x, mount.y - float(wheel.get("suspension_length", vehicle_config.suspension_rest_length)), mount.z)
-		pivot.rotation.y = -float(wheel.get("steer_angle", 0.0))
-		var spin := float(wheel.get("spin_angle", 0.0))
-		for mesh_name in ["TireMesh", "RimMesh", "WheelHub"]:
-			var mesh := pivot.get_node_or_null(mesh_name) as MeshInstance3D
-			if mesh != null:
-				mesh.rotation = Vector3(spin, 0.0, PI * 0.5)
+	_wheel_visual_pivots.clear()
+	_wheel_visual_meshes.clear()
+	for label in labels:
+		var pivot := geometry.get_node_or_null("Wheel_" + label) as Node3D
+		_wheel_visual_pivots.append(pivot)
+		var meshes: Array[MeshInstance3D] = []
+		if pivot != null:
+			for mesh_name in ["TireMesh", "RimMesh", "WheelHub"]:
+				var mesh := pivot.get_node_or_null(mesh_name) as MeshInstance3D
+				if mesh != null:
+					meshes.append(mesh)
+		_wheel_visual_meshes.append(meshes)

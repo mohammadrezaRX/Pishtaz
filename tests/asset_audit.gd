@@ -9,6 +9,23 @@ const REMOVED_VEHICLE_MODELS := [
 	"res://Assets/Imported/Models/Vehicles/GenericCC0/yellow-sedan.glb"
 ]
 
+const EXPECTED_BATCHES := {
+	"ParkedCarVisualBatch": 12,
+	"RoadEdgeMarkingBatch": 2,
+	"ParkingLaneMarkingBatch": 2,
+	"CenterLaneMarkingBatch": 26,
+	"ParkingBayMarkingBatch": 14,
+	"RoadsideTreeTrunkBatch": 18,
+	"RoadsideTreeCanopy0Batch": 18,
+	"RoadsideTreeCanopy1Batch": 18,
+	"RoadsideTreeCanopy2Batch": 18,
+	"RoadsideLampPoleBatch": 14,
+	"RoadsideLampArmBatch": 14,
+	"RoadsideLampFixtureBatch": 14,
+	"RoadsideFencePostBatch": 28,
+	"RoadsideFenceRailBatch": 2
+}
+
 func _initialize() -> void:
 	call_deferred("_audit_procedural_vehicle_geometry")
 
@@ -53,31 +70,39 @@ func _audit_procedural_vehicle_geometry() -> void:
 				if child.get_node_or_null("RimMesh") is MeshInstance3D:
 					rim_count += 1
 		if wheel_count != 4 or tire_count != 4 or rim_count != 4:
-			push_error(
-				"VEHICLE_ASSET_AUDIT_FAIL expected four independent wheel/tire/rim assemblies; got wheels=%d tires=%d rims=%d"
-				% [wheel_count, tire_count, rim_count]
-			)
+			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent wheel/tire/rim assemblies; got wheels=%d tires=%d rims=%d" % [wheel_count, tire_count, rim_count])
 			failed = true
 		else:
-			print(
-				"VEHICLE_ASSET_AUDIT_PASS player_body=procedural wheel_assemblies=%d tire_meshes=%d rim_meshes=%d"
-				% [wheel_count, tire_count, rim_count]
-			)
+			print("VEHICLE_ASSET_AUDIT_PASS player_body=procedural wheel_assemblies=%d tire_meshes=%d rim_meshes=%d" % [wheel_count, tire_count, rim_count])
 
-	var parked_cubes := scene.find_children(
-		"ParkedCarPlaceholderCube", "MeshInstance3D", true, false
-	)
-	if parked_cubes.size() != 12:
-		push_error(
-			"VEHICLE_ASSET_AUDIT_FAIL expected 12 parked-car placeholder cubes, found %d"
-			% parked_cubes.size()
-		)
+	for batch_name in EXPECTED_BATCHES:
+		var batch := scene.get_node_or_null(batch_name) as MultiMeshInstance3D
+		var expected := int(EXPECTED_BATCHES[batch_name])
+		if batch == null or batch.multimesh == null or batch.multimesh.instance_count != expected:
+			var actual := -1 if batch == null or batch.multimesh == null else batch.multimesh.instance_count
+			push_error("SCENE_BATCH_AUDIT_FAIL %s expected=%d actual=%d" % [batch_name, expected, actual])
+			failed = true
+		else:
+			print("SCENE_BATCH_AUDIT_PASS %s instances=%d" % [batch_name, expected])
+
+	var fixture_batch := scene.get_node_or_null("RoadsideLampFixtureBatch") as MultiMeshInstance3D
+	if fixture_batch == null or not (fixture_batch.multimesh.mesh is BoxMesh):
+		push_error("SCENE_BATCH_AUDIT_FAIL roadside lamp fixtures should be rectangular, not detached spheres.")
 		failed = true
 	else:
-		print("VEHICLE_ASSET_AUDIT_PASS parked_car_placeholder_cubes=%d" % parked_cubes.size())
+		print("SCENE_BATCH_AUDIT_PASS lamp_fixtures=rectangular")
+
+	var collision_body := scene.get_node_or_null("ParkedCarsCollision") as StaticBody3D
+	if collision_body == null or collision_body.get_child_count() != 12:
+		push_error("SCENE_BATCH_AUDIT_FAIL parked-car collision shapes are not preserved.")
+		failed = true
+	var fence_body := scene.get_node_or_null("RoadsideFenceCollision") as StaticBody3D
+	if fence_body == null or fence_body.get_child_count() != 30:
+		push_error("SCENE_BATCH_AUDIT_FAIL fence collision shapes are not preserved.")
+		failed = true
 
 	if failed:
 		quit(1)
 	else:
-		print("VEHICLE_ASSET_AUDIT_COMPLETE")
+		print("VEHICLE_ASSET_AUDIT_COMPLETE batches=14 preserved_colliders=42")
 		quit(0)
