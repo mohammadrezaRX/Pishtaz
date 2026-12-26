@@ -454,6 +454,9 @@ func _build_geometric_player_car() -> void:
 		pivot.name = "Wheel_" + labels[i]
 		pivot.position = Vector3(mount.x, mount.y - config.suspension_rest_length, mount.z)
 		geometry.add_child(pivot)
+		var wheel_tilt := Node3D.new()
+		wheel_tilt.name = "WheelTilt"
+		pivot.add_child(wheel_tilt)
 		var tire := MeshInstance3D.new()
 		tire.name = "TireMesh"
 		var tire_mesh := CylinderMesh.new()
@@ -464,7 +467,7 @@ func _build_geometric_player_car() -> void:
 		tire.mesh = tire_mesh
 		tire.rotation.z = PI * 0.5
 		tire.material_override = rubber
-		pivot.add_child(tire)
+		wheel_tilt.add_child(tire)
 		var rim_instance := MeshInstance3D.new()
 		rim_instance.name = "RimMesh"
 		var rim_mesh := CylinderMesh.new()
@@ -475,7 +478,7 @@ func _build_geometric_player_car() -> void:
 		rim_instance.mesh = rim_mesh
 		rim_instance.rotation.z = PI * 0.5
 		rim_instance.material_override = rim
-		pivot.add_child(rim_instance)
+		wheel_tilt.add_child(rim_instance)
 		var hub := MeshInstance3D.new()
 		hub.name = "WheelHub"
 		var hub_mesh := CylinderMesh.new()
@@ -486,7 +489,7 @@ func _build_geometric_player_car() -> void:
 		hub.mesh = hub_mesh
 		hub.rotation.z = PI * 0.5
 		hub.material_override = trim
-		pivot.add_child(hub)
+		wheel_tilt.add_child(hub)
 
 func _build_camera() -> void:
 	follow_camera = Camera3D.new()
