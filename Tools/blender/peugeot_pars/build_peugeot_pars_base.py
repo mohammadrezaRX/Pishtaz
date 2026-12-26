@@ -263,6 +263,7 @@ def build_wheels(m):
         for side_name,y,side_sign in (("Left",-.69,-1),("Right",.69,1)):
             pivot=bpy.data.objects.new("Wheel_"+axle+"_"+side_name+"_Pivot",None)
             bpy.context.collection.objects.link(pivot)
+            pivot.parent=bpy.data.objects[ROOT]
             pivot.location=(x,y,WHEEL_Z)
             pivot["wheelbase_position_m"]=x
             pivot["steerable"]=(axle=="Front")
