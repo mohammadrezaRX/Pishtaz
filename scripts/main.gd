@@ -358,9 +358,9 @@ func _build_geometric_player_car() -> void:
 		rim_instance.name = "RimMesh"
 		var rim_mesh := CylinderMesh.new()
 		rim_mesh.top_radius = config.wheel_radius * 0.59
-		trim_mesh.bottom_radius = config.wheel_radius * 0.59
-		trim_mesh.height = 0.272
-		trim_mesh.radial_segments = 20
+		rim_mesh.bottom_radius = config.wheel_radius * 0.59
+		rim_mesh.height = 0.272
+		rim_mesh.radial_segments = 20
 		rim_instance.mesh = rim_mesh
 		rim_instance.rotation.z = PI * 0.5
 		rim_instance.material_override = rim
