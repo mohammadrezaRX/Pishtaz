@@ -4,7 +4,7 @@ blender --background --python build_peugeot_pars.py
 Creates editable BLEND and Godot-ready GLB in ./output.
 This is an original game-oriented interpretation, not an OEM-accurate replica.
 """
-import bpy, math, os
+import bpy, math, os, json, struct
 from mathutils import Vector
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
@@ -22,7 +22,7 @@ def root_empty():
     bpy.context.collection.objects.link(o)
     o.empty_display_type, o.empty_display_size = "PLAIN_AXES", 0.35
     o["asset_id"] = "PISHTAZ_PARS_SPORT"
-    o["asset_version"] = "0.4.0"
+    o["asset_version"] = "0.5.0"
     o["asset_scale"] = "meters"
     o["forward_axis"] = "+X"
     o["material_profile"] = "automotive_PBR_glTF"
@@ -584,29 +584,226 @@ def preview_setup():
       if obj.type=="LIGHT" and hasattr(obj.data,"use_shadow"):
         obj.data.use_shadow=True
 
+def validate_scene():
+    """Fail early on missing hierarchy, bad mesh data or unassigned materials."""
+    root=bpy.data.objects.get(ROOT)
+    if root is None:
+      raise RuntimeError("Missing vehicle root: "+ROOT)
+    descendants=list(root.children_recursive)
+    issues=[]
+    wheel_pivots=[o for o in descendants if "wheel_corner" in o]
+    if len(wheel_pivots)!=4:
+      issues.append("Expected 4 wheel pivots, found %d"%len(wheel_pivots))
+    wheel_names={o.name for o in wheel_pivots}
+    for key in ("WHEEL_FRONT_LEFT_PIVOT","WHEEL_FRONT_RIGHT_PIVOT",
+                "WHEEL_REAR_LEFT_PIVOT","WHEEL_REAR_RIGHT_PIVOT"):
+      if key not in wheel_names:
+        issues.append("Missing wheel pivot "+key)
+    for o in wheel_pivots:
+      if not any(c.get("component")=="tire" for c in o.children_recursive):
+        issues.append("No tire mesh under "+o.name)
+      if not any("RIM" in c.name for c in o.children_recursive):
+        issues.append("No rim geometry under "+o.name)
+      if bool(o.get("steerable")) != ("FRONT" in o.name):
+        issues.append("Incorrect steerable flag on "+o.name)
+
+    mesh_count=0
+    for o in descendants:
+      if o.type=="MESH":
+        mesh_count+=1
+        if len(o.data.vertices)==0 or len(o.data.polygons)==0:
+          issues.append("Empty mesh: "+o.name)
+        if len(o.data.materials)==0:
+          issues.append("Mesh without material: "+o.name)
+        for v in o.data.vertices:
+          if not all(math.isfinite(float(axis)) for axis in v.co):
+            issues.append("Non-finite vertex in "+o.name)
+            break
+        for p in o.data.polygons:
+          if not math.isfinite(float(p.area)) or p.area<1e-10:
+            issues.append("Degenerate polygon in "+o.name)
+            break
+      elif o.type=="CURVE" and len(o.data.materials)==0:
+        issues.append("Curve without material: "+o.name)
+
+    if mesh_count<40:
+      issues.append("Unexpectedly low mesh count: %d"%mesh_count)
+
+    required=("GLASS_Windshield","GLASS_RearScreen","MIRROR_Optic_-1",
+              "MIRROR_Optic_1","BODY_RoofPanel")
+    names={o.name for o in descendants}
+    for key in required:
+      if key not in names:
+        issues.append("Missing required component "+key)
+
+    for material in bpy.data.materials:
+      if material.name.startswith("PREVIEW"):
+        continue
+      if not material.use_nodes or material.node_tree is None:
+        issues.append("Material without node graph: "+material.name)
+
+    if issues:
+      raise RuntimeError("Asset validation failed:\\n - "+"\\n - ".join(issues))
+
+    return {
+      "root":root.name,
+      "objects":len(descendants),
+      "meshes":mesh_count,
+      "curves":sum(1 for o in descendants if o.type=="CURVE"),
+      "wheel_pivots":len(wheel_pivots),
+      "materials":len([m for m in bpy.data.materials if not m.name.startswith("PREVIEW")]),
+      "asset_version":root.get("asset_version","unknown")
+    }
+
+def ensure_gltf_exporter():
+    if not hasattr(bpy.ops.export_scene,"gltf"):
+      try:
+        bpy.ops.preferences.addon_enable(module="io_scene_gltf2")
+      except Exception as exc:
+        raise RuntimeError("Blender glTF 2.0 exporter is unavailable: %s"%exc)
+    if not hasattr(bpy.ops.export_scene,"gltf"):
+      raise RuntimeError("Blender glTF 2.0 exporter did not register")
+
 def export_glb(path):
-    r=bpy.data.objects[ROOT]
-    r["asset_version"]="0.4.0"
-    r["asset_scale"]="meters"
-    r["forward_axis"]="+X"
-    r["material_profile"]="automotive_PBR_glTF"
-    objs=[r]+list(r.children_recursive)
+    ensure_gltf_exporter()
+    root=bpy.data.objects[ROOT]
+    objects=[root]+list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
-    for o in objs: o.select_set(True)
-    bpy.context.view_layer.objects.active=r
-    bpy.ops.export_scene.gltf(filepath=path,export_format="GLB",use_selection=True,
-      export_apply=True,export_yup=True,export_materials="EXPORT",
-      export_cameras=False,export_lights=False)
+    for obj in objects:
+      obj.select_set(True)
+    bpy.context.view_layer.objects.active=root
+
+    operator=bpy.ops.export_scene.gltf
+    available={p.identifier for p in operator.get_rna_type().properties}
+    requested={
+      "filepath":path,
+      "export_format":"GLB",
+      "use_selection":True,
+      "export_apply":True,
+      "export_yup":True,
+      "export_materials":"EXPORT",
+      "export_cameras":False,
+      "export_lights":False,
+      "export_extras":True
+    }
+    options={k:v for k,v in requested.items() if k in available}
+    result=operator(**options)
+    if "FINISHED" not in result:
+      raise RuntimeError("glTF exporter did not finish successfully: %r"%result)
     bpy.ops.object.select_all(action="DESELECT")
+
+    if not os.path.isfile(path) or os.path.getsize(path)<1024:
+      raise RuntimeError("GLB export is missing or unexpectedly small")
+    with open(path,"rb") as stream:
+      header=stream.read(12)
+    if len(header)!=12:
+      raise RuntimeError("GLB header is truncated")
+    magic,version,total_length=struct.unpack("<4sII",header)
+    if magic!=b"glTF" or version!=2 or total_length!=os.path.getsize(path):
+      raise RuntimeError("Invalid GLB header/length")
+    return os.path.getsize(path)
+
+def validate_glb(path):
+    """Validate the GLB container and essential scene/material payload."""
+    with open(path,"rb") as stream:
+      data=stream.read()
+    magic,version,total=struct.unpack("<4sII",data[:12])
+    if magic!=b"glTF" or version!=2 or total!=len(data):
+      raise RuntimeError("Invalid GLB container")
+    offset=12
+    document=None
+    while offset+8<=len(data):
+      length,kind=struct.unpack("<II",data[offset:offset+8])
+      offset+=8
+      chunk=data[offset:offset+length]
+      if len(chunk)!=length:
+        raise RuntimeError("Truncated GLB chunk")
+      if kind==0x4E4F534A:
+        document=json.loads(chunk.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+      offset+=length
+    if document is None:
+      raise RuntimeError("GLB JSON chunk is missing")
+    if document.get("asset",{}).get("version")!="2.0":
+      raise RuntimeError("GLB asset.version is not 2.0")
+    nodes=document.get("nodes",[])
+    meshes=document.get("meshes",[])
+    materials=document.get("materials",[])
+    if not nodes or not meshes or not materials:
+      raise RuntimeError("GLB is missing nodes, meshes or materials")
+    node_names={n.get("name","") for n in nodes}
+    required={"PARS_SPORT_ROOT","GLASS_Windshield","GLASS_RearScreen",
+              "MIRROR_Optic_-1","MIRROR_Optic_1"}
+    missing=required-node_names
+    if missing:
+      raise RuntimeError("GLB is missing required nodes: "+", ".join(sorted(missing)))
+    mesh_primitives=sum(len(m.get("primitives",[])) for m in meshes)
+    if mesh_primitives==0:
+      raise RuntimeError("GLB contains no mesh primitives")
+    return {
+      "bytes":len(data),
+      "nodes":len(nodes),
+      "meshes":len(meshes),
+      "primitives":mesh_primitives,
+      "materials":len(materials),
+      "version":document["asset"]["version"]
+    }
+
+def render_preview(path):
+    """Optional headless preview render, enabled by PISHTAZ_RENDER_PREVIEW=1."""
+    if os.environ.get("PISHTAZ_RENDER_PREVIEW","0")!="1":
+      return False
+    try:
+      bpy.context.scene.render.filepath=path
+      bpy.ops.render.render(write_still=True)
+      return os.path.isfile(path) and os.path.getsize(path)>0
+    except Exception as exc:
+      print("PREVIEW_RENDER_WARNING",repr(exc))
+      return False
 
 def build():
     os.makedirs(OUT,exist_ok=True)
-    clear_scene(); root_empty(); m=materials()
-    create_body(m); create_cabin(m); create_panels(m); create_wheels(m); create_interior(m); preview_setup()
+    clear_scene()
+    root_empty()
+    m=materials()
+    create_body(m)
+    create_cabin(m)
+    create_panels(m)
+    create_wheels(m)
+    create_interior(m)
+    preview_setup()
+
+    scene_report=validate_scene()
     blend=os.path.join(OUT,"Pishtaz_Peugeot_Pars_Sport.blend")
     glb=os.path.join(OUT,"Pishtaz_Peugeot_Pars_Sport.glb")
-    bpy.ops.wm.save_as_mainfile(filepath=blend)
-    export_glb(glb)
-    print("PISHTAZ ASSET READY",blend,glb,sep="\n")
+    preview=os.path.join(OUT,"Pishtaz_Peugeot_Pars_Preview.png")
+    manifest=os.path.join(OUT,"Pishtaz_Peugeot_Pars_Manifest.json")
 
-if __name__=="__main__": build()
+    # Save the editable source before export; it includes the complete hierarchy
+    # and preview rig but not generated output files as scene objects.
+    bpy.ops.wm.save_as_mainfile(filepath=blend)
+    glb_bytes=export_glb(glb)
+    glb_report=validate_glb(glb)
+    preview_created=render_preview(preview)
+
+    report={
+      "asset":"PISHTAZ_PARS_SPORT",
+      "version":root.get("asset_version","unknown"),
+      "scale":"meters",
+      "forward_axis":"+X",
+      "material_profile":"automotive_PBR_glTF",
+      "scene_validation":scene_report,
+      "glb_validation":glb_report,
+      "files":{
+        "blend":os.path.basename(blend),
+        "glb":os.path.basename(glb),
+        "preview":os.path.basename(preview) if preview_created else None
+      },
+      "glb_bytes":glb_bytes
+    }
+    with open(manifest,"w",encoding="utf-8") as stream:
+      json.dump(report,stream,indent=2,ensure_ascii=False)
+    print("PISHTAZ ASSET BUILD AND VALIDATION PASSED")
+    print(json.dumps(report,indent=2,ensure_ascii=False))
+
+if __name__=="__main__":
+    build()
