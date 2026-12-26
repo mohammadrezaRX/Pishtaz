@@ -11,11 +11,9 @@ class_name VehicleConfig
 @export_group("Chassis")
 @export_range(500.0, 3500.0, 1.0) var mass: float = 1450.0
 @export var center_of_mass_offset: Vector3 = Vector3(0.0, -0.18, 0.04)
-@export_range(0.25, 1.10, 0.01) var center_of_mass_height: float = 0.55
 @export_range(0.45, 0.75, 0.005) var static_front_weight_fraction: float = 0.60
 @export_range(0.5, 5.0, 0.01) var wheelbase: float = 2.62
 @export_range(1.0, 2.0, 0.01) var track_width: float = 1.50
-@export_range(0.35, 0.8, 0.01) var front_roll_stiffness_fraction: float = 0.60
 
 @export_group("Wheel Layout")
 # Wheel order is always front-left, front-right, rear-left, rear-right.
@@ -109,6 +107,10 @@ class_name VehicleConfig
 @export_range(100.0, 5000.0, 0.1) var esc_yaw_gain: float = 950.0
 @export_range(100.0, 2200.0, 0.1) var esc_max_brake_torque: float = 900.0
 @export_range(0.0, 1.0, 0.001) var esc_handbrake_override_threshold: float = 0.08
+
+func get_static_wheel_load(index: int, gravity_strength: float) -> float:
+	var axle_fraction := static_front_weight_fraction if index < 2 else 1.0 - static_front_weight_fraction
+	return mass * gravity_strength * axle_fraction * 0.5
 
 func get_wheel_spring_rate(index: int) -> float:
 	if index >= 0 and index < wheel_spring_rates.size():

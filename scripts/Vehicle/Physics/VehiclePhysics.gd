@@ -93,7 +93,8 @@ func _simulate_vehicle(delta: float) -> void:
 		if wheel.is_grounded:
 			_grounded_count += 1
 	_apply_anti_roll_bars(up)
-	_update_dynamic_wheel_loads(delta, forward, right)
+	_update_chassis_acceleration(delta, forward, right)
+	_update_axle_load_telemetry()
 
 	# Drivetrain layout is selected per vehicle resource (FWD, RWD or AWD).
 	var driven := _differential.get_driven_wheel_indices(config)
@@ -249,69 +250,51 @@ func _simulate_vehicle(delta: float) -> void:
 
 	_apply_aerodynamics(up)
 
-func _update_dynamic_wheel_loads(delta: float, forward: Vector3, right: Vector3) -> void:
+func _update_chassis_acceleration(delta: float, forward: Vector3, right: Vector3) -> void:
 	if not _has_previous_velocity:
 		_previous_linear_velocity = chassis.linear_velocity
 		_has_previous_velocity = true
 		_longitudinal_acceleration = 0.0
 		_lateral_acceleration = 0.0
-	else:
-		var world_acceleration := (
-			chassis.linear_velocity - _previous_linear_velocity
-		) / maxf(delta, 0.0001)
-		# Remove gravity before resolving acceleration in the vehicle plane.
-		# Otherwise a pitched/bouncing chassis projects vertical gravity into
-		# the longitudinal axis and creates false fore/aft load transfer.
-		var gravity_direction: Vector3 = ProjectSettings.get_setting(
-			"physics/3d/default_gravity_vector", Vector3.DOWN
-		)
-		var gravity_vector := gravity_direction.normalized() * float(
-			ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
-		)
-		var tire_plane_acceleration := world_acceleration - gravity_vector
-		_longitudinal_acceleration = clampf(
-			tire_plane_acceleration.dot(forward), -18.0, 18.0
-		)
-		_lateral_acceleration = clampf(
-			tire_plane_acceleration.dot(right), -15.0, 15.0
-		)
-		_previous_linear_velocity = chassis.linear_velocity
+		return
 
-	var gravity_strength := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
-	var total_normal_load := config.mass * gravity_strength + _calculate_downforce()
-	var longitudinal_transfer := config.mass * _longitudinal_acceleration * config.center_of_mass_height / maxf(config.wheelbase, 0.1)
-	var front_load := total_normal_load * config.static_front_weight_fraction - longitudinal_transfer
-	front_load = clampf(front_load, 0.0, total_normal_load)
-	var rear_load := total_normal_load - front_load
+	var world_acceleration := (
+		chassis.linear_velocity - _previous_linear_velocity
+	) / maxf(delta, 0.0001)
+	# Remove gravity before resolving chassis acceleration in its local road plane.
+	var gravity_direction: Vector3 = ProjectSettings.get_setting(
+		"physics/3d/default_gravity_vector", Vector3.DOWN
+	)
+	var gravity_vector := gravity_direction.normalized() * float(
+		ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+	)
+	var tire_plane_acceleration := world_acceleration - gravity_vector
+	_longitudinal_acceleration = clampf(
+		tire_plane_acceleration.dot(forward), -18.0, 18.0
+	)
+	_lateral_acceleration = clampf(
+		tire_plane_acceleration.dot(right), -15.0, 15.0
+	)
+	_previous_linear_velocity = chassis.linear_velocity
 
-	var lateral_transfer := config.mass * _lateral_acceleration * config.center_of_mass_height / maxf(config.track_width, 0.1)
-	var front_lateral_transfer := lateral_transfer * config.front_roll_stiffness_fraction
-	var rear_lateral_transfer := lateral_transfer - front_lateral_transfer
-	# A rightward lateral acceleration loads the left (outside) wheels;
-	# a leftward acceleration loads the right (outside) wheels.
-	var loads: Array[float] = [
-		front_load * 0.5 + front_lateral_transfer,
-		front_load * 0.5 - front_lateral_transfer,
-		rear_load * 0.5 + rear_lateral_transfer,
-		rear_load * 0.5 - rear_lateral_transfer
-	]
-	var supported_load := 0.0
-	for i in range(4):
-		if _wheels[i].is_grounded:
-			loads[i] = maxf(loads[i], 0.0)
-			supported_load += loads[i]
+
+func _update_axle_load_telemetry() -> void:
+	_front_normal_load = 0.0
+	_rear_normal_load = 0.0
+	_left_normal_load = 0.0
+	_right_normal_load = 0.0
+	for wheel in _wheels:
+		if not wheel.is_grounded:
+			continue
+		if wheel.index < 2:
+			_front_normal_load += wheel.normal_load
 		else:
-			loads[i] = 0.0
-	if supported_load > 0.01:
-		var support_scale := total_normal_load / supported_load
-		for i in range(4):
-			loads[i] *= support_scale
-	for i in range(4):
-		_wheels[i].normal_load = loads[i]
-	_front_normal_load = loads[0] + loads[1]
-	_rear_normal_load = loads[2] + loads[3]
-	_left_normal_load = loads[0] + loads[2]
-	_right_normal_load = loads[1] + loads[3]
+			_rear_normal_load += wheel.normal_load
+		if wheel.index == 0 or wheel.index == 2:
+			_left_normal_load += wheel.normal_load
+		else:
+			_right_normal_load += wheel.normal_load
+
 
 func _apply_anti_roll_bars(up: Vector3) -> void:
 	_apply_anti_roll_axle(0, 1, config.anti_roll_front, up)
@@ -323,11 +306,15 @@ func _apply_anti_roll_axle(left_index: int, right_index: int, stiffness: float, 
 	if not left.is_grounded or not right.is_grounded:
 		return
 	var force := (left.suspension_compression - right.suspension_compression) * stiffness
-	force = clampf(force, -right.normal_load * 0.5, left.normal_load * 0.5)
+	# Positive force means the left spring is more compressed. The bar adds
+	# support to the loaded outside wheel and unloads the inside wheel.
+	force = clampf(force, -left.normal_load * 0.5, right.normal_load * 0.5)
 	if absf(force) < 0.1:
 		return
-	chassis.apply_force(-up * force, left.contact_position - chassis.global_position)
-	chassis.apply_force(up * force, right.contact_position - chassis.global_position)
+	chassis.apply_force(up * force, left.contact_position - chassis.global_position)
+	chassis.apply_force(-up * force, right.contact_position - chassis.global_position)
+	left.normal_load = maxf(0.0, left.normal_load + force)
+	right.normal_load = maxf(0.0, right.normal_load - force)
 
 func _integrate_wheel_rotation(wheel: VehicleWheelState, drive_torque: float, brake_torque: float, tire_reaction: float, rolling_torque: float, delta: float, road_speed: float = 0.0) -> void:
 	var inertia := maxf(config.wheel_inertia, 0.1)
@@ -346,10 +333,6 @@ func _integrate_wheel_rotation(wheel: VehicleWheelState, drive_torque: float, br
 				next_omega -= brake_direction * brake_delta
 	wheel.angular_velocity = clampf(next_omega, -240.0, 240.0)
 	wheel.spin_angle = wrapf(wheel.spin_angle + wheel.angular_velocity * delta, -PI, PI)
-
-func _calculate_downforce() -> float:
-	var speed_sq := chassis.linear_velocity.length_squared()
-	return 0.5 * config.air_density * speed_sq * config.frontal_area * config.downforce_coefficient
 
 func _apply_aerodynamics(up: Vector3) -> void:
 	var velocity := chassis.linear_velocity

@@ -28,8 +28,20 @@ func update_wheel(chassis: RigidBody3D, config: VehicleConfig, wheel: VehicleWhe
 	var compression_velocity := (compression - wheel.previous_compression) / maxf(delta, 0.0001)
 	wheel.suspension_velocity = clampf(compression_velocity, -12.0, 12.0)
 	var damping := config.get_wheel_compression_damping(wheel.index) if compression_velocity >= 0.0 else config.get_wheel_rebound_damping(wheel.index)
-	var spring_component := config.get_wheel_spring_rate(wheel.index) * maxf(compression, 0.0)
-	var spring_force := clampf(spring_component + damping * wheel.suspension_velocity, 0.0, config.maximum_suspension_force)
+	# The suspension's zero-compression position is its calibrated ride height.
+	# Static preload is derived from this vehicle's own axle-weight distribution.
+	# Compression/extension and damper velocity then create real dynamic load transfer.
+	var gravity_strength := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	var static_preload := config.get_static_wheel_load(wheel.index, gravity_strength)
+	var spring_component := (
+		static_preload
+		+ config.get_wheel_spring_rate(wheel.index) * compression
+	)
+	var spring_force := clampf(
+		spring_component + damping * wheel.suspension_velocity,
+		0.0,
+		config.maximum_suspension_force
+	)
 
 	var contact_normal: Vector3 = hit["normal"].normalized()
 	var collider: Object = hit["collider"]

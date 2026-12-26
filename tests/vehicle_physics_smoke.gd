@@ -173,8 +173,6 @@ func _run_vehicle_test() -> void:
 		quit(1)
 		return
 
-	var acceleration_left := float(accelerating.get("left_normal_load", 0.0))
-	var acceleration_right := float(accelerating.get("right_normal_load", 0.0))
 	vehicle.call("set_touch_input", 0.65, 0.35, 0.0)
 	for i in range(50):
 		await physics_frame
@@ -183,8 +181,14 @@ func _run_vehicle_test() -> void:
 		float(cornering.get("left_normal_load", 0.0))
 		- float(cornering.get("right_normal_load", 0.0))
 	)
-	if absf(float(cornering.get("lateral_acceleration", 0.0))) < 0.05 and cornering_side_delta < 5.0:
+	if absf(float(cornering.get("lateral_acceleration", 0.0))) < 0.05 or cornering_side_delta < 5.0:
 		push_error("Vehicle test failed: cornering did not produce measurable lateral load transfer.")
+		quit(1)
+		return
+	if float(cornering.get("left_normal_load", 0.0)) <= float(cornering.get("right_normal_load", 0.0)):
+		push_error("Vehicle test failed: a right-hand turn did not load the outside left wheels.")
+		quit(1)
+		return
 		quit(1)
 		return
 
