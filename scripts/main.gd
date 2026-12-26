@@ -211,7 +211,12 @@ func _build_environment() -> void:
 	add_child(sunlight)
 
 func _prepare_materials() -> void:
-	grass_material = _load_pbr_material("Grass001", "Grass001", Vector2(125.0, 125.0))
+	# Reduce the high-frequency speckled look of the source grass texture at driving-camera distance.
+	# Keep its color/normal detail, but use larger patches and gentler normal response.
+	grass_material = _load_pbr_material("Grass001", "Grass001", Vector2(80.0, 80.0))
+	grass_material.normal_scale = 0.28
+	grass_material.roughness = 0.98
+	grass_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	asphalt_material = _load_pbr_material("Asphalt033", "Asphalt033", Vector2(22.0, ROAD_LENGTH))
 	concrete_material = _load_pbr_material("Concrete034", "Concrete034", Vector2(3.0, ROAD_LENGTH))
 
