@@ -1424,6 +1424,16 @@ def validate():
             assert abs(extents[0]-2*TIRE_OUTER_RADIUS)<.004, "Tyre X diameter is incorrect"
             assert abs(extents[1]-TIRE_WIDTH)<.004, "Tyre width is incorrect"
             assert abs(extents[2]-2*TIRE_OUTER_RADIUS)<.004, "Tyre Z diameter is incorrect"
+            outward_faces=0
+            for poly in tire.data.polygons:
+                radial=Vector((poly.center.x-x,0.0,poly.center.z-WHEEL_CENTER_Z))
+                if poly.normal.dot(radial)>0.0:
+                    outward_faces+=1
+            outward_ratio=outward_faces/max(1,len(tire.data.polygons))
+            assert outward_ratio>.995, (
+                "Tyre surface normals must face outward: %s %.4f" %
+                (tire.name,outward_ratio)
+            )
             wheel_geometry[axle+"_"+side_name]={
                 "center_m":[round(x,4),round(side*half_track,4),round(WHEEL_CENTER_Z,4)],
                 "dimensions_m":[round(v,4) for v in extents]
@@ -1436,6 +1446,15 @@ def validate():
         assert rear_damper.dimensions.z > rear_damper.dimensions.x*3.0
 
     side_skins = [bpy.data.objects["Body_Side_Skin_-1"], bpy.data.objects["Body_Side_Skin_1"]]
+    side_normal_ratios={}
+    for side,obj in zip((-1,1),side_skins):
+        outward=sum(1 for poly in obj.data.polygons if poly.normal.y*side>0.0)
+        ratio=outward/max(1,len(obj.data.polygons))
+        side_normal_ratios[str(side)]=round(ratio,5)
+        assert ratio>.995, (
+            "Body side skin normals must face outward on side %s: %.4f" %
+            (side,ratio)
+        )
     measured_half_width = max(abs(vertex.co.y) for obj in side_skins for vertex in obj.data.vertices)
     assert abs(measured_half_width - WIDTH * .5) < .003, (
         "Outer body width does not match the IKCO dimension: %.4f m" % (measured_half_width * 2.0)
@@ -1452,6 +1471,7 @@ def validate():
         "root": ROOT,
         "measured_body_width_m": round(measured_half_width * 2.0, 4),
         "measured_bumper_length_m": round(measured_length, 4),
+        "body_side_outward_normal_ratio": side_normal_ratios,
         "child_objects": len(children),
         "mesh_objects": sum(1 for o in children if o.type == "MESH"),
         "curve_objects": sum(1 for o in children if o.type == "CURVE"),
