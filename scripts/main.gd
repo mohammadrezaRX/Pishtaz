@@ -114,14 +114,15 @@ func _physics_process(_delta: float) -> void:
 		1.0 if bool(touch_state["clutch"]) else 0.0
 	)
 
-func _apply_mobile_runtime_profile() -> void:
-	if not _mobile_mode:
+func _apply_mobile_runtime_profile(force_mobile: bool = false) -> void:
+	if not _mobile_mode and not force_mobile:
 		return
 	var viewport := get_viewport()
 	viewport.msaa_3d = Viewport.MSAA_2X
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = 0.85
 	viewport.anisotropic_filtering_level = Viewport.ANISOTROPY_2X
+	Engine.max_fps = 60
 
 
 func _configure_sunlight_profile(sunlight: DirectionalLight3D, mobile: bool) -> void:

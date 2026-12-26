@@ -155,14 +155,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("LIGHTING_AUDIT_PASS desktop_two_split_shadows=true")
 
-	var mobile_scale := float(ProjectSettings.get_setting("rendering/scaling_3d/scale.mobile", 1.0))
-	var mobile_msaa := int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d.mobile", 0))
-	var mobile_anisotropy := int(ProjectSettings.get_setting("textures/default_filters/anisotropic_filtering_level.mobile", 4))
-	if mobile_scale < 0.84 or mobile_scale > 0.86 or mobile_msaa != 1 or mobile_anisotropy != 1:
-		push_error("MOBILE_PROFILE_AUDIT_FAIL scale=%.2f msaa=%d anisotropy=%d" % [mobile_scale, mobile_msaa, mobile_anisotropy])
+	scene.call("_apply_mobile_runtime_profile", true)
+	var mobile_viewport := scene.get_viewport()
+	if mobile_viewport.msaa_3d != Viewport.MSAA_2X or absf(mobile_viewport.scaling_3d_scale - 0.85) > 0.001 or mobile_viewport.anisotropic_filtering_level != Viewport.ANISOTROPY_2X or Engine.max_fps != 60:
+		push_error("MOBILE_PROFILE_AUDIT_FAIL scale=%.2f msaa=%d anisotropy=%d max_fps=%d" % [
+			mobile_viewport.scaling_3d_scale, mobile_viewport.msaa_3d,
+			mobile_viewport.anisotropic_filtering_level, Engine.max_fps
+		])
 		failed = true
 	else:
-		print("MOBILE_PROFILE_AUDIT_PASS render_scale=%.2f msaa=2x anisotropy=2x" % mobile_scale)
+		print("MOBILE_PROFILE_AUDIT_PASS render_scale=0.85 msaa=2x anisotropy=2x fps_cap=60")
 
 	var mobile_sun := DirectionalLight3D.new()
 	scene.call("_configure_sunlight_profile", mobile_sun, true)
@@ -171,6 +173,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 		failed = true
 	else:
 		print("MOBILE_PROFILE_AUDIT_PASS single_shadow_map=true distance=72m angular_softness=0.10")
+	mobile_sun.free()
 
 	if failed:
 		quit(1)
