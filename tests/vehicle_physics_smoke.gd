@@ -151,6 +151,12 @@ func _run_vehicle_test() -> void:
 		return
 	var static_front := float(resting.get("front_normal_load", 0.0))
 	var static_rear := float(resting.get("rear_normal_load", 0.0))
+	print("STATIC_LOAD_DIAGNOSTIC front=%.1f rear=%.1f ratio=%.4f target=%.4f accel_long=%.3f accel_lat=%.3f" % [
+		static_front, static_rear, static_front / maxf(total_load, 1.0),
+		config.static_front_weight_fraction,
+		float(resting.get("longitudinal_acceleration", 0.0)),
+		float(resting.get("lateral_acceleration", 0.0))
+	])
 	if static_front <= static_rear or absf(static_front / maxf(total_load, 1.0) - config.static_front_weight_fraction) > 0.03:
 		push_error("Vehicle test failed: static axle load distribution does not match the selected profile.")
 		quit(1)
