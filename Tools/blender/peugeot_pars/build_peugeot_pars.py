@@ -121,7 +121,8 @@ def smooth(o):
 def bevel(o, width=0.018, seg=3):
     b = o.modifiers.new("Soft manufactured edges", "BEVEL")
     b.width, b.segments, b.limit_method = width, seg, "ANGLE"
-    o.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
+    if hasattr(b, "harden_normals"):
+        b.harden_normals = True
     return o
 
 def mesh(name, verts, faces, material, edge=0):
@@ -236,9 +237,21 @@ def create_body(m):
           a=off+i*n+j; b=a+n
           f.append((a,b,b+1,a+1) if side_i==0 else (a,a+1,b+1,b))
     for j in range(n-1):
-      f.append((j,j+1,count+j+1,count+j))
+      # Centerline vertices are shared by both halves; use triangles at the
+      # bottom/roof seam to avoid duplicated vertices in end-cap polygons.
+      if j==0:
+        f.append((j,j+1,count+j+1))
+      elif j==n-2:
+        f.append((j,count+j,j+1))
+      else:
+        f.append((j,j+1,count+j+1,count+j))
       a=(len(stations)-1)*n+j
-      f.append((a,count+a,count+a+1,a+1))
+      if j==0:
+        f.append((a,count+a+1,a+1))
+      elif j==n-2:
+        f.append((a,count+a,a+1))
+      else:
+        f.append((a,count+a,count+a+1,a+1))
     o=mesh("BODY_MainShell",v,f,m["paint"])
     o["component"]="main_body_shell"; o["customization_slot"]="body_paint"
 
@@ -659,11 +672,14 @@ def validate_scene():
       if key not in names:
         issues.append("Missing required component "+key)
 
-    for material in bpy.data.materials:
-      if material.name.startswith("PREVIEW"):
-        continue
+    used_materials=set()
+    for obj in descendants:
+      for slot in obj.material_slots:
+        if slot.material is not None:
+          used_materials.add(slot.material)
+    for material in used_materials:
       if not material.use_nodes or material.node_tree is None:
-        issues.append("Material without node graph: "+material.name)
+        issues.append("Used material without node graph: "+material.name)
 
     if issues:
       raise RuntimeError("Asset validation failed:\\n - "+"\\n - ".join(issues))
