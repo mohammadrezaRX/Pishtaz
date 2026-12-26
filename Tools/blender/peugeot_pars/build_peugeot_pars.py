@@ -28,17 +28,78 @@ def parent(o, p=None):
     o.parent = p or bpy.data.objects.get(ROOT)
     return o
 
-def mat(name, color, metallic=0.0, rough=0.4, transmission=0.0, coat=0.0):
+def mat(name, color, metallic=0.0, rough=0.4, transmission=0.0,
+        coat=0.0, alpha=1.0, ior=1.46, coat_rough=0.10,
+        emission=None, emission_strength=0.0):
+    """Create a Principled material with glTF-friendly PBR properties.
+
+    Metallic/roughness/alpha/emission are exported to glTF. Blender-only
+    preview settings are kept conservative so the same asset remains usable
+    in Godot without relying on unsupported procedural shader graphs.
+    """
     m = bpy.data.materials.new(name)
-    m.diffuse_color = color
+    m.diffuse_color = (color[0], color[1], color[2], alpha)
     m.use_nodes = True
     b = m.node_tree.nodes.get("Principled BSDF")
     b.inputs["Base Color"].default_value = color
     b.inputs["Metallic"].default_value = metallic
     b.inputs["Roughness"].default_value = rough
-    if "Transmission" in b.inputs: b.inputs["Transmission"].default_value = transmission
-    if "Coat Weight" in b.inputs: b.inputs["Coat Weight"].default_value = coat
+    if "Transmission" in b.inputs:
+        b.inputs["Transmission"].default_value = transmission
+    if "IOR" in b.inputs:
+        b.inputs["IOR"].default_value = ior
+    if "Alpha" in b.inputs:
+        b.inputs["Alpha"].default_value = alpha
+    if "Coat Weight" in b.inputs:
+        b.inputs["Coat Weight"].default_value = coat
+    elif "Clearcoat" in b.inputs:
+        b.inputs["Clearcoat"].default_value = coat
+    if "Coat Roughness" in b.inputs:
+        b.inputs["Coat Roughness"].default_value = coat_rough
+    elif "Clearcoat Roughness" in b.inputs:
+        b.inputs["Clearcoat Roughness"].default_value = coat_rough
+    if "Specular IOR Level" in b.inputs:
+        b.inputs["Specular IOR Level"].default_value = 0.5
+    if emission is not None:
+        if "Emission Color" in b.inputs:
+            b.inputs["Emission Color"].default_value = emission
+        elif "Emission" in b.inputs:
+            b.inputs["Emission"].default_value = emission
+        if "Emission Strength" in b.inputs:
+            b.inputs["Emission Strength"].default_value = emission_strength
+    if alpha < 0.999:
+        # Blender 4.2+ uses surface_render_method; older 4.x uses blend_method.
+        if hasattr(m, "surface_render_method"):
+            try:
+                m.surface_render_method = "BLENDED"
+            except (TypeError, ValueError):
+                pass
+        elif hasattr(m, "blend_method"):
+            try:
+                m.blend_method = "BLEND"
+            except (TypeError, ValueError):
+                pass
     return m
+
+def add_solidify(o, thickness=0.003):
+    """Give single-surface glazing a small physical edge."""
+    mod = o.modifiers.new("Optical surface thickness", "SOLIDIFY")
+    mod.thickness = thickness
+    mod.offset = 0.0
+    return o
+
+def glazing(name, verts, material, thickness=0.003):
+    o = mesh(name, verts, [(i, (i + 1) % len(verts), (i + 2) % len(verts), (i + 3) % len(verts))
+                           for i in []], material)
+    # A single polygon avoids triangulation seams in the transparent surface.
+    me = o.data
+    me.clear_geometry()
+    me.from_pydata(verts, [], [tuple(range(len(verts)))])
+    me.validate()
+    me.update()
+    add_solidify(o, thickness)
+    o["component"] = "glazing"
+    return o
 
 def assign(o, m):
     if o.data and hasattr(o.data, "materials"): o.data.materials.append(m)
@@ -94,20 +155,44 @@ def cylinder_y(name, loc, radius, depth, material, verts=48):
     return parent(o)
 
 def materials():
+    """Automotive PBR material library; keep each optical/physical part distinct."""
     return {
-      "paint":mat("Paint | metallic midnight blue",(0.045,0.17,0.30,1),.72,.23,coat=.35),
-      "black":mat("Trim | satin black",(.012,.017,.022,1),.2,.36),
-      "glass":mat("Glass | smoked blue",(.018,.055,.075,1),.35,.13,.18),
-      "rubber":mat("Tire | rubber",(.012,.014,.016,1),0,.84),
-      "alloy":mat("Rim | machined alloy",(.52,.58,.63,1),.9,.2),
-      "darkmetal":mat("Rim | graphite",(.045,.055,.065,1),.75,.28),
-      "chrome":mat("Trim | chrome",(.75,.8,.84,1),.94,.16),
-      "white":mat("Lamp | clear lens",(.85,.93,1,1),.15,.12,.1),
-      "red":mat("Lamp | red",(.65,.012,.02,1),.2,.18),
-      "amber":mat("Lamp | amber",(1,.22,.012,1),.1,.2),
-      "interior":mat("Interior | charcoal",(.025,.03,.035,1),.05,.72),
-      "seat":mat("Interior | fabric",(.06,.07,.08,1),0,.88),
-      "plate":mat("Plate | neutral",(.72,.74,.72,1),.1,.45)
+      "paint": mat("BODY | metallic blue basecoat + clearcoat",
+          (0.035, 0.115, 0.225, 1), .78, .22, coat=.72, coat_rough=.075, ior=1.5),
+      "paint_accent": mat("BODY | dark metallic accent",
+          (0.018, 0.027, 0.040, 1), .68, .25, coat=.42, coat_rough=.10),
+      "black": mat("TRIM | textured satin polymer",(.009,.013,.018,1),.08,.48),
+      "glass": mat("GLASS | neutral smoked safety glazing",
+          (.075,.115,.145,1), .04, .075, .92, coat=.22, alpha=.30, ior=1.50),
+      "windshield": mat("GLASS | laminated windshield",
+          (.105,.145,.17,1), .025, .055, .96, coat=.28, alpha=.22, ior=1.52),
+      "rear_glass": mat("GLASS | privacy-tinted rear glazing",
+          (.025,.045,.060,1), .04, .065, .90, coat=.18, alpha=.25, ior=1.50),
+      "mirror_glass": mat("MIRROR | reflective silver optical surface",
+          (.68,.75,.80,1), .92, .075, coat=.18, ior=1.52),
+      "rubber": mat("TIRE | carbon-black vulcanized rubber",(.012,.014,.016,1),0,.91),
+      "rubber_detail": mat("TIRE | sidewall and molded details",(.025,.028,.031,1),0,.82),
+      "alloy": mat("WHEEL | machined bright aluminum",(.58,.65,.71,1),.94,.19),
+      "darkmetal": mat("WHEEL | graphite satin alloy",(.035,.045,.057,1),.82,.29),
+      "chrome": mat("METAL | polished chrome",(.76,.82,.88,1),.96,.14),
+      "brake": mat("BRAKE | ventilated iron rotor",(.22,.25,.28,1),.88,.34),
+      "white": mat("LAMP | clear polycarbonate lens",(.82,.91,1,1),.12,.10,.55,coat=.24,alpha=.52,ior=1.49),
+      "lamp_inner": mat("LAMP | polished reflector",(.72,.79,.84,1),.94,.12),
+      "headlight_emit": mat("LIGHT | LED white emitter",(1,.92,.78,1),0,.22,
+          emission=(1,.86,.68,1),emission_strength=3.0),
+      "drl_emit": mat("LIGHT | cool-white DRL",(0.72,.88,1,1),0,.2,
+          emission=(.66,.84,1,1),emission_strength=2.2),
+      "red": mat("LAMP | red tail lens",(.48,.012,.018,1),.12,.19,.25,coat=.18,alpha=.88),
+      "brake_emit": mat("LIGHT | red stop LED",(.8,.008,.012,1),0,.22,
+          emission=(1,.006,.012,1),emission_strength=2.4),
+      "amber": mat("LAMP | amber indicator lens",(.82,.16,.008,1),.08,.2,.18,coat=.12,alpha=.9),
+      "indicator_emit": mat("LIGHT | amber indicator LED",(1,.20,.01,1),0,.22,
+          emission=(1,.12,.005,1),emission_strength=1.8),
+      "reverse_emit": mat("LIGHT | reverse LED",(.85,.94,1,1),0,.2,
+          emission=(.8,.9,1,1),emission_strength=1.6),
+      "interior": mat("INTERIOR | soft-touch charcoal",(.018,.023,.029,1),.04,.76),
+      "seat": mat("INTERIOR | woven charcoal upholstery",(.045,.052,.061,1),0,.9),
+      "plate": mat("PLATE | satin reflective neutral",(.72,.75,.73,1),.18,.4)
     }
 
 def arch_floor(x):
@@ -143,7 +228,8 @@ def create_body(m):
     o["component"]="main_body_shell"; o["customization_slot"]="body_paint"
 
 def create_cabin(m):
-    # Cabin shell is a separate editable mesh.
+    # The roof/pillars remain editable body-color geometry; each glass panel is
+    # a separate, thickened optical part for material swaps and damage states.
     st=[(-1.17,.69,.91,1.37),(-.82,.67,.94,1.58),(-.48,.64,.95,1.66),
         (.63,.64,.95,1.66),(1.02,.68,.92,1.43),(1.25,.69,.88,1.12)]
     v=[]
@@ -155,48 +241,114 @@ def create_cabin(m):
       f += [(a,b,b+1,a+1),(a+1,b+1,b+2,a+2),(a+2,b+2,b+3,a+3),(a+3,b+3,b,a)]
     f += [(0,1,2,3),(len(v)-4,len(v)-1,len(v)-2,len(v)-3)]
     mesh("CABIN_RoofAndPillars",v,f,m["paint"],.012)
-    # Individually replaceable side glazing.
+
+    # Side glazing: front and rear panes are independently replaceable.
     for side in (-1,1):
       y=side*.652
-      mesh("GLASS_SideFront_"+str(side),
-        [(-.98,y,1.405),(-.73,side*.625,1.575),(-.18,side*.625,1.575),(-.18,y,1.405)],
-        [(0,1,2,3)],m["glass"])
-      mesh("GLASS_SideRear_"+str(side),
-        [(-.08,y,1.405),(-.08,side*.625,1.575),(.58,side*.625,1.575),(.88,y,1.405)],
-        [(0,1,2,3)],m["glass"])
-    mesh("GLASS_Windshield",[(1.025,-.62,1.43),(1.025,.62,1.43),(.66,.59,1.625),(.66,-.59,1.625)],[(0,1,2,3)],m["glass"])
-    mesh("GLASS_RearScreen",[(-1.12,-.62,1.39),(-.77,-.59,1.59),(-.77,.59,1.59),(-1.12,.62,1.39)],[(0,1,2,3)],m["glass"])
-    roof=mesh("BODY_RoofPanel",[(-.76,-.55,1.638),(-.76,.55,1.638),(.57,.55,1.638),(.57,-.55,1.638)],[(0,1,2,3)],m["paint"])
+      front=[(-.98,y,1.405),(-.73,side*.625,1.575),(-.18,side*.625,1.575),(-.18,y,1.405)]
+      rear=[(-.08,y,1.405),(-.08,side*.625,1.575),(.58,side*.625,1.575),(.88,y,1.405)]
+      glazing("GLASS_SideFront_"+str(side),front,m["glass"])
+      glazing("GLASS_SideRear_"+str(side),rear,m["rear_glass"])
+      line("SEAL_SideFront_"+str(side),front+[front[0]],.012,m["black"])
+      line("SEAL_SideRear_"+str(side),rear+[rear[0]],.012,m["black"])
+
+    windshield=[(1.025,-.62,1.43),(1.025,.62,1.43),(.66,.59,1.625),(.66,-.59,1.625)]
+    rear_screen=[(-1.12,-.62,1.39),(-.77,-.59,1.59),(-.77,.59,1.59),(-1.12,.62,1.39)]
+    glazing("GLASS_Windshield",windshield,m["windshield"],.004)
+    glazing("GLASS_RearScreen",rear_screen,m["rear_glass"],.004)
+    line("SEAL_Windshield",windshield+[windshield[0]],.014,m["black"])
+    line("SEAL_RearScreen",rear_screen+[rear_screen[0]],.012,m["black"])
+
+    roof=mesh("BODY_RoofPanel",
+      [(-.76,-.55,1.638),(-.76,.55,1.638),(.57,.55,1.638),(.57,-.55,1.638)],
+      [(0,1,2,3)],m["paint"])
     roof["customization_slot"]="roof_accessory"
+    # Subtle roof rails and windshield wipers are separate accessories.
+    for side in (-1,1):
+      line("TRIM_RoofRail_"+str(side),
+        [(-.55,side*.51,1.652),(-.30,side*.53,1.654),(.42,side*.53,1.654)],
+        .009,m["darkmetal"])
+      line("WIPER_"+str(side),
+        [(.98,side*.12,1.365),(.92,side*.31,1.385),(.88,side*.43,1.39)],
+        .008,m["darkmetal"])
 
 def create_panels(m):
-    hood=mesh("PANEL_Hood",[(.92,-.69,.925),(.92,.69,.925),(1.92,.65,.86),(2.12,-.65,.79)],[(0,1,2,3)],m["paint"],.012)
+    hood=mesh("PANEL_Hood",[(.92,-.69,.932),(.92,.69,.932),(1.92,.65,.88),(2.12,-.65,.81)],
+        [(0,1,2,3)],m["paint"],.012)
     hood["customization_slot"]="hood"
-    trunk=mesh("PANEL_Trunk",[(-2.10,-.65,.79),(-2.10,.65,.79),(-1.40,.68,.92),(-1.40,-.68,.92)],[(0,1,2,3)],m["paint"],.012)
+    trunk=mesh("PANEL_Trunk",[(-2.10,-.65,.80),(-2.10,.65,.80),(-1.40,.68,.932),(-1.40,-.68,.932)],
+        [(0,1,2,3)],m["paint"],.012)
     trunk["customization_slot"]="trunk"
+
+    # Panel shut-lines, handles and a continuous shoulder character line.
     for side in (-1,1):
-      y=side*.895
+      y=side*.902
       for idx,(x0,x1) in enumerate(((-.98,-.08),(-.02,.88))):
-        line("SEAM_Door_%s_%s"%(side,idx),[(x0,y,.91),(x0+.025,y,.48),((x0+x1)*.5,y,.40),(x1-.025,y,.48),(x1,y,.90)],.006,m["black"])
-        cube("HANDLE_Door_%s_%s"%(side,idx),((x0+x1)*.5,side*.904,.82),(.16,.025,.035),m["chrome"],.01)
+        line("SEAM_Door_%s_%s"%(side,idx),
+          [(x0,y,.91),(x0+.025,y,.48),((x0+x1)*.5,y,.40),(x1-.025,y,.48),(x1,y,.90)],
+          .0055,m["black"])
+        cube("HANDLE_Door_%s_%s"%(side,idx),
+          ((x0+x1)*.5,side*.91,.82),(.16,.024,.035),m["chrome"],.01)
+      line("BODY_ShoulderLine_"+str(side),
+        [(-1.78,side*.872,.705),(-1.05,side*.908,.735),(-.20,side*.91,.755),
+         (.68,side*.905,.75),(1.58,side*.86,.705)],.010,m["paint_accent"])
+      line("TRIM_LowerSill_"+str(side),
+        [(-1.28,side*.89,.30),(-.50,side*.925,.285),(.42,side*.925,.285),(1.28,side*.88,.31)],
+        .025,m["black"])
+      # Small fender vents are decorative, not functional openings.
+      for j in range(3):
+        line("TRIM_FenderVent_%s_%s"%(side,j),
+          [(1.37,side*.895,.69+j*.035),(1.53,side*.875,.69+j*.035)],.006,m["darkmetal"])
+
     front=cube("BUMPER_Front_Sport",(2.20,0,.48),(.20,1.63,.27),m["black"],.075)
     front["customization_slot"]="front_bumper"
     rear=cube("BUMPER_Rear_Sport",(-2.18,0,.48),(.19,1.62,.27),m["black"],.07)
     rear["customization_slot"]="rear_bumper"
     cube("GRILLE_Main",(2.305,0,.62),(.035,.78,.19),m["darkmetal"],.025)
-    for z in (.56,.61,.66): line("GRILLE_Bar_"+str(z),[(2.329,-.36,z),(2.329,.36,z)],.008,m["chrome"])
+    for z in (.56,.61,.66):
+      line("GRILLE_Bar_"+str(z),[(2.329,-.36,z),(2.329,.36,z)],.008,m["chrome"])
+    # A small central badge gives the grille a readable focal point.
+    sphere("BADGE_Front",(2.337,0,.625),(.012,.075,.052),m["chrome"])
+
     for side in (-1,1):
-      h=sphere("LIGHT_Headlamp_"+str(side),(2.13,side*.59,.78),(.10,.24,.075),m["white"])
+      # Layered projector lamps: outer lens, reflector, projector and DRL strip.
+      h=sphere("LIGHT_HeadlampHousing_"+str(side),(2.145,side*.59,.78),(.105,.245,.085),m["black"])
       h["customization_slot"]="headlight"
-      sphere("LIGHT_Indicator_"+str(side),(2.17,side*.76,.69),(.055,.07,.035),m["amber"])
-      t=sphere("LIGHT_Tail_"+str(side),(-2.13,side*.61,.77),(.075,.23,.10),m["red"])
+      sphere("LIGHT_HeadlampLens_"+str(side),(2.205,side*.59,.785),(.035,.205,.064),m["white"])
+      sphere("LIGHT_Reflector_"+str(side),(2.230,side*.59,.785),(.018,.145,.043),m["lamp_inner"])
+      sphere("LIGHT_Projector_"+str(side),(2.250,side*.54,.785),(.018,.055,.042),m["headlight_emit"])
+      line("LIGHT_DRL_"+str(side),
+        [(2.242,side*.70,.822),(2.250,side*.62,.835),(2.250,side*.46,.835)],.010,m["drl_emit"])
+      sphere("LIGHT_Indicator_"+str(side),(2.18,side*.77,.70),(.045,.06,.035),m["amber"])
+      line("LIGHT_IndicatorLED_"+str(side),
+        [(2.225,side*.78,.69),(2.23,side*.73,.69)],.008,m["indicator_emit"])
+
+      # Rear lamp cluster has separate red lens, brake and reverse elements.
+      t=sphere("LIGHT_TailHousing_"+str(side),(-2.13,side*.61,.77),(.085,.245,.11),m["black"])
       t["customization_slot"]="taillight"
+      sphere("LIGHT_TailLens_"+str(side),(-2.185,side*.61,.775),(.035,.205,.082),m["red"])
+      line("LIGHT_BrakeBar_"+str(side),
+        [(-2.222,side*.75,.80),(-2.225,side*.61,.80),(-2.222,side*.47,.80)],.012,m["brake_emit"])
+      sphere("LIGHT_Reverse_"+str(side),(-2.223,side*.55,.735),(.012,.045,.025),m["reverse_emit"])
+
+      # Real mirror optic is a distinct reflective piece, not just a painted shell.
       cube("MIRROR_Stem_"+str(side),(.72,side*.88,1.12),(.12,.09,.045),m["black"],.02)
       sphere("MIRROR_Housing_"+str(side),(.78,side*.96,1.15),(.13,.085,.065),m["paint"])
+      glazing("MIRROR_Optic_"+str(side),
+        [(.858,side*1.015,1.115),(.858,side*1.015,1.183),
+         (.858,side*.925,1.183),(.858,side*.925,1.115)],
+        m["mirror_glass"],.002)
+      line("MIRROR_Indicator_"+str(side),
+        [(.88,side*.965,1.13),(.88,side*.965,1.16)],.006,m["indicator_emit"])
+
       cylinder_y("EXHAUST_Tip_"+str(side),(-2.285,side*.52,.39),.045,.10,m["chrome"],32)
     cube("DIFFUSER_Rear",(-2.235,0,.34),(.08,.90,.08),m["darkmetal"],.02)
     cube("PLATE_Front",(2.326,0,.445),(.018,.42,.105),m["plate"],.008)
     cube("PLATE_Rear",(-2.286,0,.445),(.018,.42,.105),m["plate"],.008)
+    # Front fog lamps and lower air intake accents.
+    for side in (-1,1):
+      sphere("LIGHT_Fog_"+str(side),(2.305,side*.61,.405),(.025,.075,.045),m["white"])
+    cube("INTAKE_Lower",(2.305,0,.405),(.035,.72,.075),m["darkmetal"],.022)
 
 def create_wheel(name,x,side,m,front):
     y=side*.91; z=WHEEL_Z
@@ -218,10 +370,32 @@ def create_wheel(name,x,side,m,front):
       a=math.tau*i/5; px=math.sin(a)*WHEEL_R*.38; pz=math.cos(a)*WHEEL_R*.38
       sp=cube(name+"_SPOKE_"+str(i),(x+px,fy+side*.026,z+pz),(.075,.035,WHEEL_R*.50),m["alloy"],.018)
       sp.rotation_euler[1]=a; sp.parent=pivot; sp.location=(px,side*(WHEEL_W*.39+.026),pz)
-    disc=cylinder_y(name+"_BRAKE_DISC",(x,y-side*.035,z),WHEEL_R*.48,.018,m["chrome"],64)
+    disc=cylinder_y(name+"_BRAKE_DISC",(x,y-side*.035,z),WHEEL_R*.48,.018,m["brake"],64)
     disc.parent=pivot; disc.location=(0,-side*.035,0)
     cal=cube(name+"_BRAKE_CALIPER",(x+WHEEL_R*.34,y+side*.005,z),(.10,.07,.18),m["red"],.025)
     cal.parent=pivot; cal.location=(WHEEL_R*.34,side*.005,0)
+    # Machined outer rim lip and five visible lug nuts.
+    lip=bpy.ops.mesh.primitive_torus_add(major_segments=64,minor_segments=10,
+        major_radius=WHEEL_R*.57,minor_radius=.006,
+        location=(x,fy+side*.020,z),rotation=(math.radians(90),0,0))
+    rim_lip=bpy.context.object; rim_lip.name=name+"_RIM_POLISHED_LIP"
+    assign(rim_lip,m["chrome"]); smooth(rim_lip); rim_lip.parent=pivot
+    rim_lip.location=(0,side*(WHEEL_W*.39+.020),0)
+    for bolt_i in range(5):
+      a=math.tau*bolt_i/5
+      bx=math.sin(a)*WHEEL_R*.22
+      bz=math.cos(a)*WHEEL_R*.22
+      bolt=cylinder_y(name+"_LUG_"+str(bolt_i),
+        (x+bx,fy+side*.048,z+bz),.014,.012,m["chrome"],16)
+      bolt.parent=pivot
+      bolt.location=(bx,side*(WHEEL_W*.39+.048),bz)
+    # Molded sidewall bead: subtle ring, separate from the tire body.
+    bpy.ops.mesh.primitive_torus_add(major_segments=64,minor_segments=8,
+        major_radius=WHEEL_R*.84,minor_radius=.004,
+        location=(x,y+side*(WHEEL_W*.46),z),rotation=(math.radians(90),0,0))
+    bead=bpy.context.object; bead.name=name+"_TIRE_SIDEWALL_BEAD"
+    assign(bead,m["rubber_detail"]); smooth(bead); bead.parent=pivot
+    bead.location=(0,side*(WHEEL_W*.46),0)
     pivot["wheel_corner"]=name; pivot["steerable"]=bool(front); pivot["rotation_axis"]="local Y"
 
 def create_wheels(m):
@@ -250,21 +424,48 @@ def look_at(obj,target):
     obj.rotation_euler=(Vector(target)-obj.location).to_track_quat("-Z","Y").to_euler()
 
 def preview_setup():
+    # A neutral studio rig keeps paint clearcoat, glass and machined metal readable.
     bpy.ops.object.camera_add(location=(6.8,-8.2,4.6))
-    cam=bpy.context.object; cam.name="PREVIEW_Camera"; cam.data.lens=52; look_at(cam,(0,0,.78))
-    bpy.context.scene.camera=cam
-    for i,(loc,power,size) in enumerate([((4.5,-4.5,6.5),1700,5),((-4,2.8,5),1300,4),((0,5,3.2),900,3)]):
+    cam=bpy.context.object; cam.name="PREVIEW_Camera"; cam.data.lens=52
+    look_at(cam,(0,0,.78)); bpy.context.scene.camera=cam
+    for i,(loc,power,size) in enumerate([
+        ((4.5,-4.5,6.5),1850,5),((-4,2.8,5),1450,4),((0,5,3.2),1050,3),
+        ((-1,-5,2.6),650,2.5)]):
       bpy.ops.object.light_add(type="AREA",location=loc)
-      l=bpy.context.object; l.name="PREVIEW_AreaLight_"+str(i); l.data.energy=power; l.data.shape="DISK"; l.data.size=size; look_at(l,(0,0,.6))
-    groundmat=mat("Preview | ground",(.035,.045,.055,1),.12,.7)
+      l=bpy.context.object; l.name="PREVIEW_AreaLight_"+str(i)
+      l.data.energy=power; l.data.shape="DISK"; l.data.size=size
+      look_at(l,(0,0,.6))
+    groundmat=mat("PREVIEW | dark studio floor",(.028,.037,.048,1),.16,.62)
     bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.015))
-    g=bpy.context.object; g.name="PREVIEW_Ground"; assign(g,groundmat); g["preview_only"]=True
-    s=bpy.context.scene; s.render.engine="BLENDER_EEVEE_NEXT"
-    s.render.resolution_x=1400; s.render.resolution_y=900; s.render.resolution_percentage=100
-    s.render.image_settings.file_format="PNG"; s.view_settings.view_transform="AgX"
+    g=bpy.context.object; g.name="PREVIEW_Ground"; assign(g,groundmat)
+    g["preview_only"]=True
+    s=bpy.context.scene
+    s.render.engine="BLENDER_EEVEE_NEXT"
+    s.render.resolution_x=1600; s.render.resolution_y=1000
+    s.render.resolution_percentage=100
+    s.render.image_settings.file_format="PNG"
+    s.view_settings.view_transform="AgX"
+    s.view_settings.look="AgX - Medium High Contrast"
+    s.view_settings.exposure=0
+    s.view_settings.gamma=1
+    if s.world is None:
+      s.world=bpy.data.worlds.new("PISHTAZ_Studio_World")
+    s.world.use_nodes=True
+    bg=s.world.node_tree.nodes.get("Background")
+    if bg:
+      bg.inputs["Color"].default_value=(.24,.29,.36,1)
+      bg.inputs["Strength"].default_value=.32
+    # Eevee contact shadows improve grounding; API differs slightly across Blender 4.x.
+    for obj in bpy.data.objects:
+      if obj.type=="LIGHT" and hasattr(obj.data,"use_shadow"):
+        obj.data.use_shadow=True
 
 def export_glb(path):
     r=bpy.data.objects[ROOT]
+    r["asset_version"]="0.2.0"
+    r["asset_scale"]="meters"
+    r["forward_axis"]="+X"
+    r["material_profile"]="automotive_PBR_glTF"
     objs=[r]+list(r.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs: o.select_set(True)
