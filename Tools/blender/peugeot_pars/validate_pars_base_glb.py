@@ -32,8 +32,12 @@ required = {
     "Front_Bumper_Shell",
     "Rear_Bumper_Shell",
     "Headlamp_Clear_Lens_1",
-    "Rear_Lamp_Red_Lens_1",
+    "Body_Front_End_Panel",
+    "Body_Rear_End_Panel",
+    "Rear_Lamp_Lower_Red_1",
+    "Rear_Lamp_Upper_Clear_1",
     "Rear_Lamp_Amber_1",
+    "Rear_Plate_BodyColour_Bezel",
     "Rear_Plate_Recess",
     "Rear_Registration_Plate",
 }
