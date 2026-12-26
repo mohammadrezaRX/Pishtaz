@@ -1039,8 +1039,13 @@ def tire_mesh(name, center, mat):
             nj = (j + 1) % n_section
             a = i * n_section + j
             b = ni * n_section + j
-            faces.append((a, b, ni * n_section + nj, i * n_section + nj))
-    return mesh_object(name, verts, faces, mat)
+            # The parameterisation (theta, phi) above winds the tyre surface
+            # inward. Reverse each quad so the outer tread/sidewall normals
+            # point away from the wheel centre and receive exterior lighting.
+            faces.append((a, i * n_section + nj, ni * n_section + nj, b))
+    tire = mesh_object(name, verts, faces, mat)
+    tire["surface_normals"] = "outward from wheel centre"
+    return tire
 
 def build_wheels_and_suspension(m):
     for axle, x, half_track in (
