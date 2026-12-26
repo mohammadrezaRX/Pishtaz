@@ -837,6 +837,30 @@ def build_doors_and_side_details(m):
             cube("Door_Armrest_" + label + "_" + str(side),
                  (x, side * .690, .715), (.36, .055, .050), m["seat_insert"], .018)
 
+def cut_panel_opening(target, name, center, dimensions):
+    """Boolean-cut a true recessed opening through a bumper shell."""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=center)
+    cutter=bpy.context.object
+    cutter.name="TEMP_CUTTER_"+name
+    cutter.dimensions=dimensions
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    cutter.display_type="WIRE"
+    cutter.hide_render=True
+    boolean=target.modifiers.new(name+" | machined aperture","BOOLEAN")
+    boolean.operation="DIFFERENCE"
+    boolean.solver="EXACT"
+    boolean.object=cutter
+    # Cut before the shell's finishing bevel so the new opening receives a soft edge.
+    target.modifiers.move(len(target.modifiers)-1,0)
+    bpy.ops.object.select_all(action="DESELECT")
+    target.select_set(True)
+    bpy.context.view_layer.objects.active=target
+    bpy.ops.object.modifier_apply(modifier=boolean.name)
+    bpy.data.objects.remove(cutter,do_unlink=True)
+    target["recessed_opening_"+name]=True
+    return target
+
+
 def build_front_and_rear(m):
     # Full-width, crowned end skins close the shell and provide real mounting
     # surfaces for the lamps, grille and registration recess.
@@ -853,10 +877,15 @@ def build_front_and_rear(m):
 
     # The front fascia follows the Pars facelift: two long headlamp units,
     # narrow upper grille, central lion badge, black bumper strip and lower intake.
-    rounded_panel_x("Front_Bumper_Shell", 2.162, 0, .438, 1.645, .252, .150,
+    front_bumper=rounded_panel_x("Front_Bumper_Shell", 2.162, 0, .438, 1.645, .252, .150,
                     m["paint"], front_sign=1, corner=.085, crown=.012)
-    rounded_panel_x("Front_Bumper_Black_Rubstrip", 2.226, 0, .506, 1.555, .061, .022,
-                    m["black"], front_sign=1, corner=.025, crown=.004)
+    cut_panel_opening(front_bumper,"Lower_Intake",(2.162,0,.390),(.34,.955,.151))
+    for side in (-1,1):
+        cut_panel_opening(front_bumper,"Fog_Lamp_"+str(side),
+                          (2.162,side*.620,.410),(.34,.205,.108))
+    # A thin black rub strip sits on the bumper's outside surface, not underneath it.
+    rounded_panel_x("Front_Bumper_Black_Rubstrip", 2.238, 0, .506, 1.555, .061, .010,
+                    m["black"], front_sign=1, corner=.025, crown=.002)
     curved_strip_x("Front_Bumper_Turquoise_Pinstripe", 2.241, -.755, .755, .548,
                    .0035, m["accent"], front_sign=1)
 
@@ -917,20 +946,22 @@ def build_front_and_rear(m):
                         .078,.044,.006,m["reflector"],front_sign=1,corner=.018,crown=.001)
         rounded_panel_x("Front_Fog_Lamp_Lens_" + str(side), 2.211, side * .620, .410,
                         .135, .058, .008, m["lamp_glass"], front_sign=1, corner=.024, crown=.003)
-        rounded_panel_x("Front_Bumper_End_Insert_" + str(side), 2.188, side * .780, .422,
-                        .075, .095, .020, m["black"], front_sign=1, corner=.025, crown=.002)
+        # Omit the old floating corner inserts; the bumper corners remain clean.
 
-    rounded_panel_x("Front_Number_Plate_Bezel", 2.175, 0, .292,
-                    .435, .095, .025, m["black"], front_sign=1, corner=.016, crown=.002)
-    rounded_panel_x("Front_Number_Plate", 2.191, 0, .292,
-                    .402, .073, .012, m["paint"], front_sign=1, corner=.010, crown=.001)
+    rounded_panel_x("Front_Number_Plate_Bezel", 2.238, 0, .292,
+                    .435, .095, .010, m["black"], front_sign=1, corner=.016, crown=.001)
+    rounded_panel_x("Front_Number_Plate", 2.245, 0, .292,
+                    .402, .073, .006, m["paint"], front_sign=1, corner=.010, crown=.0006)
 
     # Rear fascia: boot-lid plate between separate left/right horizontal tail lamps.
     # This layout follows the real Pars rear, where the rear bumper is not the plate carrier.
-    rounded_panel_x("Rear_Bumper_Shell", -2.162, 0, .432, 1.650, .242, .150,
+    rear_bumper=rounded_panel_x("Rear_Bumper_Shell", -2.162, 0, .432, 1.650, .242, .150,
                     m["paint"], front_sign=-1, corner=.082, crown=.011)
-    rounded_panel_x("Rear_Bumper_Black_Rubstrip", -2.226, 0, .501, 1.560, .060, .022,
-                    m["black"], front_sign=-1, corner=.023, crown=.003)
+    for side in (-1,1):
+        cut_panel_opening(rear_bumper,"Corner_Reflector_"+str(side),
+                          (-2.162,side*.735,.415),(.34,.118,.055))
+    rounded_panel_x("Rear_Bumper_Black_Rubstrip", -2.238, 0, .501, 1.560, .060, .012,
+                    m["black"], front_sign=-1, corner=.023, crown=.002)
     curved_strip_x("Rear_Bumper_Turquoise_Pinstripe", -2.241, -.755, .755, .543,
                    .0035, m["accent"], front_sign=-1)
 
@@ -990,10 +1021,10 @@ def build_front_and_rear(m):
     add_rear_text("Rear_Peugeot_Text","PEUGEOT",-2.207,-.515,.824,.026,m["chrome"])
     add_rear_text("Rear_Pars_Text","PARS",-2.207,.515,.824,.032,m["chrome"])
 
-    rounded_panel_x("Rear_Bumper_Reflector_Left", -2.235, -.735, .415,
-                    .105, .042, .010, m["red"], front_sign=-1, corner=.015, crown=.002)
-    rounded_panel_x("Rear_Bumper_Reflector_Right", -2.235, .735, .415,
-                    .105, .042, .010, m["red"], front_sign=-1, corner=.015, crown=.002)
+    rounded_panel_x("Rear_Bumper_Reflector_Left", -2.244, -.735, .415,
+                    .105, .042, .006, m["red"], front_sign=-1, corner=.015, crown=.001)
+    rounded_panel_x("Rear_Bumper_Reflector_Right", -2.244, .735, .415,
+                    .105, .042, .006, m["red"], front_sign=-1, corner=.015, crown=.001)
 
 def tire_mesh(name, center, mat):
     # Elliptical toroidal section: 185 mm wide and 621.5 mm nominal outside diameter.
