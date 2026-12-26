@@ -20,7 +20,7 @@ WHEELBASE = 2.669
 FRONT_OVERHANG = 0.911
 REAR_OVERHANG = 0.918
 FRONT_TRACK = 1.450
-REAR_TRACK = 1.433
+REAR_TRACK = 1.443
 
 # Front is +X. The official overhangs give slightly different axle positions.
 FRONT_AXLE_X = LENGTH * 0.5 - FRONT_OVERHANG       # +1.338 m
@@ -28,24 +28,26 @@ REAR_AXLE_X = -LENGTH * 0.5 + REAR_OVERHANG       # -1.331 m
 FRONT_WHEEL_Y = FRONT_TRACK * 0.5
 REAR_WHEEL_Y = REAR_TRACK * 0.5
 
-# Petrol Pars wheel specification in the product manual: 195/60 R15.
-TIRE_WIDTH = 0.195
-TIRE_OUTER_RADIUS = (0.381 + 2.0 * 0.117) * 0.5
+# IKCO product manual: standard 185/65 R15 tyre, 15-inch rim.
+TIRE_WIDTH = 0.185
+TIRE_OUTER_RADIUS = (0.381 + 2.0 * 0.12025) * 0.5
 WHEEL_CENTER_Z = TIRE_OUTER_RADIUS
 ARCH_RADIUS = 0.405
 GROUND_Z = 0.0
 
 BODY_STATIONS = [
-    (-2.249, .655, .785), (-2.210, .720, .810), (-2.120, .770, .842),
-    (-1.980, .805, .872), (-1.800, .825, .895), (-1.550, .840, .913),
-    (-1.250, .847, .928), (-.900, .850, .934), (-.450, .852, .936),
-    (0.000, .852, .936), (.450, .852, .936), (.850, .850, .934),
-    (1.100, .846, .928), (1.400, .838, .914), (1.700, .820, .892),
-    (1.900, .795, .865), (2.060, .765, .835), (2.180, .710, .795),
-    (2.249, .645, .755)
+    (-2.249, .735, .785), (-2.225, .757, .800), (-2.175, .778, .817),
+    (-2.100, .798, .839), (-2.000, .814, .864), (-1.850, .829, .888),
+    (-1.650, .840, .906), (-1.400, .846, .922), (-1.100, .850, .933),
+    (-.700, .852, .938), (-.250, .852, .940), (.250, .852, .940),
+    (.700, .850, .938), (1.050, .846, .930), (1.350, .840, .916),
+    (1.600, .835, .900), (1.820, .824, .879), (1.980, .810, .854),
+    (2.100, .794, .824), (2.175, .775, .798), (2.225, .755, .778),
+    (2.249, .735, .760)
 ]
 
-def material(name, color, metallic=0.0, roughness=.42):
+def material(name, color, metallic=0.0, roughness=.42,
+             coat=0.0, coat_roughness=.2, transmission=0.0, emission=None, emission_strength=0.0):
     m = bpy.data.materials.get(name)
     if m is None:
         m = bpy.data.materials.new(name)
@@ -53,40 +55,53 @@ def material(name, color, metallic=0.0, roughness=.42):
     m.use_nodes = True
     p = m.node_tree.nodes.get("Principled BSDF")
     if p:
-        p.inputs["Base Color"].default_value = (*color, 1.0)
-        p.inputs["Metallic"].default_value = metallic
-        p.inputs["Roughness"].default_value = roughness
+        inputs = p.inputs
+        def set_value(candidates, value):
+            for key in candidates:
+                if key in inputs:
+                    inputs[key].default_value = value
+                    return
+        set_value(("Base Color",), (*color, 1.0))
+        set_value(("Metallic",), metallic)
+        set_value(("Roughness",), roughness)
+        set_value(("Coat Weight", "Clearcoat"), coat)
+        set_value(("Coat Roughness", "Clearcoat Roughness"), coat_roughness)
+        set_value(("Transmission Weight", "Transmission"), transmission)
+        if emission is not None:
+            set_value(("Emission Color", "Emission"), (*emission, 1.0))
+            set_value(("Emission Strength",), emission_strength)
+        set_value(("IOR",), 1.46)
     return m
-
 def materials():
     return {
-        "paint": material("Pars | factory solid white paint", (.88, .89, .88), .18, .28),
-        "paint_dark": material("Pars | painted shadow white", (.66, .69, .68), .18, .32),
-        "glass": material("Pars | smoked green-black glazing", (.012, .025, .030), .12, .16),
-        "glass_edge": material("Pars | glass ceramic frit", (.006, .009, .010), .02, .44),
-        "rubber": material("Pars | tire rubber", (.009, .011, .012), .0, .88),
-        "rubber_detail": material("Pars | tire sidewall details", (.025, .028, .030), .0, .76),
-        "black": material("Pars | satin black polymer", (.012, .015, .016), .02, .56),
-        "black_gloss": material("Pars | gloss black grille", (.025, .030, .032), .16, .28),
-        "chrome": material("Pars | bright plated trim", (.68, .72, .74), .88, .18),
-        "alloy": material("Pars | wheel alloy", (.49, .53, .56), .82, .23),
-        "alloy_dark": material("Pars | wheel recess", (.075, .085, .092), .72, .32),
-        "lamp": material("Pars | headlamp clear lens", (.74, .83, .88), .28, .12),
-        "reflector": material("Pars | polished reflector", (.76, .79, .80), .86, .17),
-        "red": material("Pars | rear lamp red", (.48, .010, .020), .10, .20),
-        "red_dark": material("Pars | rear lamp dark red", (.20, .006, .012), .10, .23),
-        "amber": material("Pars | indicator amber", (.95, .25, .018), .10, .22),
-        "white_lamp": material("Pars | reverse lamp", (.78, .84, .83), .12, .16),
-        "accent": material("Pars | bumper turquoise accent", (.025, .38, .45), .42, .24),
-        "interior": material("Pars | charcoal interior", (.035, .041, .043), .02, .64),
-        "seat": material("Pars | dark woven upholstery", (.055, .061, .063), .0, .82),
-        "seat_insert": material("Pars | seat insert", (.078, .085, .086), .0, .86),
-        "carpet": material("Pars | cabin carpet", (.020, .024, .026), .0, .9),
-        "engine": material("Pars | engine metal", (.12, .14, .15), .42, .48),
-        "engine_black": material("Pars | engine plastic", (.018, .023, .025), .02, .58),
-        "glass_lamp": material("Pars | instrument illumination", (.16, .34, .42), .18, .32),
+        "paint": material("Pars | OEM glacier white basecoat", (.79, .82, .84), .34, .235, .42, .19),
+        "paint_dark": material("Pars | white edge highlight", (.68, .72, .74), .26, .28, .24, .22),
+        "paint_shadow": material("Pars | white pearl shadow", (.53, .57, .60), .24, .31, .18, .24),
+        "glass": material("Pars | green smoke safety glazing", (.012, .030, .034), .12, .13, .22, .10, .16),
+        "glass_edge": material("Pars | black glass ceramic frit", (.004, .006, .007), .02, .38),
+        "rubber": material("Pars | tyre sidewall rubber", (.009, .011, .012), .0, .86),
+        "rubber_detail": material("Pars | tread and raised rubber", (.026, .029, .030), .0, .74),
+        "black": material("Pars | satin black exterior polymer", (.012, .015, .016), .02, .48),
+        "black_gloss": material("Pars | piano black grille", (.018, .022, .024), .16, .22, .18, .2),
+        "chrome": material("Pars | polished bright chrome", (.72, .76, .78), .91, .16),
+        "alloy": material("Pars | machined silver alloy", (.52, .56, .59), .88, .22),
+        "alloy_dark": material("Pars | dark alloy recess", (.060, .070, .075), .78, .29),
+        "lamp": material("Pars | clear headlamp polycarbonate", (.67, .78, .83), .20, .09, .30, .08, .20),
+        "reflector": material("Pars | faceted aluminium reflector", (.82, .85, .86), .94, .13),
+        "red": material("Pars | ruby red tail-lamp lens", (.42, .008, .016), .12, .16, .28, .12, .10),
+        "red_dark": material("Pars | deep red lamp section", (.17, .004, .008), .10, .19),
+        "amber": material("Pars | amber indicator lens", (.95, .19, .008), .08, .18, .20, .12),
+        "white_lamp": material("Pars | frosted reverse lens", (.76, .82, .82), .08, .18, .16, .15),
+        "accent": material("Pars | factory turquoise bumper insert", (.018, .33, .39), .42, .22, .20, .18),
+        "interior": material("Pars | textured charcoal dashboard", (.032, .038, .040), .02, .62),
+        "seat": material("Pars | graphite fabric upholstery", (.075, .082, .084), .0, .84),
+        "seat_insert": material("Pars | seat fabric insert", (.12, .13, .13), .0, .86),
+        "carpet": material("Pars | deep charcoal carpet", (.018, .021, .023), .0, .92),
+        "engine": material("Pars | cast aluminium engine", (.16, .18, .19), .55, .42),
+        "engine_black": material("Pars | engine polymer", (.018, .023, .025), .02, .54),
+        "glass_lamp": material("Pars | cool instrument illumination", (.10, .30, .40), .20, .28,
+                               emission=(.06, .20, .28), emission_strength=.18)
     }
-
 def link_to_root(obj):
     root = bpy.data.objects.get(ROOT)
     if root and obj != root:
@@ -124,6 +139,60 @@ def cube(name, location, dimensions, mat, bevel=.015, rotation=(0, 0, 0)):
         mod.width = bevel
         mod.segments = 3
     return link_to_root(obj)
+
+
+def rounded_panel_x(name, x, center_y, center_z, width, height, depth, mat,
+                    front_sign=1, corner=.035, crown=.006):
+    """Rounded, subtly convex panel on a front/rear X-facing plane."""
+    radius = min(corner, width * .22, height * .35)
+    outline = []
+    corners = [
+        (center_y + width * .5 - radius, center_z - height * .5 + radius, -90, 0),
+        (center_y + width * .5 - radius, center_z + height * .5 - radius, 0, 90),
+        (center_y - width * .5 + radius, center_z + height * .5 - radius, 90, 180),
+        (center_y - width * .5 + radius, center_z - height * .5 + radius, 180, 270)
+    ]
+    for cy, cz, a0, a1 in corners:
+        for i in range(7):
+            a = math.radians(a0 + (a1 - a0) * i / 6)
+            outline.append((cy + radius * math.cos(a), cz + radius * math.sin(a)))
+    count = len(outline)
+    xf = x + front_sign * depth * .5
+    xb = x - front_sign * depth * .5
+    verts = []
+    for y, z in outline:
+        u = (y - center_y) / max(width * .5, 1e-6)
+        v = (z - center_z) / max(height * .5, 1e-6)
+        bulge = crown * max(0.0, 1.0 - u * u) * max(0.0, 1.0 - v * v)
+        verts.append((xf + front_sign * bulge, y, z))
+    center_index = len(verts)
+    verts.append((xf + front_sign * crown, center_y, center_z))
+    back_start = len(verts)
+    verts.extend((xb, y, z) for y, z in outline)
+    faces = []
+    for i in range(count):
+        j = (i + 1) % count
+        front_face = (i, j, center_index)
+        faces.append(front_face if front_sign > 0 else tuple(reversed(front_face)))
+        faces.append((back_start + j, back_start + i, j, i))
+    faces.append(tuple(range(back_start, back_start + count)) if front_sign < 0
+                 else tuple(reversed(range(back_start, back_start + count))))
+    obj = mesh_object(name, verts, faces, mat, smooth=False)
+    bevel = obj.modifiers.new("Micro-rounded lens and panel edge", "BEVEL")
+    bevel.width = min(.004, depth * .18)
+    bevel.segments = 2
+    return obj
+
+
+def curved_strip_x(name, x, y0, y1, z, thickness, mat, front_sign=1):
+    """Narrow trim strip following a shallow transverse crown."""
+    points = []
+    for i in range(31):
+        t = i / 30
+        y = y0 + (y1 - y0) * t
+        zz = z + .006 * (1.0 - (2.0 * t - 1.0) ** 2)
+        points.append((x + front_sign * .006, y, zz))
+    return curve(name, points, thickness, mat)
 
 def uv_sphere(name, location, scale, mat, segments=24, rings=12):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=1, location=location)
@@ -229,7 +298,7 @@ def wheel_arch_bottom(x):
 def build_lower_body(m):
     # Dense longitudinal station loft. The lower edge follows real wheel-arch
     # cut-outs instead of filling the wheel openings with flat side panels.
-    count = 181
+    count = 241
     xs = [-LENGTH * .5 + LENGTH * i / (count - 1) for i in range(count)]
     rows = [0.0, .11, .28, .52, .77, 1.0]
     width_factor = [.78, .955, 1.0, 1.012, 1.005, .965]
@@ -241,8 +310,10 @@ def build_lower_body(m):
             low = wheel_arch_bottom(x)
             for t, yf in zip(rows, width_factor):
                 z = top * (1.0 - t) + low * t
-                bulge = .012 * math.sin(math.pi * t)
-                verts.append((x, side * (w * yf + bulge), z))
+                # Subtle convexity across each door skin catches a broad paint highlight.
+                bulge = .010 * math.sin(math.pi * t)
+                longitudinal_press = .0025 * math.sin((x + .15) * 2.2) * math.sin(math.pi * t)
+                verts.append((x, side * (w * yf + bulge + longitudinal_press), z))
         faces = []
         for i in range(count - 1):
             for j in range(len(rows) - 1):
@@ -251,7 +322,7 @@ def build_lower_body(m):
                 face = (a, b, b + 1, a + 1)
                 faces.append(face if side > 0 else tuple(reversed(face)))
         panel = mesh_object("Body_Side_Skin_" + str(side), verts, faces, m["paint"])
-        panel["surface"] = "formed side skin with wheel-arch boundary"
+        panel["surface"] = "formed side skin with wheel-arch boundary and shoulder crown"
 
     # Hood and boot top surfaces are lofted across width with a shallow crown.
     def make_deck(name, x_start, x_end):
@@ -806,9 +877,8 @@ def build_preview():
         for area in screen.areas:
             if area.type == "VIEW_3D":
                 space = area.spaces.active
-                space.shading.type = "SOLID"
+                space.shading.type = "MATERIAL"
                 space.shading.color_type = "MATERIAL"
-                space.shading.light = "STUDIO"
                 space.shading.show_cavity = True
                 space.region_3d.view_perspective = "PERSP"
                 space.region_3d.view_location = (0, 0, .72)
@@ -847,7 +917,7 @@ def validate():
         "rear_axle_x_m": REAR_AXLE_X,
         "front_track_m": FRONT_TRACK,
         "rear_track_m": REAR_TRACK,
-        "tire_spec": "195/60 R15"
+        "tire_spec": "185/65 R15"
     }
 
 def build_scene():
