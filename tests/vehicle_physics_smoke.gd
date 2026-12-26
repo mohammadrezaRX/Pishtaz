@@ -96,14 +96,16 @@ func _run_vehicle_test() -> void:
 	for i in range(180):
 		await physics_frame
 	var sample: Dictionary = vehicle.call("get_physics_debug_data")
-	print("PROPULSION_SAMPLE speed=%.2fkmh rpm=%.0f torque=%.1fNm clutch=%.2f gear=%s" % [
-		float(vehicle.call("get_speed_kmh")), float(sample.get("rpm", 0.0)),
+	print("PROPULSION_SAMPLE speed=%.2fkmh velocity=%s angular=%s rpm=%.0f torque=%.1fNm clutch=%.2f gear=%s" % [
+		float(vehicle.call("get_speed_kmh")), str(vehicle.linear_velocity),
+		str(vehicle.angular_velocity), float(sample.get("rpm", 0.0)),
 		float(sample.get("engine_torque", 0.0)), float(sample.get("clutch_engagement", 0.0)),
 		str(sample.get("gear", "-"))
 	])
 	for wheel in sample.get("wheels", []):
-		print("PROPULSION_WHEEL index=%d omega=%.2f slip=%.3f load=%.0fN drive=%.1fNm tire=%.1fN" % [
+		print("PROPULSION_WHEEL index=%d omega=%.2f vx=%.2fmps slip=%.3f load=%.0fN drive=%.1fNm tire=%.1fN" % [
 			int(wheel.get("index", 0)), float(wheel.get("angular_velocity", 0.0)),
+			float(wheel.get("longitudinal_speed", 0.0)),
 			float(wheel.get("slip_ratio", 0.0)), float(wheel.get("normal_load", 0.0)),
 			float(wheel.get("drive_torque", 0.0)), float(wheel.get("longitudinal_force", 0.0))
 		])

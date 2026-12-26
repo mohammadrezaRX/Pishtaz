@@ -122,6 +122,8 @@ func _simulate_vehicle(delta: float) -> void:
 		var point_velocity := chassis.get_velocity_at_local_position(local_contact)
 		var vx := point_velocity.dot(wheel_forward)
 		var vy := point_velocity.dot(wheel_right)
+		wheel.longitudinal_speed = vx
+		wheel.lateral_speed = vy
 		# When a wheel regains contact, initialise it at the local road speed
 		# rather than injecting a one-frame locked-wheel impulse into the chassis.
 		if wheel.just_landed:
@@ -247,6 +249,8 @@ func get_debug_data() -> Dictionary:
 			"steer_angle": wheel.steer_angle,
 			"longitudinal_force": wheel.longitudinal_force,
 			"lateral_force": wheel.lateral_force,
+			"longitudinal_speed": wheel.longitudinal_speed,
+			"lateral_speed": wheel.lateral_speed,
 			"drive_torque": wheel.drive_torque, "brake_torque": wheel.brake_torque,
 			"abs_active": wheel.abs_active, "tcs_active": wheel.tcs_active,
 			"surface_friction": wheel.surface_friction_scale
