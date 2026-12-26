@@ -833,7 +833,7 @@ def render_preview(path):
 def build():
     os.makedirs(OUT,exist_ok=True)
     clear_scene()
-    root_empty()
+    root=root_empty()
     m=materials()
     create_body(m)
     create_cabin(m)
