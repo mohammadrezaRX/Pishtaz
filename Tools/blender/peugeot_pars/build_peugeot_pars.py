@@ -168,16 +168,16 @@ def materials():
     """Automotive PBR material library; keep each optical/physical part distinct."""
     return {
       "paint": mat("BODY | metallic blue basecoat + clearcoat",
-          (0.035, 0.115, 0.225, 1), .76, .265, coat=.54, coat_rough=.12, ior=1.5),
+          (0.035, 0.115, 0.225, 1), .74, .30, coat=.40, coat_rough=.17, ior=1.5),
       "paint_accent": mat("BODY | dark metallic accent",
           (0.018, 0.027, 0.040, 1), .68, .25, coat=.42, coat_rough=.10),
       "black": mat("TRIM | textured satin polymer",(.009,.013,.018,1),.08,.48),
       "glass": mat("GLASS | neutral smoked safety glazing",
-          (.075,.115,.145,1), .035, .15, .92, coat=.15, alpha=.30, ior=1.50),
+          (.075,.115,.145,1), .03, .19, .92, coat=.10, alpha=.30, ior=1.50),
       "windshield": mat("GLASS | laminated windshield",
-          (.105,.145,.17,1), .02, .12, .96, coat=.16, alpha=.22, ior=1.52),
+          (.105,.145,.17,1), .015, .18, .96, coat=.11, alpha=.22, ior=1.52),
       "rear_glass": mat("GLASS | privacy-tinted rear glazing",
-          (.025,.045,.060,1), .035, .13, .90, coat=.13, alpha=.25, ior=1.50),
+          (.025,.045,.060,1), .03, .18, .90, coat=.09, alpha=.25, ior=1.50),
       "mirror_glass": mat("MIRROR | reflective silver optical surface",
           (.68,.75,.80,1), .92, .075, coat=.18, ior=1.52),
       "rubber": mat("TIRE | carbon-black vulcanized rubber",(.012,.014,.016,1),0,.91),
@@ -400,34 +400,34 @@ def create_panels(m):
     for side in (-1,1):
       # Recessed rectangular projector assembly with a clear outer lens.
       housing=cube("LIGHT_HeadlampHousing_"+str(side),
-        (2.145,side*.59,.78),(.105,.39,.17),m["black"],.045)
+        (2.18,side*.55,.69),(.12,.29,.13),m["black"],.038)
       housing["customization_slot"]="headlight"
       lens=cube("LIGHT_HeadlampLens_"+str(side),
-        (2.207,side*.59,.78),(.025,.335,.12),m["white"],.032)
+        (2.245,side*.55,.69),(.018,.25,.10),m["white"],.026)
       lens["component"]="headlamp_lens"
       cube("LIGHT_Reflector_"+str(side),
-        (2.222,side*.59,.78),(.008,.255,.075),m["lamp_inner"],.022)
+        (2.252,side*.55,.69),(.006,.18,.065),m["lamp_inner"],.018)
       sphere("LIGHT_Projector_"+str(side),
-        (2.228,side*.54,.785),(.012,.045,.038),m["headlight_emit"])
+        (2.258,side*.51,.69),(.008,.035,.030),m["headlight_emit"])
       line("LIGHT_DRL_"+str(side),
-        [(2.222,side*.735,.825),(2.225,side*.64,.832),(2.225,side*.47,.832)],
-        .009,m["drl_emit"])
+        [(2.253,side*.665,.725),(2.255,side*.59,.731),(2.255,side*.435,.731)],
+        .007,m["drl_emit"])
       cube("LIGHT_Indicator_"+str(side),
-        (2.205,side*.81,.70),(.028,.075,.052),m["amber"],.018)
+        (2.245,side*.70,.64),(.025,.045,.035),m["amber"],.012)
       line("LIGHT_IndicatorLED_"+str(side),
-        [(2.222,side*.82,.69),(2.223,side*.77,.69)],.006,m["indicator_emit"])
+        [(2.254,side*.72,.635),(2.255,side*.68,.635)],.004,m["indicator_emit"])
 
-      # Flush rear lamp cluster: dark housing, red lens and separate functions.
+      # Recessed rear lamp cluster aligned to the rear body end-cap.
       tail=cube("LIGHT_TailHousing_"+str(side),
-        (-2.145,side*.61,.77),(.13,.37,.20),m["black"],.045)
+        (-2.18,side*.54,.69),(.12,.29,.13),m["black"],.038)
       tail["customization_slot"]="taillight"
       cube("LIGHT_TailLens_"+str(side),
-        (-2.207,side*.61,.775),(.025,.315,.15),m["red"],.032)
+        (-2.245,side*.54,.69),(.018,.25,.10),m["red"],.026)
       line("LIGHT_BrakeBar_"+str(side),
-        [(-2.224,side*.75,.80),(-2.225,side*.61,.80),(-2.224,side*.47,.80)],
-        .010,m["brake_emit"])
+        [(-2.255,side*.665,.72),(-2.256,side*.54,.72),(-2.255,side*.415,.72)],
+        .007,m["brake_emit"])
       cube("LIGHT_Reverse_"+str(side),
-        (-2.222,side*.55,.735),(.015,.065,.035),m["reverse_emit"],.012)
+        (-2.255,side*.49,.64),(.012,.05,.028),m["reverse_emit"],.009)
 
       # Real mirror optic is a distinct reflective piece, not just a painted shell.
       cube("MIRROR_Stem_"+str(side),(.72,side*.88,1.12),(.12,.09,.045),m["black"],.02)
