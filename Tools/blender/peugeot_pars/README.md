@@ -32,8 +32,10 @@ Each wheel has its own pivot Empty, tire, rim barrel, rim face, hub, spokes,
 brake disc, caliper, lug hardware and sidewall bead. Front wheel pivots are
 tagged `steerable`. Tire and rim are distinct, independently replaceable parts.
 
-Body panels, door seams, handles, side sill trim, mirrors, lighting clusters,
-glass panels, seats and cockpit elements are separate objects. Important parts
+Body panels, door seams, handles, side sill trim, four independent wheel-arch
+lips, mirrors, lighting clusters, glass panels, seats and cockpit elements are
+separate objects. The loft includes denser stations around the wheel openings;
+the lower sill profile is shaped to clear the tyre crown. Important parts
 carry `customization_slot` metadata for later customization tooling.
 
 ## Automotive PBR material library
@@ -66,7 +68,7 @@ transparency/refraction settings on the target renderer. Clearcoat, transmission
 and alpha support can vary by engine version and renderer; the Blender material
 preview is not a substitute for checking the actual Godot import.
 
-## Validation status
+## Development notes\n\nThe wheel-opening profile was corrected in the 0.3.x pass after review found\nthe original arch-height function was inverted. Asset metadata is written before\nthe editable BLEND is saved, so both BLEND and GLB carry the version, scale,\nforward-axis and material-profile tags.\n\n## Validation status
 
 This is an improved procedural development pass, not yet a production-approved
 vehicle asset. The script has been updated on the feature branch, but the
