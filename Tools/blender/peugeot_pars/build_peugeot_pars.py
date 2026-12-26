@@ -787,7 +787,7 @@ def validate_glb(path):
       if len(chunk)!=length:
         raise RuntimeError("Truncated GLB chunk")
       if kind==0x4E4F534A:
-        document=json.loads(chunk.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+        document=json.loads(chunk.decode("utf-8").rstrip(" \t\r\n\0"))
       offset+=length
     if document is None:
       raise RuntimeError("GLB JSON chunk is missing")
