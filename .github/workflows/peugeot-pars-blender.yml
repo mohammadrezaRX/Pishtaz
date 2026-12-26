@@ -43,8 +43,8 @@ jobs:
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
           xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py -- --final-export
-          test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_White_Base.blend
-          test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_White_Base.glb
+          test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_HighDetail.blend
+          test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_HighDetail.glb
           test -s Tools/blender/peugeot_pars/output/manifest.json
 
       - name: Validate exported GLB structure and materials
@@ -53,13 +53,13 @@ jobs:
 
       - name: Reopen and inspect the saved Blender project
         run: |
-          xvfb-run -a blender --background Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_White_Base.blend --python-expr "import bpy; r=bpy.data.objects.get('PEUGEOT_PARS_BASE'); assert r is not None; assert len([o for o in r.children_recursive if o.name.endswith('_Pivot') and o.name.startswith('Wheel_')]) == 4; print('BLEND REOPEN VALIDATION PASSED')"
+          xvfb-run -a blender --background Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_HighDetail.blend --python-expr "import bpy; r=bpy.data.objects.get('PEUGEOT_PARS_BASE'); assert r is not None; assert len([o for o in r.children_recursive if o.name.endswith('_SpinPivot') and o.name.startswith('Wheel_')]) == 4; assert len([o for o in r.children_recursive if o.name.endswith('_SteerPivot') and o.name.startswith('Wheel_')]) == 4; print('BLEND REOPEN VALIDATION PASSED')"
 
       - name: Upload generated vehicle asset
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Pishtaz-Peugeot-Pars-White-Base
+          name: Pishtaz-Peugeot-Pars-HighDetail
           path: |
             Tools/blender/peugeot_pars/output/*
           if-no-files-found: warn
