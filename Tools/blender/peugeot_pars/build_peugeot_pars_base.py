@@ -33,7 +33,7 @@ REAR_WHEEL_Y = REAR_TRACK * 0.5
 TIRE_WIDTH = 0.185
 TIRE_OUTER_RADIUS = (0.381 + 2.0 * 0.12025) * 0.5
 WHEEL_CENTER_Z = TIRE_OUTER_RADIUS
-ARCH_RADIUS = 0.405
+ARCH_RADIUS = 0.355
 GROUND_Z = 0.0
 
 BODY_STATIONS = [
@@ -104,13 +104,13 @@ def materials():
         "paint_dark": material("Pars | white paint edge shadow", (.77, .785, .79), .045, .235, .34, .18),
         "glass": material("Pars | green smoke safety glazing", (.012, .030, .034), .12, .13, .22, .10, .16),
         "glass_edge": material("Pars | black glass ceramic frit", (.004, .006, .007), .02, .38),
-        "rubber": material("Pars | tyre sidewall rubber", (.009, .011, .012), .0, .86),
-        "rubber_detail": material("Pars | tread and raised rubber", (.026, .029, .030), .0, .74),
+        "rubber": material("Pars | tyre sidewall rubber", (.030, .034, .037), .0, .82),
+        "rubber_detail": material("Pars | tread and raised rubber", (.072, .078, .082), .0, .72),
         "black": material("Pars | satin black exterior polymer", (.012, .015, .016), .02, .48),
         "black_gloss": material("Pars | piano black grille", (.018, .022, .024), .16, .22, .18, .2),
-        "chrome": material("Pars | polished bright chrome", (.72, .76, .78), .91, .16),
-        "alloy": material("Pars | machined silver alloy", (.52, .56, .59), .88, .22),
-        "alloy_dark": material("Pars | dark alloy recess", (.060, .070, .075), .78, .29),
+        "chrome": material("Pars | polished bright chrome", (.82, .85, .87), .78, .22),
+        "alloy": material("Pars | machined silver alloy", (.68, .71, .74), .68, .28),
+        "alloy_dark": material("Pars | dark alloy recess", (.105, .115, .125), .58, .36),
         "lamp": material("Pars | frosted lamp inner optic", (.67, .78, .83), .08, .12, .28, .08, .32),
         "lamp_glass": material("Pars | clear moulded lamp outer cover", (.72, .84, .91), .0, .045, .48, .07, .94),
         "reflector": material("Pars | faceted aluminium reflector", (.82, .85, .86), .94, .13),
@@ -894,14 +894,14 @@ def build_front_and_rear(m):
     rounded_panel_x("Front_Upper_Grille_Recess", 2.185, 0, .790, .610, .108, .032,
                     m["black_gloss"], front_sign=1, corner=.040, crown=.003)
     for i, z in enumerate((.773, .812)):
-        rounded_panel_x("Front_Grille_Chrome_Bar_" + str(i), 2.190, 0, z,
-                        .535, .008, .006, m["chrome"],
-                        front_sign=1, corner=.003, crown=.001)
-    rounded_panel_x("Front_Peugeot_Shield_Outer", 2.187, 0, .792,
-                    .105, .096, .012, m["chrome"], front_sign=1, corner=.025, crown=.0015)
-    rounded_panel_x("Front_Peugeot_Shield_Inner", 2.190, 0, .792,
-                    .074, .070, .008, m["black_gloss"], front_sign=1, corner=.020, crown=.001)
-    uv_sphere("Front_Lion_Emblem", (2.198, 0, .795), (.004, .018, .024),
+        rounded_panel_x("Front_Grille_Chrome_Bar_" + str(i), 2.201, 0, z,
+                        .535, .008, .004, m["chrome"],
+                        front_sign=1, corner=.003, crown=.0006)
+    rounded_panel_x("Front_Peugeot_Shield_Outer", 2.199, 0, .792,
+                    .105, .096, .010, m["chrome"], front_sign=1, corner=.025, crown=.001)
+    rounded_panel_x("Front_Peugeot_Shield_Inner", 2.201, 0, .792,
+                    .074, .070, .006, m["black_gloss"], front_sign=1, corner=.020, crown=.0007)
+    uv_sphere("Front_Lion_Emblem", (2.205, 0, .795), (.004, .018, .024),
               m["chrome"], 20, 12)
 
     # Long, slightly tapered Pars headlamp housing with clear outer lens,
@@ -980,7 +980,7 @@ def build_front_and_rear(m):
             yy = cy - .125 + rib * .050
             add_lamp_rib("Rear_Lamp_Lens_Rib_" + str(side) + "_" + str(rib),
                          -2.173, yy, yy + .002, .745, -1, m["red_dark"])
-        cover=profiled_panel_x("Rear_Lamp_Outer_Glass_Cover_" + str(side),-2.184,cy,.740,
+        cover=profiled_panel_x("Rear_Lamp_Outer_Glass_Cover_" + str(side),-2.188,cy,.740,
                          .370,.190,.008,m["lamp_glass"],rear_lamp_outline,-1,.002)
         cover["role"]="transparent outer safety lens over internal colour chambers"
 
@@ -1264,9 +1264,9 @@ def build_preview():
     cam.rotation_euler = (Vector((0, 0, .72)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.camera = cam
     for index, (loc, power, size) in enumerate((
-        ((4.5, -4.5, 6.0), 1450, 5.0),
-        ((-4.0, 3.8, 5.0), 1050, 4.5),
-        ((0.0, 5.0, 3.0), 700, 3.5)
+        ((4.5, -4.5, 6.0), 3600, 5.0),
+        ((-4.0, 3.8, 5.0), 2400, 4.5),
+        ((0.0, 5.0, 3.0), 1600, 3.5)
     )):
         bpy.ops.object.light_add(type="AREA", location=loc)
         light = bpy.context.object
@@ -1302,7 +1302,7 @@ def build_preview():
         scene.world = bpy.data.worlds.new("Pars_Preview_World")
     scene.world.use_nodes = True
     scene.world.node_tree.nodes["Background"].inputs["Color"].default_value = (.24, .27, .31, 1)
-    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = .38
+    scene.world.node_tree.nodes["Background"].inputs["Strength"].default_value = .62
 
     screen = bpy.context.screen
     if screen:
@@ -1347,6 +1347,7 @@ def validate():
     assert abs(HEIGHT - 1.410) < 1e-6
     assert abs(FRONT_TRACK - 1.450) < 1e-6 and abs(REAR_TRACK - 1.443) < 1e-6
     assert abs(TIRE_WIDTH - .185) < 1e-6 and abs(TIRE_OUTER_RADIUS - .31075) < 1e-6
+    assert abs(ARCH_RADIUS - .355) < 1e-6
 
     # Check that optics are physically behind a transparent, outermost lens.
     bpy.context.view_layer.update()
@@ -1403,6 +1404,26 @@ def validate():
             spin=bpy.data.objects["Wheel_"+axle+"_"+side_name+"_SpinPivot"]
             caliper=bpy.data.objects["Brake_Caliper_"+axle+"_"+side_name]
             assert spin.parent==steer and caliper.parent==steer
+    wheel_geometry={}
+    for axle,x,half_track in (
+        ("Front",FRONT_AXLE_X,FRONT_WHEEL_Y),
+        ("Rear",REAR_AXLE_X,REAR_WHEEL_Y)
+    ):
+        for side_name,side in (("Left",-1),("Right",1)):
+            tire=bpy.data.objects["Tire_"+axle+"_"+side_name]
+            bounds=[world_x_bounds(tire)]
+            corners=[tire.matrix_world @ Vector(corner) for corner in tire.bound_box]
+            extents=(max(p.x for p in corners)-min(p.x for p in corners),
+                     max(p.y for p in corners)-min(p.y for p in corners),
+                     max(p.z for p in corners)-min(p.z for p in corners))
+            assert abs(extents[0]-2*TIRE_OUTER_RADIUS)<.004, "Tyre X diameter is incorrect"
+            assert abs(extents[1]-TIRE_WIDTH)<.004, "Tyre width is incorrect"
+            assert abs(extents[2]-2*TIRE_OUTER_RADIUS)<.004, "Tyre Z diameter is incorrect"
+            wheel_geometry[axle+"_"+side_name]={
+                "center_m":[round(x,4),round(side*half_track,4),round(WHEEL_CENTER_Z,4)],
+                "dimensions_m":[round(v,4) for v in extents]
+            }
+
     for side_name in ("Left","Right"):
         front_damper=bpy.data.objects["Front_Strut_"+side_name]
         rear_damper=bpy.data.objects["Rear_Shock_"+side_name]
@@ -1430,6 +1451,8 @@ def validate():
         "mesh_objects": sum(1 for o in children if o.type == "MESH"),
         "curve_objects": sum(1 for o in children if o.type == "CURVE"),
         "font_objects": sum(1 for o in children if o.type == "FONT"),
+        "wheel_geometry": wheel_geometry,
+        "wheel_arch_radius_m": ARCH_RADIUS,
         "wheel_spin_pivots": len(spin_pivots),
         "wheel_steer_pivots": len(steer_pivots),
         "dimensions_m": [LENGTH, WIDTH, HEIGHT],
