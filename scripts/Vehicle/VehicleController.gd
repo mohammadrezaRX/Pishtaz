@@ -12,6 +12,7 @@ var _touch_clutch := 0.0
 var _shift_up_was_pressed := false
 var _shift_down_was_pressed := false
 var _wheel_visual_pivots: Array[Node3D] = []
+var _wheel_visual_tilts: Array[Node3D] = []
 var _wheel_visual_meshes: Array = []
 
 func _ready() -> void:
@@ -113,17 +114,19 @@ func _sync_wheel_visuals() -> void:
 			return
 	for i in range(mini(4, vehicle_config.wheel_positions.size())):
 		var pivot := _wheel_visual_pivots[i]
-		if not is_instance_valid(pivot):
+		var tilt := _wheel_visual_tilts[i]
+		if not is_instance_valid(pivot) or not is_instance_valid(tilt):
 			continue
 		var values: Vector3 = _physics_system.get_wheel_visual_values(i)
+		var geometry: Vector2 = _physics_system.get_wheel_visual_geometry(i)
 		var mount: Vector3 = vehicle_config.wheel_positions[i]
-		pivot.position = Vector3(mount.x, mount.y - values.x, mount.z)
+		pivot.position = Vector3(mount.x + geometry.y, mount.y - values.x, mount.z)
 		pivot.rotation.y = -values.y
+		tilt.rotation.z = geometry.x
 		var spin := values.z
 		for mesh in _wheel_visual_meshes[i]:
 			if is_instance_valid(mesh):
 				mesh.rotation = Vector3(spin, 0.0, PI * 0.5)
-
 
 func _cache_wheel_visual_nodes() -> void:
 	var geometry := get_node_or_null("PlayerCarGeometry") as Node3D
@@ -131,14 +134,19 @@ func _cache_wheel_visual_nodes() -> void:
 		return
 	var labels := ["FL", "FR", "RL", "RR"]
 	_wheel_visual_pivots.clear()
+	_wheel_visual_tilts.clear()
 	_wheel_visual_meshes.clear()
 	for label in labels:
 		var pivot := geometry.get_node_or_null("Wheel_" + label) as Node3D
 		_wheel_visual_pivots.append(pivot)
+		var tilt: Node3D = null
 		var meshes: Array[MeshInstance3D] = []
 		if pivot != null:
+			tilt = pivot.get_node_or_null("WheelTilt") as Node3D
+		_wheel_visual_tilts.append(tilt)
+		if tilt != null:
 			for mesh_name in ["TireMesh", "RimMesh", "WheelHub"]:
-				var mesh := pivot.get_node_or_null(mesh_name) as MeshInstance3D
+				var mesh := tilt.get_node_or_null(mesh_name) as MeshInstance3D
 				if mesh != null:
 					meshes.append(mesh)
 		_wheel_visual_meshes.append(meshes)

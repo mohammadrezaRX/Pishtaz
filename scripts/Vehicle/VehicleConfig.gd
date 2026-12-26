@@ -38,6 +38,12 @@ class_name VehicleConfig
 @export_range(5000.0, 40000.0, 10.0) var anti_roll_front: float = 11000.0
 @export_range(3000.0, 30000.0, 10.0) var anti_roll_rear: float = 7500.0
 @export_range(8000.0, 50000.0, 10.0) var maximum_suspension_force: float = 28000.0
+# Lightweight kinematic alignment changes. Values are tuning inputs, not factory measurements.
+@export var wheel_camber_static_rad: PackedFloat32Array = PackedFloat32Array()
+@export var wheel_camber_gain_rad_per_m: PackedFloat32Array = PackedFloat32Array()
+@export var wheel_toe_static_rad: PackedFloat32Array = PackedFloat32Array()
+@export var wheel_toe_gain_rad_per_m: PackedFloat32Array = PackedFloat32Array()
+@export var wheel_lateral_shift_per_m: PackedFloat32Array = PackedFloat32Array()
 
 @export_group("Tyres")
 @export_range(0.5, 2.0, 0.001) var tire_peak_friction: float = 1.00
@@ -108,6 +114,23 @@ class_name VehicleConfig
 @export_range(100.0, 5000.0, 0.1) var esc_yaw_gain: float = 950.0
 @export_range(100.0, 2200.0, 0.1) var esc_max_brake_torque: float = 900.0
 @export_range(0.0, 1.0, 0.001) var esc_handbrake_override_threshold: float = 0.08
+
+func get_wheel_geometry_effects(index: int, compression: float) -> Vector3:
+	# Positive compression means bump travel; negative means suspension droop.
+	var travel := clampf(compression, -suspension_droop, suspension_max_compression)
+	var camber := _get_wheel_value(wheel_camber_static_rad, index)
+	camber += _get_wheel_value(wheel_camber_gain_rad_per_m, index) * travel
+	var toe := _get_wheel_value(wheel_toe_static_rad, index)
+	toe += _get_wheel_value(wheel_toe_gain_rad_per_m, index) * travel
+	var lateral_shift := _get_wheel_value(wheel_lateral_shift_per_m, index) * travel
+	return Vector3(camber, toe, lateral_shift)
+
+
+func _get_wheel_value(values: PackedFloat32Array, index: int, fallback: float = 0.0) -> float:
+	if index >= 0 and index < values.size():
+		return values[index]
+	return fallback
+
 
 func get_static_wheel_load(index: int, gravity_strength: float) -> float:
 	var axle_fraction := static_front_weight_fraction if index < 2 else 1.0 - static_front_weight_fraction

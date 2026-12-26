@@ -47,6 +47,19 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: TU5 torque curve must reproduce 142 Nm at 4000 rpm.")
 		return false
 
+	var left_bump := config.get_wheel_geometry_effects(0, 0.12)
+	var right_bump := config.get_wheel_geometry_effects(1, 0.12)
+	var left_rest := config.get_wheel_geometry_effects(0, 0.0)
+	if absf(left_bump.x) < 0.005 or absf(left_bump.y) < 0.0005 or absf(left_bump.z) < 0.005:
+		push_error("Vehicle test failed: suspension kinematics did not produce camber/toe/track changes.")
+		return false
+	if absf(left_bump.x + right_bump.x) > 0.0001 or absf(left_bump.y + right_bump.y) > 0.0001 or absf(left_bump.z + right_bump.z) > 0.0001:
+		push_error("Vehicle test failed: left/right suspension kinematics are not mirrored.")
+		return false
+	if absf(left_rest.z) > 0.0001:
+		push_error("Vehicle test failed: lateral wheel shift should be zero at reference ride travel.")
+		return false
+
 	var locked_shift := transmission.shift_up(config, 1.0)
 	if locked_shift or transmission.gear_index != 0:
 		push_error("Vehicle test failed: manual transmission shifted without clutch disengagement.")
@@ -98,7 +111,7 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: ESC is fighting intentional handbrake input.")
 		return false
 
-	print("VEHICLE_STATIC_SYSTEMS_PASS profiles=FWD_RWD_AWD engine_curve=TU5_142Nm gearbox=manual_5MT ESC=selective ABS=TCS=combined_slip")
+	print("VEHICLE_STATIC_SYSTEMS_PASS profiles=FWD_RWD_AWD engine_curve=TU5_142Nm gearbox=manual_5MT suspension_kinematics=camber_toe_track ESC=selective ABS=TCS=combined_slip")
 	return true
 
 func _run_vehicle_test() -> void:

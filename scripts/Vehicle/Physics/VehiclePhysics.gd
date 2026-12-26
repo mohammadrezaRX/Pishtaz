@@ -167,20 +167,25 @@ func _simulate_vehicle(delta: float) -> void:
 			wheel.brake_slip = 0.0
 			wheel.longitudinal_force = 0.0
 			wheel.lateral_force = 0.0
-			wheel.steer_angle = steering_angles[wheel.index] if wheel.index < 2 else 0.0
+			wheel.steer_angle = (steering_angles[wheel.index] if wheel.index < 2 else 0.0) + wheel.toe_angle
 			wheel.service_brake_torque = requested_service_brake
 			wheel.handbrake_torque = requested_handbrake
 			wheel.brake_torque = requested_service_brake + requested_handbrake
 			_integrate_wheel_rotation(wheel, wheel.drive_torque, wheel.brake_torque, 0.0, 0.0, delta)
 			continue
 
-		wheel.steer_angle = steering_angles[wheel.index] if wheel.index < 2 else 0.0
+		wheel.steer_angle = (steering_angles[wheel.index] if wheel.index < 2 else 0.0) + wheel.toe_angle
 		var wheel_forward := (-basis.z).rotated(up, -wheel.steer_angle).normalized()
 		var normal := wheel.contact_normal.normalized()
 		wheel_forward = (wheel_forward - normal * wheel_forward.dot(normal)).normalized()
 		if wheel_forward.length_squared() < 0.001:
 			wheel_forward = forward
 		var wheel_right := wheel_forward.cross(normal).normalized()
+		# Camber rotates the tire lateral force axis while keeping it on the road plane.
+		wheel_right = wheel_right.rotated(wheel_forward, wheel.camber_angle)
+		wheel_right = (wheel_right - normal * wheel_right.dot(normal)).normalized()
+		if wheel_right.length_squared() < 0.001:
+			wheel_right = wheel_forward.cross(normal).normalized()
 		var local_contact := chassis.to_local(wheel.contact_position)
 		var point_velocity := chassis.get_velocity_at_local_position(local_contact)
 		var vx := point_velocity.dot(wheel_forward)
@@ -360,6 +365,13 @@ func get_wheel_visual_values(index: int) -> Vector3:
 	return Vector3(wheel.suspension_length, wheel.steer_angle, wheel.spin_angle)
 
 
+func get_wheel_visual_geometry(index: int) -> Vector2:
+	if index < 0 or index >= _wheels.size():
+		return Vector2.ZERO
+	var wheel := _wheels[index]
+	return Vector2(wheel.camber_angle, wheel.lateral_offset)
+
+
 func get_debug_data() -> Dictionary:
 	var wheel_data: Array[Dictionary] = []
 	for wheel in _wheels:
@@ -377,6 +389,9 @@ func get_debug_data() -> Dictionary:
 			"suspension_length": wheel.suspension_length,
 			"suspension_compression": wheel.suspension_compression,
 			"steer_angle": wheel.steer_angle,
+			"camber_angle": wheel.camber_angle,
+			"toe_angle": wheel.toe_angle,
+			"lateral_offset": wheel.lateral_offset,
 			"longitudinal_force": wheel.longitudinal_force,
 			"lateral_force": wheel.lateral_force,
 			"longitudinal_speed": wheel.longitudinal_speed,

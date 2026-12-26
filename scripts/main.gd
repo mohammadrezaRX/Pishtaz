@@ -63,10 +63,11 @@ func _process(_delta: float) -> void:
 			]
 		]
 		for wheel in data.get("wheels", []):
-			lines.append("W%d load %4dN slip %+.2f angle %+.2f brake %.2f" % [
+			lines.append("W%d load %4dN slip %+.2f angle %+.2f brake %.2f camber %+.2f toe %+.2f" % [
 				int(wheel.get("index", 0)) + 1, roundi(float(wheel.get("normal_load", 0.0))),
 				float(wheel.get("slip_ratio", 0.0)), float(wheel.get("slip_angle", 0.0)),
-				float(wheel.get("brake_slip", 0.0))
+				float(wheel.get("brake_slip", 0.0)),
+				float(wheel.get("camber_angle", 0.0)), float(wheel.get("toe_angle", 0.0))
 			])
 		debug_label.text = "\n".join(lines)
 
@@ -85,27 +86,75 @@ func _physics_process(_delta: float) -> void:
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
+	world.name = "WorldEnvironment"
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
+
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.20, 0.43, 0.70)
-	sky_material.sky_horizon_color = Color(0.72, 0.82, 0.90)
-	sky_material.ground_bottom_color = Color(0.12, 0.16, 0.11)
-	sky_material.ground_horizon_color = Color(0.42, 0.52, 0.40)
+	sky_material.sky_top_color = Color(0.16, 0.34, 0.61)
+	sky_material.sky_horizon_color = Color(0.72, 0.82, 0.91)
+	sky_material.ground_bottom_color = Color(0.075, 0.095, 0.075)
+	sky_material.ground_horizon_color = Color(0.38, 0.48, 0.37)
 	sky.sky_material = sky_material
 	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.72, 0.77, 0.82)
-	environment.ambient_light_energy = 0.65
+
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.78
+	environment.ambient_light_sky_contribution = 0.82
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.04
+
+	# A restrained glow keeps lamps and bright surfaces luminous without washing out the road.
+	environment.glow_enabled = true
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	environment.glow_hdr_threshold = 0.85
+	environment.glow_intensity = 1.2
+	environment.glow_strength = 1.05
+	environment.glow_bloom = 0.035
+	environment.set_glow_level(1, 0.35)
+	environment.set_glow_level(2, 0.65)
+	environment.set_glow_level(3, 0.28)
+	environment.set_glow_level(4, 0.08)
+
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 1.015
+	environment.adjustment_contrast = 1.055
+	environment.adjustment_saturation = 1.08
+
+	# Depth fog adds distance separation; volumetric fog is intentionally not used on mobile.
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = Color(0.57, 0.68, 0.79)
+	environment.fog_light_energy = 0.92
+	environment.fog_depth_begin = 105.0
+	environment.fog_depth_end = 370.0
+	environment.fog_depth_curve = 1.18
+	environment.fog_sky_affect = 0.12
+
+	# SSAO is enabled only where the active renderer supports it.
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		environment.ssao_enabled = true
+		environment.ssao_radius = 0.75
+		environment.ssao_intensity = 1.35
+		environment.ssao_power = 1.25
+		environment.ssao_detail = 0.25
 	world.environment = environment
 	add_child(world)
+
 	var sunlight := DirectionalLight3D.new()
 	sunlight.name = "Sun"
-	sunlight.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sunlight.light_energy = 1.15
+	sunlight.rotation_degrees = Vector3(-47.0, -34.0, 0.0)
+	sunlight.light_color = Color(1.0, 0.94, 0.84)
+	sunlight.light_energy = 1.28
+	sunlight.light_angular_distance = 0.28
 	sunlight.shadow_enabled = true
+	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sunlight.directional_shadow_max_distance = 125.0
+	sunlight.directional_shadow_fade_start = 0.78
+	sunlight.shadow_bias = 0.035
+	sunlight.shadow_normal_bias = 1.25
 	add_child(sunlight)
 
 func _prepare_materials() -> void:

@@ -62,18 +62,22 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var wheel_count := 0
 		var tire_count := 0
 		var rim_count := 0
+		var tilt_count := 0
 		for child in geometry.get_children():
 			if child is Node3D and str(child.name).begins_with("Wheel_"):
 				wheel_count += 1
-				if child.get_node_or_null("TireMesh") is MeshInstance3D:
-					tire_count += 1
-				if child.get_node_or_null("RimMesh") is MeshInstance3D:
-					rim_count += 1
-		if wheel_count != 4 or tire_count != 4 or rim_count != 4:
-			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent wheel/tire/rim assemblies; got wheels=%d tires=%d rims=%d" % [wheel_count, tire_count, rim_count])
+				var wheel_tilt := child.get_node_or_null("WheelTilt") as Node3D
+				if wheel_tilt != null:
+					tilt_count += 1
+					if wheel_tilt.get_node_or_null("TireMesh") is MeshInstance3D:
+						tire_count += 1
+					if wheel_tilt.get_node_or_null("RimMesh") is MeshInstance3D:
+						rim_count += 1
+		if wheel_count != 4 or tilt_count != 4 or tire_count != 4 or rim_count != 4:
+			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent wheel/tilt/tire/rim assemblies; got wheels=%d tilts=%d tires=%d rims=%d" % [wheel_count, tilt_count, tire_count, rim_count])
 			failed = true
 		else:
-			print("VEHICLE_ASSET_AUDIT_PASS player_body=procedural wheel_assemblies=%d tire_meshes=%d rim_meshes=%d" % [wheel_count, tire_count, rim_count])
+			print("VEHICLE_ASSET_AUDIT_PASS player_body=procedural wheel_assemblies=%d camber_pivots=%d tire_meshes=%d rim_meshes=%d" % [wheel_count, tilt_count, tire_count, rim_count])
 
 	for batch_name in EXPECTED_BATCHES:
 		var batch := scene.get_node_or_null(batch_name) as MultiMeshInstance3D
@@ -100,6 +104,32 @@ func _audit_procedural_vehicle_geometry() -> void:
 	if fence_body == null or fence_body.get_child_count() != 30:
 		push_error("SCENE_BATCH_AUDIT_FAIL fence collision shapes are not preserved.")
 		failed = true
+
+	var camera := scene.get_node_or_null("ChaseCamera") as PishtazChaseCamera
+	if camera == null or camera.base_distance < 8.0 or camera.look_ahead_distance < 1.0 or camera.speed_fov_gain < 4.0:
+		push_error("CAMERA_AUDIT_FAIL professional chase camera tuning is missing.")
+		failed = true
+	else:
+		print("CAMERA_AUDIT_PASS velocity_aware=true look_ahead=true dynamic_fov=true smooth_roll=true")
+
+	var world_environment := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_environment == null or world_environment.environment == null:
+		push_error("LIGHTING_AUDIT_FAIL WorldEnvironment is missing.")
+		failed = true
+	else:
+		var environment: Environment = world_environment.environment
+		if not environment.glow_enabled or not environment.fog_enabled or not environment.adjustment_enabled:
+			push_error("LIGHTING_AUDIT_FAIL mobile-compatible glow/fog/color grading is incomplete.")
+			failed = true
+		else:
+			print("LIGHTING_AUDIT_PASS glow=true depth_fog=true color_grading=true renderer=%s" % RenderingServer.get_current_rendering_method())
+
+	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
+	if sun == null or not sun.shadow_enabled or sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:
+		push_error("LIGHTING_AUDIT_FAIL directional sunlight/shadow configuration is missing.")
+		failed = true
+	else:
+		print("LIGHTING_AUDIT_PASS sunlight=true two_split_shadows=true")
 
 	if failed:
 		quit(1)

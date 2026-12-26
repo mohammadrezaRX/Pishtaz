@@ -4,6 +4,8 @@ class_name VehicleSuspension
 func update_wheel(chassis: RigidBody3D, config: VehicleConfig, wheel: VehicleWheelState, delta: float) -> void:
 	var chassis_up := chassis.global_transform.basis.y.normalized()
 	var mount_world: Vector3 = chassis.global_transform * config.wheel_positions[wheel.index]
+	# Apply the previous step's small lateral migration before sampling this step's road contact.
+	mount_world += chassis.global_transform.basis.x.normalized() * wheel.lateral_offset
 	var ray_length := config.suspension_rest_length + config.suspension_droop + config.wheel_radius
 	var query := PhysicsRayQueryParameters3D.create(mount_world, mount_world - chassis_up * ray_length)
 	query.collision_mask = chassis.collision_mask
@@ -19,6 +21,10 @@ func update_wheel(chassis: RigidBody3D, config: VehicleConfig, wheel: VehicleWhe
 		wheel.previous_compression = move_toward(wheel.previous_compression, -config.suspension_droop, delta * 4.0)
 		wheel.suspension_compression = -config.suspension_droop
 		wheel.suspension_length = config.suspension_rest_length + config.suspension_droop
+		var droop_geometry := config.get_wheel_geometry_effects(wheel.index, -config.suspension_droop)
+		wheel.camber_angle = droop_geometry.x
+		wheel.toe_angle = droop_geometry.y
+		wheel.lateral_offset = droop_geometry.z
 		return
 
 	var contact: Vector3 = hit["position"]
@@ -55,6 +61,10 @@ func update_wheel(chassis: RigidBody3D, config: VehicleConfig, wheel: VehicleWhe
 	wheel.previous_compression = compression
 	wheel.suspension_compression = compression
 	wheel.suspension_length = suspension_length
+	var geometry_effects := config.get_wheel_geometry_effects(wheel.index, compression)
+	wheel.camber_angle = geometry_effects.x
+	wheel.toe_angle = geometry_effects.y
+	wheel.lateral_offset = geometry_effects.z
 	wheel.normal_load = spring_force
 	wheel.contact_position = contact
 	wheel.contact_normal = contact_normal

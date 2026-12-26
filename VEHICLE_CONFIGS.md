@@ -18,3 +18,15 @@ The XU7 profile uses the owner's-manual baseline of 1761 cc, 153 Nm at 3000 rpm,
 The owner manual does not publish the complete engine torque curve, BE3/BE4-R2 gear tooth ratios/final drive, static front axle weight fraction, centre-of-gravity height, exact track width, spring rates, damper curves or tyre Magic-Formula coefficients. Those profile entries are exposed as editable values and clearly marked as initial simulation calibration, not factory specifications. The editable static front-weight fraction also derives the longitudinal centre-of-mass position from wheelbase when `derive_longitudinal_center_of_mass_from_weight_distribution` is enabled, so the spring preload, axle balance and rigid-body moment balance stay consistent.
 
 When a measured gearset or vehicle specification becomes available, only its Resource profile needs changing. The shared physics scripts remain reusable for other vehicles and drivetrain layouts.
+
+
+## Lightweight suspension kinematics
+
+The shared suspension model also supports per-wheel camber, toe and lateral wheel migration as functions of suspension travel. This is a lightweight kinematic approximation: it changes tire-force axes and visual wheel alignment without creating a rigid body for every control arm or ball joint.
+
+The editable per-wheel fields are:
+- `wheel_camber_static_rad` and `wheel_camber_gain_rad_per_m`
+- `wheel_toe_static_rad` and `wheel_toe_gain_rad_per_m`
+- `wheel_lateral_shift_per_m`
+
+The included Pars coefficients are conservative initial tuning values, not factory-published suspension geometry. Measured control-arm and steering-link pickup points would be needed to claim vehicle-specific geometric accuracy.
