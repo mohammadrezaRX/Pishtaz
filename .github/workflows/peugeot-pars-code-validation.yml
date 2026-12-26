@@ -94,7 +94,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Peugeot-Pars-Review-Renders
-          path: /tmp/peugeot-pars-review-*.png
+          path: |
+            /tmp/peugeot-pars-review-*.png
+            /tmp/peugeot-pars-wheel-clearance-diagnostic.png
           if-no-files-found: error
           retention-days: 7
 
