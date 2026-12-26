@@ -12,6 +12,7 @@ on:
       - "project.godot"
       - "scenes/**"
       - "scripts/**"
+      - "tests/**"
       - "Assets/**"
       - "export_presets.cfg"
       - "Tools/prepare-test-assets.sh"
