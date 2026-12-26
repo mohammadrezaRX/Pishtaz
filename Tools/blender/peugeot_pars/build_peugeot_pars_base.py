@@ -180,7 +180,10 @@ def curved_quad_surface(name, corners, mat, nx=24, ny=12,
     for j in range(ny):
         for i in range(nx):
             a=j*stride+i
-            faces.append((a,a+1,a+stride+1,a+stride))
+            face=(a,a+1,a+stride+1,a+stride)
+            # Keep the front-face normal pointed outward. The same sign also
+            # selects the glazing crown direction for side and rear glass.
+            faces.append(tuple(reversed(face)) if normal_sign < 0 else face)
     obj=mesh_object(name,verts,faces,mat,smooth=True,solidify=thickness)
     obj["surface_profile"]="curved glazed panel, subdivided 24 x 12"
     return obj
