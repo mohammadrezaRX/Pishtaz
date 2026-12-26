@@ -34,6 +34,9 @@ jobs:
           PISHTAZ_RENDER_PREVIEW: "1"
         run: |
           blender --background --python Tools/blender/peugeot_pars/build_peugeot_pars.py
+          test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Sport.blend
+          test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Sport.glb
+          test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Manifest.json
 
       - name: Validate exported GLB structure and materials
         run: |
