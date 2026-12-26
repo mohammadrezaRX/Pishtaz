@@ -120,6 +120,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("SCENE_BATCH_AUDIT_PASS lamp_fixtures=rectangular")
 
+	var grass_surface := scene.get_node_or_null("GrassGround/GrassPBRSurface") as MeshInstance3D
+	var grass_surface_material: StandardMaterial3D = null
+	if grass_surface != null:
+		grass_surface_material = grass_surface.material_override as StandardMaterial3D
+	if grass_surface_material == null or grass_surface_material.albedo_texture == null or grass_surface_material.normal_texture == null or not is_equal_approx(grass_surface_material.uv1_scale.x, 80.0) or not is_equal_approx(grass_surface_material.uv1_scale.y, 80.0) or not is_equal_approx(grass_surface_material.normal_scale, 0.28) or grass_surface_material.texture_filter != BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC:
+		push_error("GROUND_TEXTURE_AUDIT_FAIL grass surface should retain PBR maps with reduced texture frequency and normal strength.")
+		failed = true
+	else:
+		print("GROUND_TEXTURE_AUDIT_PASS pbr_maps=true tiling=80 normal_scale=0.28 anisotropic_mipmaps=true")
+
 	var collision_body := scene.get_node_or_null("ParkedCarsCollision") as StaticBody3D
 	if collision_body == null or collision_body.get_child_count() != 12:
 		push_error("SCENE_BATCH_AUDIT_FAIL parked-car collision shapes are not preserved.")
