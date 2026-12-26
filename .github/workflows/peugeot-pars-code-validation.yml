@@ -100,6 +100,32 @@ jobs:
               report.write("target=%s\\n" % tuple(round(v,5) for v in target))
           print("WHEEL_DIAGNOSTIC_FIRST_HIT",hit_object.name if hit_object else "None")
 
+          # Sample lines of sight across both doors. A healthy unobstructed
+          # exterior should hit Body_Side_Skin_-1 first at every sample.
+          side_report=[]
+          side_camera=Vector((0.0,-8.8,1.85))
+          for x in (-1.05,-.65,-.25,.15,.55,.88):
+              for z in (.34,.48,.62,.76,.86):
+                  surface_y = -0.84
+                  sample=Vector((x,surface_y,z))
+                  ray=(sample-side_camera).normalized()
+                  found,hit_loc,hit_normal,hit_face,hit_obj,hit_mat=scene.ray_cast(
+                      bpy.context.view_layer.depsgraph,side_camera,ray,distance=12.0
+                  )
+                  material_name="None"
+                  if found and hit_obj.type=="MESH" and hit_face>=0 and hit_face<len(hit_obj.data.polygons):
+                      polygon=hit_obj.data.polygons[hit_face]
+                      if polygon.material_index<len(hit_obj.data.materials):
+                          material=hit_obj.data.materials[polygon.material_index]
+                          material_name=material.name if material else "None"
+                  side_report.append("%s z=%.2f -> %s [%s]" % (
+                      "x=%.2f"%x,z,hit_obj.name if found else "NO_HIT",material_name
+                  ))
+          with open("/tmp/peugeot-pars-diagnostic-side-rays.txt","w",encoding="utf-8") as report:
+              report.write("\\n".join(side_report))
+          for item in side_report:
+              print("SIDE_DIAGNOSTIC",item)
+
           # Isolate all wheel assemblies to distinguish a bad wheel mesh from
           # an unrelated body/interior object occluding the normal view.
           root = bpy.data.objects["PEUGEOT_PARS_BASE"]
