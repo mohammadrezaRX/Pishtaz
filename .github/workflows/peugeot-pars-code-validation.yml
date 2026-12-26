@@ -46,6 +46,39 @@ jobs:
         run: |
           xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py
 
+      - name: Render three review angles (temporary PNGs only)
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
+        run: |
+          cat > /tmp/render_pars_review.py <<'PY'
+          import bpy
+          from mathutils import Vector
+
+          scene = bpy.context.scene
+          camera = scene.camera
+          views = (
+              ("front-three-quarter", (6.15, -7.65, 3.05)),
+              ("side-profile", (0.0, -8.8, 1.85)),
+              ("rear-three-quarter", (-6.15, -7.65, 3.05)),
+          )
+          for label, location in views:
+              camera.location = location
+              target = Vector((0.0, 0.0, 0.72))
+              camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
+              scene.render.filepath = "/tmp/peugeot-pars-review-" + label + ".png"
+              bpy.ops.render.render(write_still=True)
+              print("REVIEW_RENDER_CREATED", label, scene.render.filepath)
+          PY
+          xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py --python /tmp/render_pars_review.py
+          
+      - name: Upload temporary review renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: Peugeot-Pars-Review-Renders
+          path: /tmp/peugeot-pars-review-*.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Check preview/export contract and model part names
         run: |
           python - <<'PY'
