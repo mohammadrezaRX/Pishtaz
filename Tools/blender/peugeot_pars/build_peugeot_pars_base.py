@@ -73,11 +73,36 @@ def material(name, color, metallic=0.0, roughness=.42,
             set_value(("Emission Strength",), emission_strength)
         set_value(("IOR",), 1.46)
     return m
+def add_microtexture(mat, scale, strength, distance):
+    # Very restrained PBR micro-roughness: clearcoat/orange-peel on paint,
+    # fine grain on rubber and fabric. Mark the material to avoid duplicate nodes.
+    if mat.get("PISHTAZ_MICROTEXTURE", False):
+        return
+    nodes = mat.node_tree.nodes
+    links = mat.node_tree.links
+    shader = nodes.get("Principled BSDF")
+    if shader is None:
+        return
+    texcoord = nodes.new("ShaderNodeTexCoord")
+    texcoord.label = "Generated coordinates for surface grain"
+    noise = nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = scale
+    noise.inputs["Detail"].default_value = 2.0
+    noise.inputs["Roughness"].default_value = .62
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = strength
+    bump.inputs["Distance"].default_value = distance
+    links.new(texcoord.outputs["Generated"], noise.inputs["Vector"])
+    links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+    mat["PISHTAZ_MICROTEXTURE"] = True
+
+
 def materials():
-    return {
-        "paint": material("Pars | OEM glacier white basecoat", (.79, .82, .84), .34, .235, .42, .19),
-        "paint_dark": material("Pars | white edge highlight", (.68, .72, .74), .26, .28, .24, .22),
-        "paint_shadow": material("Pars | white pearl shadow", (.53, .57, .60), .24, .31, .18, .24),
+    mats = {
+        "paint": material("Pars | OEM glacier white basecoat", (.82, .84, .86), .26, .225, .46, .18),
+        "paint_dark": material("Pars | white edge highlight", (.68, .72, .74), .24, .27, .28, .20),
+        "paint_shadow": material("Pars | pearl white shadow", (.53, .57, .60), .20, .31, .18, .24),
         "glass": material("Pars | green smoke safety glazing", (.012, .030, .034), .12, .13, .22, .10, .16),
         "glass_edge": material("Pars | black glass ceramic frit", (.004, .006, .007), .02, .38),
         "rubber": material("Pars | tyre sidewall rubber", (.009, .011, .012), .0, .86),
@@ -94,6 +119,7 @@ def materials():
         "amber": material("Pars | amber indicator lens", (.95, .19, .008), .08, .18, .20, .12),
         "white_lamp": material("Pars | frosted reverse lens", (.76, .82, .82), .08, .18, .16, .15),
         "accent": material("Pars | factory turquoise bumper insert", (.018, .33, .39), .42, .22, .20, .18),
+        "plate_blue": material("Pars | registration plate blue field", (.018, .11, .38), .18, .24),
         "interior": material("Pars | textured charcoal dashboard", (.032, .038, .040), .02, .62),
         "seat": material("Pars | graphite fabric upholstery", (.075, .082, .084), .0, .84),
         "seat_insert": material("Pars | seat fabric insert", (.12, .13, .13), .0, .86),
@@ -103,6 +129,11 @@ def materials():
         "glass_lamp": material("Pars | cool instrument illumination", (.10, .30, .40), .20, .28,
                                emission=(.06, .20, .28), emission_strength=.18)
     }
+    add_microtexture(mats["paint"], 320.0, .018, .0012)
+    add_microtexture(mats["rubber"], 165.0, .14, .006)
+    add_microtexture(mats["seat"], 85.0, .12, .004)
+    add_microtexture(mats["black"], 210.0, .055, .002)
+    return mats
 def link_to_root(obj):
     root = bpy.data.objects.get(ROOT)
     if root and obj != root:
@@ -545,6 +576,13 @@ def build_doors_and_side_details(m):
                  (x, side * .690, .715), (.36, .055, .050), m["seat_insert"], .018)
 
 def build_front_and_rear(m):
+    # Structural painted end panels close the shell and give the lamps/grilles
+    # a real mounting surface rather than leaving them as floating primitives.
+    rounded_panel_x("Body_Front_End_Panel", 2.112, 0, .720, 1.535, .365, .078,
+                    m["paint"], front_sign=1, corner=.095, crown=.010)
+    rounded_panel_x("Body_Rear_End_Panel", -2.112, 0, .735, 1.535, .385, .078,
+                    m["paint"], front_sign=-1, corner=.090, crown=.010)
+
     # The front fascia follows the Pars facelift: two long headlamp units,
     # narrow upper grille, central lion badge, black bumper strip and lower intake.
     rounded_panel_x("Front_Bumper_Shell", 2.155, 0, .438, 1.645, .252, .150,
@@ -641,10 +679,18 @@ def build_front_and_rear(m):
               .018, m["red"])
 
     # Trunk plate recess and emblems occupy the boot lid above the rear bumper.
-    rounded_panel_x("Rear_Plate_Recess", -2.195, 0, .668, .480, .137, .022,
-                    m["black"], front_sign=-1, corner=.018, crown=.002)
-    rounded_panel_x("Rear_Registration_Plate", -2.210, 0, .668,
-                    .438, .103, .012, m["paint"], front_sign=-1, corner=.012, crown=.001)
+    rounded_panel_x("Rear_Plate_BodyColour_Bezel", -2.176, 0, .680, .575, .220, .040,
+                    m["paint"], front_sign=-1, corner=.045, crown=.005)
+    rounded_panel_x("Rear_Plate_Recess", -2.205, 0, .670, .478, .142, .020,
+                    m["black"], front_sign=-1, corner=.020, crown=.002)
+    rounded_panel_x("Rear_Registration_Plate", -2.219, 0, .670,
+                    .438, .105, .010, m["paint"], front_sign=-1, corner=.012, crown=.001)
+    rounded_panel_x("Rear_Plate_Blue_Field", -2.226, -.184, .670,
+                    .052, .101, .006, m["plate_blue"], front_sign=-1, corner=.006, crown=.001)
+    for i, z in enumerate((.640, .660, .680, .700)):
+        rounded_panel_x("Rear_Plate_Blue_Mark_" + str(i), -2.230, -.184, z,
+                        .022, .004, .003, m["white_lamp"],
+                        front_sign=-1, corner=.0015, crown=.0004)
     rounded_panel_x("Rear_Plate_Lamp_Left", -2.214, -.185, .745, .052, .018, .008,
                     m["white_lamp"], front_sign=-1, corner=.007, crown=.001)
     rounded_panel_x("Rear_Plate_Lamp_Right", -2.214, .185, .745, .052, .018, .008,
@@ -967,9 +1013,12 @@ def validate():
     steer_pivots = [o for o in children if o.name.endswith("_SteerPivot")]
     required = (
         "Body_Side_Skin_1", "Body_Roof_Crowned", "Glass_Windshield",
-        "Panel_Hood_Main", "Panel_Trunk_Main", "Front_Bumper_Shell",
-        "Rear_Bumper_Shell", "Front_Upper_Grille_Recess", "Tail_Lamp_Red_Lens_1",
-        "Rear_Plate_Recess", "Rear_Lamp_Amber_1", "Front_Seat_Back_Driver", "Engine_Block"
+        "Panel_Hood_Main", "Panel_Trunk_Main", "Body_Front_End_Panel",
+        "Body_Rear_End_Panel", "Front_Bumper_Shell", "Rear_Bumper_Shell",
+        "Front_Upper_Grille_Recess", "Headlamp_Clear_Lens_1",
+        "Tail_Lamp_Red_Lens_1", "Rear_Plate_BodyColour_Bezel",
+        "Rear_Plate_Blue_Field", "Rear_Lamp_Amber_1",
+        "Front_Seat_Back_Driver", "Engine_Block"
     )
     missing = [name for name in required if bpy.data.objects.get(name) is None]
     assert len(spin_pivots) == 4, "Expected four independent wheel spin pivots"
