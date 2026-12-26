@@ -25,6 +25,8 @@ var _initialized: bool = false
 var _last_velocity := Vector3.ZERO
 var _filtered_acceleration := Vector3.ZERO
 var _physics_velocity_initialized := false
+var _camera_ray_query: PhysicsRayQueryParameters3D
+var _active_joypad_id: int = -1
 var _camera_roll: float = 0.0
 
 func set_target(value: Node3D) -> void:
@@ -36,6 +38,16 @@ func set_target(value: Node3D) -> void:
 	_camera_roll = 0.0
 	if is_instance_valid(target):
 		target.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	_configure_camera_ray_query()
+
+func _configure_camera_ray_query() -> void:
+	if _camera_ray_query == null:
+		_camera_ray_query = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, collision_mask)
+	_camera_ray_query.collision_mask = collision_mask
+	var excluded: Array[RID] = []
+	if is_instance_valid(target) and target is CollisionObject3D:
+		excluded.append((target as CollisionObject3D).get_rid())
+	_camera_ray_query.exclude = excluded
 
 func _ready() -> void:
 	current = true
@@ -45,6 +57,22 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if is_instance_valid(target):
 		target.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	_configure_camera_ray_query()
+	_refresh_connected_joypad()
+	var joypad_callback := Callable(self, "_on_joy_connection_changed")
+	if not Input.joy_connection_changed.is_connected(joypad_callback):
+		Input.joy_connection_changed.connect(joypad_callback)
+
+func _refresh_connected_joypad() -> void:
+	var connected_joypads: Array[int] = Input.get_connected_joypads()
+	_active_joypad_id = connected_joypads[0] if not connected_joypads.is_empty() else -1
+
+func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
+	if connected:
+		if _active_joypad_id < 0:
+			_active_joypad_id = device_id
+	elif device_id == _active_joypad_id:
+		_refresh_connected_joypad()
 
 
 func _physics_process(delta: float) -> void:
@@ -115,11 +143,9 @@ func _process(delta: float) -> void:
 	look_target += body_right * clampf(lateral_acceleration * lateral_look_gain, -0.9, 0.9)
 	var desired_position := target_position - camera_forward * distance + up * (height + pitch_height)
 
-	var query := PhysicsRayQueryParameters3D.create(look_target, desired_position)
-	query.collision_mask = collision_mask
-	if target is CollisionObject3D:
-		query.exclude = [(target as CollisionObject3D).get_rid()]
-	var obstruction := get_world_3d().direct_space_state.intersect_ray(query)
+	_camera_ray_query.from = look_target
+	_camera_ray_query.to = desired_position
+	var obstruction := get_world_3d().direct_space_state.intersect_ray(_camera_ray_query)
 	if not obstruction.is_empty():
 		desired_position = obstruction["position"] + obstruction["normal"] * 0.32
 
@@ -160,11 +186,9 @@ func _poll_camera_input() -> void:
 	if Input.is_key_pressed(KEY_K):
 		keyboard.y += 1.0
 	var gamepad := Vector2.ZERO
-	var connected := Input.get_connected_joypads()
-	if not connected.is_empty():
-		var joypad_id: int = connected[0]
-		gamepad.x = Input.get_joy_axis(joypad_id, JOY_AXIS_RIGHT_X)
-		gamepad.y = Input.get_joy_axis(joypad_id, JOY_AXIS_RIGHT_Y)
+	if _active_joypad_id >= 0:
+		gamepad.x = Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_X)
+		gamepad.y = Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_Y)
 	_look_input = (keyboard + gamepad).limit_length(1.0)
 
 func set_look_input(value: Vector2) -> void:
