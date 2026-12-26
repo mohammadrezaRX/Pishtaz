@@ -111,7 +111,8 @@ def materials():
         "chrome": material("Pars | polished bright chrome", (.72, .76, .78), .91, .16),
         "alloy": material("Pars | machined silver alloy", (.52, .56, .59), .88, .22),
         "alloy_dark": material("Pars | dark alloy recess", (.060, .070, .075), .78, .29),
-        "lamp": material("Pars | clear headlamp polycarbonate", (.67, .78, .83), .20, .09, .30, .08, .20),
+        "lamp": material("Pars | frosted lamp inner optic", (.67, .78, .83), .08, .12, .28, .08, .32),
+        "lamp_glass": material("Pars | clear moulded lamp outer cover", (.72, .84, .91), .0, .045, .48, .07, .94),
         "reflector": material("Pars | faceted aluminium reflector", (.82, .85, .86), .94, .13),
         "red": material("Pars | ruby red tail-lamp lens", (.42, .008, .016), .12, .16, .28, .12, .10),
         "red_dark": material("Pars | deep red lamp section", (.17, .004, .008), .10, .19),
@@ -132,6 +133,26 @@ def materials():
     add_microtexture(mats["rubber"], 165.0, .14, .006)
     add_microtexture(mats["seat"], 85.0, .12, .004)
     add_microtexture(mats["black"], 210.0, .055, .002)
+    cover = mats["lamp_glass"]
+    cover.diffuse_color = (.72, .84, .91, .30)
+    shader = cover.node_tree.nodes.get("Principled BSDF")
+    if shader and "Alpha" in shader.inputs:
+        shader.inputs["Alpha"].default_value = .30
+    if hasattr(cover, "surface_render_method"):
+        try:
+            cover.surface_render_method = "DITHERED"
+        except Exception:
+            pass
+    if hasattr(cover, "blend_method"):
+        try:
+            cover.blend_method = "BLEND"
+        except Exception:
+            pass
+    if hasattr(cover, "use_screen_refraction"):
+        try:
+            cover.use_screen_refraction = True
+        except Exception:
+            pass
     return mats
 def link_to_root(obj):
     root = bpy.data.objects.get(ROOT)
@@ -382,8 +403,25 @@ def cylinder_y(name, location, radius, depth, mat, vertices=48):
     for poly in obj.data.polygons:
         poly.use_smooth = True
     bevel = obj.modifiers.new("Turned edge", "BEVEL")
-    bevel.width = .004
+    bevel.width = min(.004, depth*.15)
     bevel.segments = 2
+    return link_to_root(obj)
+
+
+def cylinder_z(name, location, radius, depth, mat, vertices=32):
+    """Cylinder whose axis is vertical Z (used by dampers and struts)."""
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=vertices, radius=radius, depth=depth, location=location
+    )
+    obj=bpy.context.object
+    obj.name=name
+    if mat:
+        obj.data.materials.append(mat)
+    for poly in obj.data.polygons:
+        poly.use_smooth=True
+    bevel=obj.modifiers.new("Damper edge radius","BEVEL")
+    bevel.width=min(.004,depth*.15)
+    bevel.segments=2
     return link_to_root(obj)
 
 def attach_keep_world(obj, parent):
@@ -485,6 +523,31 @@ def side_skin_y(x, z, side, offset=0.0):
                    side_profile_bulge(t) + press + offset)
 
 
+def side_ribbon(name, samples, side, half_height, offset, mat, thickness=.002):
+    """Thin stamped side moulding conforming to the actual body surface."""
+    verts=[]
+    for x,z in samples:
+        for zz in (z-half_height,z+half_height):
+            verts.append((x, side_skin_y(x,zz,side,offset), zz))
+    faces=[]
+    for i in range(len(samples)-1):
+        a=i*2
+        face=(a,a+2,a+3,a+1)
+        faces.append(tuple(reversed(face)) if side > 0 else face)
+    obj=mesh_object(name,verts,faces,mat,smooth=True,solidify=thickness)
+    obj["construction"]="surface-conformed thin stamped exterior moulding"
+    bevel=obj.modifiers.new("Moulding edge radius","BEVEL")
+    bevel.width=.001
+    bevel.segments=2
+    return obj
+
+
+def deck_surface_z(x,y):
+    half=body_half_width(x)*.79
+    q=min(1.0,abs(y)/max(half,1e-6))
+    return deck_height(x)+.014*(1.0-q)-.004*q
+
+
 def build_lower_body(m):
     # Dense longitudinal station loft. The lower edge follows real wheel-arch
     # cut-outs instead of filling the wheel openings with flat side panels.
@@ -556,14 +619,18 @@ def build_lower_body(m):
 
     # Pressed panel seams and subtle shoulder highlights.
     for side in (-1, 1):
-        curve("Hood_Character_Line_" + str(side),
-              [(1.00, side * .59, .947), (1.38, side * .60, .927),
-               (1.78, side * .58, .895), (2.12, side * .52, .848)],
-              .006, m["paint_dark"])
-        curve("Trunk_Deck_Line_" + str(side),
-              [(-2.13, side * .49, .855), (-1.82, side * .59, .888),
-               (-1.48, side * .64, .914), (-1.18, side * .64, .938)],
-              .006, m["paint_dark"])
+        hood_line=[]
+        for x,fraction in ((1.02,.58),(1.32,.62),(1.65,.66),(1.96,.68),(2.14,.62)):
+            half=body_half_width(x)*.79
+            y=side*half*fraction
+            hood_line.append((x,y,deck_surface_z(x,y)+.001))
+        curve("Hood_Character_Line_" + str(side),hood_line,.0022,m["paint_dark"])
+        trunk_line=[]
+        for x,fraction in ((-2.13,.62),(-1.88,.66),(-1.58,.68),(-1.32,.66),(-1.18,.58)):
+            half=body_half_width(x)*.79
+            y=side*half*fraction
+            trunk_line.append((x,y,deck_surface_z(x,y)+.001))
+        curve("Trunk_Deck_Line_" + str(side),trunk_line,.0022,m["paint_dark"])
 
 def build_greenhouse(m):
     # Roof is a shallow crown, not a flat box. The windscreen and rear screen
@@ -636,18 +703,18 @@ def build_greenhouse(m):
         m["glass"], nx=32, ny=16, thickness=.008, crown=.010, normal_sign=-1)
     for side in (-1, 1):
         curve("Front_Screen_Seal_" + str(side),
-              [(.985, side * .698, .935), (.47, side * .558, 1.377)], .011, m["black"])
+              [(.985, side * .698, .935), (.47, side * .558, 1.377)], .0025, m["black"])
         curve("Rear_Screen_Seal_" + str(side),
-              [(-1.18, side * .698, .915), (-.91, side * .558, 1.380)], .011, m["black"])
+              [(-1.18, side * .698, .915), (-.91, side * .558, 1.380)], .0025, m["black"])
 
     # Roof rain gutters and short rear aerial.
     for side in (-1, 1):
         curve("Roof_Gutter_" + str(side),
               [(-1.05, side * .70, 1.365), (-.72, side * .72, 1.400),
                (.20, side * .72, 1.398), (.49, side * .66, 1.365)],
-              .008, m["chrome"])
+              .0020, m["chrome"])
     curve("Roof_Antenna", [(-.86, .0, 1.414), (-.92, .0, 1.48)],
-          .008, m["black"])
+          .0022, m["black"])
 
 def build_doors_and_side_details(m):
     # Every exterior side detail is projected onto the real lofted skin.
@@ -664,60 +731,64 @@ def build_doors_and_side_details(m):
                           (.42, -.005), (.27, 0)):
                 x = door_x + dx
                 pts.append((x, side_y(x, z, .006), z))
-            curve("Door_Panel_Gap_" + label + "_" + str(side), pts, .0042, m["black"])
+            curve("Door_Panel_Gap_" + label + "_" + str(side), pts, .0013, m["black"])
 
         # A continuous shoulder crease follows the true cross-section at each height.
         shoulder_points = []
         for x, z in ((-1.82,.865),(-1.45,.892),(-1.05,.908),(-.55,.920),
                      (0.0,.925),(.50,.920),(1.05,.902),(1.55,.880),(1.88,.858)):
             shoulder_points.append((x, side_y(x, z, .005), z))
-        curve("Side_Shoulder_Character_" + str(side), shoulder_points, .007, m["paint_dark"])
+        curve("Side_Shoulder_Character_" + str(side), shoulder_points, .0022, m["paint_dark"])
 
         # Factory black rub strip, upper bright edge and the fine turquoise identification pin.
         moulding = []
         for x,z in ((-1.94,.574),(-1.55,.582),(-1.10,.586),(-.60,.588),(0.0,.588),
                     (.62,.582),(1.20,.572),(1.65,.558),(1.92,.540)):
             moulding.append((x, side_y(x,z,.007), z))
-        curve("Side_Protective_Moulding_" + str(side), moulding, .020, m["black"])
+        side_ribbon("Side_Protective_Moulding_" + str(side), moulding, side,
+                    half_height=.011, offset=.003, mat=m["black"], thickness=.002)
         upper = []
         for x,z in ((-1.78,.607),(-1.20,.612),(-.60,.612),(0.0,.610),
                     (.70,.604),(1.20,.595),(1.62,.581)):
             upper.append((x, side_y(x,z,.005), z))
-        curve("Side_Moulding_Upper_Highlight_" + str(side), upper, .0028, m["chrome"])
+        curve("Side_Moulding_Upper_Highlight_" + str(side), upper, .0013, m["chrome"])
         pin = []
         for x,z in ((-1.82,.594),(-1.20,.600),(-.60,.601),(0.0,.599),
                     (.65,.592),(1.20,.585),(1.65,.574)):
             pin.append((x, side_y(x,z,.010), z))
-        curve("Side_Moulding_Turquoise_Pinstripe_" + str(side), pin, .0025, m["accent"])
+        curve("Side_Moulding_Turquoise_Pinstripe_" + str(side), pin, .0011, m["accent"])
 
         # Front and rear door pull handles, cup recesses and lock barrels.
         for x, label in ((.38, "Front"), (-.66, "Rear")):
             z=.824
             y=side_y(x,z,.010)
             cube("Door_Handle_Cup_" + label + "_" + str(side),
-                 (x, y, z), (.19, .018, .050), m["black"], .018)
+                 (x, y + side*.0025, z), (.19, .006, .050), m["black"], .010)
             cube("Door_Handle_Chrome_" + label + "_" + str(side),
-                 (x, y + side * .012, z + .008), (.125, .012, .020), m["chrome"], .008)
+                 (x, y + side*.005, z + .008), (.125, .004, .014), m["chrome"], .005)
             if side < 0:
-                cylinder_y("Door_Lock_Barrel_" + label, (x-.145, y+side*.012, z+.006),
-                           .010, .010, m["chrome"], vertices=16)
+                cylinder_y("Door_Lock_Barrel_" + label, (x-.145, y+side*.004, z+.006),
+                           .008, .006, m["chrome"], vertices=16)
 
         # Left rear quarter fuel-filler flap, seated flush with the quarter panel.
         if side < 0:
             z=.805
-            cube("Fuel_Filler_Door", (-1.78, side_y(-1.78,z,.006), z),
-                 (.19, .012, .155), m["paint_dark"], .025)
+            cube("Fuel_Filler_Door", (-1.78, side_y(-1.78,z,.003), z),
+                 (.19, .006, .155), m["paint_dark"], .018)
 
         # Mirror assembly is a separate pressed housing with a real glass insert.
         cube("Mirror_Base_" + str(side), (.80, side * .715, 1.015), (.16, .070, .055), m["black"], .022)
         cube("Mirror_Housing_" + str(side), (.80, side * .815, 1.075), (.215, .145, .135), m["paint"], .048)
-        cube("Mirror_Glass_" + str(side), (.80, side * .890, 1.078), (.155, .012, .083), m["glass"], .030)
-        cube("Mirror_Indicator_" + str(side), (.80, side * .898, 1.043), (.105, .008, .015), m["amber"], .006)
+        cube("Mirror_Glass_" + str(side), (.80, side * .870, 1.078), (.155, .008, .083), m["glass"], .026)
+        cube("Mirror_Indicator_" + str(side), (.80, side * .881, 1.043), (.105, .004, .012), m["amber"], .004)
+        curve("Mirror_Support_Arm_" + str(side),
+              [(.80, side*.735, 1.022),(.80, side*.775,1.055),(.80,side*.795,1.075)],
+              .009,m["black"])
 
         # Fender side repeater and body-colour lips are conformed to the arch mesh.
         z=.705
         cube("Front_Fender_Repeater_" + str(side),
-             (1.12, side_y(1.12,z,.007), z), (.105, .014, .044), m["amber"], .012)
+             (1.12, side_y(1.12,z,.003), z), (.105, .006, .036), m["amber"], .008)
         for axle, cx in (("Front", FRONT_AXLE_X), ("Rear", REAR_AXLE_X)):
             points = []
             for i in range(65):
@@ -726,19 +797,19 @@ def build_doors_and_side_details(m):
                 z = WHEEL_CENTER_Z + ARCH_RADIUS * math.sin(angle)
                 points.append((x, side_skin_y(x,z,side,.010), z))
             curve("Pressed_Wheel_Arch_Lip_" + axle + "_" + str(side),
-                  points, .010, m["paint"])
+                  points, .0028, m["paint"])
 
         # The lower sill edge has a stamped return instead of a straight floating tube.
         sill=[]
         for x,z in ((-1.20,.265),(-.75,.248),(-.20,.242),(.40,.245),(.85,.254),(1.14,.270)):
             sill.append((x,side_y(x,z,.006),z))
-        curve("Rocker_Panel_Seam_" + str(side), sill, .008, m["paint_dark"])
+        curve("Rocker_Panel_Seam_" + str(side), sill, .0028, m["paint_dark"])
 
         # A subtle front-fender trailing seam gives the Pars side its pressed-panel break.
         fender=[]
         for x,z in ((1.18,.835),(1.12,.760),(1.08,.675),(1.10,.590),(1.18,.520)):
             fender.append((x,side_y(x,z,.005),z))
-        curve("Front_Fender_Seam_" + str(side), fender, .0035, m["black"])
+        curve("Front_Fender_Seam_" + str(side), fender, .0012, m["black"])
 
     # Interior cards remain inside the doors, behind the exterior skin.
     for side in (-1, 1):
@@ -776,23 +847,23 @@ def build_front_and_rear(m):
                     m["black"], front_sign=1, corner=.045, crown=.003)
     rounded_panel_x("Front_Lower_Intake_Inner", 2.207, 0, .390, .850, .082, .012,
                     m["black_gloss"], front_sign=1, corner=.030, crown=.002)
-    for i, y in enumerate((-.34, -.22, -.10, .10, .22, .34)):
-        rounded_panel_x("Front_Intake_Vane_" + str(i), 2.218, y, .390,
-                        .012, .067, .008, m["alloy_dark"],
-                        front_sign=1, corner=.004, crown=.001)
+    for i,z in enumerate((.365,.390,.415)):
+        rounded_panel_x("Front_Intake_Vane_" + str(i),2.218,0,z,
+                        .760,.007,.008,m["alloy_dark"],
+                        front_sign=1,corner=.003,crown=.0008)
 
     # Thin upper grille, horizontal bright bars and centred Peugeot shield.
     rounded_panel_x("Front_Upper_Grille_Recess", 2.185, 0, .790, .610, .108, .032,
                     m["black_gloss"], front_sign=1, corner=.040, crown=.003)
     for i, z in enumerate((.773, .812)):
-        rounded_panel_x("Front_Grille_Chrome_Bar_" + str(i), 2.207, 0, z,
-                        .535, .010, .008, m["chrome"],
+        rounded_panel_x("Front_Grille_Chrome_Bar_" + str(i), 2.190, 0, z,
+                        .535, .008, .006, m["chrome"],
                         front_sign=1, corner=.003, crown=.001)
-    rounded_panel_x("Front_Peugeot_Shield_Outer", 2.215, 0, .792,
-                    .105, .096, .020, m["chrome"], front_sign=1, corner=.025, crown=.002)
-    rounded_panel_x("Front_Peugeot_Shield_Inner", 2.228, 0, .792,
-                    .074, .070, .012, m["black_gloss"], front_sign=1, corner=.020, crown=.002)
-    uv_sphere("Front_Lion_Emblem", (2.241, 0, .795), (.010, .025, .030),
+    rounded_panel_x("Front_Peugeot_Shield_Outer", 2.187, 0, .792,
+                    .105, .096, .012, m["chrome"], front_sign=1, corner=.025, crown=.0015)
+    rounded_panel_x("Front_Peugeot_Shield_Inner", 2.190, 0, .792,
+                    .074, .070, .008, m["black_gloss"], front_sign=1, corner=.020, crown=.001)
+    uv_sphere("Front_Lion_Emblem", (2.198, 0, .795), (.004, .018, .024),
               m["chrome"], 20, 12)
 
     # Long, slightly tapered Pars headlamp housing with clear outer lens,
@@ -805,26 +876,29 @@ def build_front_and_rear(m):
         ]
         if side < 0:
             headlamp_outline = [(-u,v) for u,v in reversed(headlamp_outline)]
-        profiled_panel_x("Headlamp_Housing_" + str(side), 2.165, cy, .770,
-                         .390, .182, .060, m["black"], headlamp_outline, 1, .008)
-        profiled_panel_x("Headlamp_Clear_Lens_" + str(side), 2.198, cy, .770,
-                         .360, .151, .018, m["lamp"], headlamp_outline, 1, .006)
-        rounded_panel_x("Headlamp_Outer_Reflector_" + str(side), 2.210, side * .682, .771,
-                        .094, .108, .010, m["reflector"], front_sign=1, corner=.028, crown=.004)
-        rounded_panel_x("Headlamp_Inner_Reflector_" + str(side), 2.210, side * .490, .771,
-                        .100, .108, .010, m["reflector"], front_sign=1, corner=.028, crown=.004)
-        rounded_panel_x("Headlamp_Amber_Indicator_" + str(side), 2.213, side * .735, .770,
-                        .027, .116, .012, m["amber"], front_sign=1, corner=.011, crown=.003)
-        uv_sphere("Headlamp_Inner_Bulb_" + str(side), (2.224, side * .490, .772),
-                  (.008, .027, .027), m["white_lamp"], 16, 8)
-        uv_sphere("Headlamp_Outer_Bulb_" + str(side), (2.224, side * .667, .772),
-                  (.008, .024, .024), m["white_lamp"], 16, 8)
+        profiled_panel_x("Headlamp_Housing_" + str(side), 2.150, cy, .770,
+                         .390, .182, .055, m["black"], headlamp_outline, 1, .006)
+        cover=profiled_panel_x("Headlamp_Clear_Lens_" + str(side), 2.183, cy, .770,
+                         .360, .151, .008, m["lamp_glass"], headlamp_outline, 1, .002)
+        cover["role"]="transparent outer safety lens; optics sit behind this surface"
+        uv_sphere("Headlamp_Outer_Reflector_" + str(side),(2.160,side*.674,.770),
+                  (.005,.045,.043),m["reflector"],32,16)
+        uv_sphere("Headlamp_Inner_Reflector_" + str(side),(2.160,side*.495,.770),
+                  (.005,.052,.045),m["reflector"],32,16)
+        rounded_panel_x("Headlamp_Amber_Indicator_" + str(side),2.164,side*.735,.770,
+                        .020,.090,.006,m["amber"],front_sign=1,corner=.009,crown=.001)
+        uv_sphere("Headlamp_Inner_Bulb_" + str(side),(2.170,side*.495,.772),
+                  (.004,.010,.010),m["white_lamp"],20,12)
+        uv_sphere("Headlamp_Outer_Bulb_" + str(side),(2.170,side*.674,.772),
+                  (.004,.009,.009),m["white_lamp"],20,12)
 
         # Rectangular fog lamp is inset into the bumper corner, not floating outside it.
         rounded_panel_x("Front_Fog_Lamp_Bezel_" + str(side), 2.194, side * .620, .410,
                         .190, .096, .025, m["black"], front_sign=1, corner=.032, crown=.003)
+        rounded_panel_x("Front_Fog_Lamp_Reflector_" + str(side),2.196,side*.620,.410,
+                        .078,.044,.006,m["reflector"],front_sign=1,corner=.018,crown=.001)
         rounded_panel_x("Front_Fog_Lamp_Lens_" + str(side), 2.211, side * .620, .410,
-                        .135, .058, .012, m["lamp"], front_sign=1, corner=.024, crown=.003)
+                        .135, .058, .008, m["lamp_glass"], front_sign=1, corner=.024, crown=.003)
         rounded_panel_x("Front_Bumper_End_Insert_" + str(side), 2.188, side * .780, .422,
                         .075, .095, .020, m["black"], front_sign=1, corner=.025, crown=.002)
 
@@ -852,27 +926,25 @@ def build_front_and_rear(m):
         ]
         if side < 0:
             rear_lamp_outline = [(-u,v) for u,v in reversed(rear_lamp_outline)]
-        profiled_panel_x("Rear_Lamp_Gasket_" + str(side), -2.185, cy, .740,
+        profiled_panel_x("Rear_Lamp_Gasket_" + str(side), -2.156, cy, .740,
                          .370, .190, .045, m["black"], rear_lamp_outline, -1, .006)
-        profiled_panel_x("Rear_Lamp_Red_Lens_" + str(side), -2.210, cy, .745,
-                         .346, .164, .018, m["red"], rear_lamp_outline, -1, .006)
-        # Upper clear section and lower red chamber follow the production lens layout.
-        rounded_panel_x("Rear_Lamp_Upper_Clear_" + str(side), -2.222, cy, .793,
-                        .318, .043, .010, m["white_lamp"], front_sign=-1, corner=.014, crown=.002)
-        rounded_panel_x("Rear_Lamp_Lower_Red_" + str(side), -2.222, cy, .722,
-                        .312, .092, .010, m["red"], front_sign=-1, corner=.020, crown=.003)
-        rounded_panel_x("Rear_Lamp_Reverse_" + str(side), -2.224, cy - side * .095, .793,
-                        .125, .030, .010, m["white_lamp"], front_sign=-1, corner=.010, crown=.002)
-        rounded_panel_x("Rear_Lamp_Amber_" + str(side), -2.224, cy + side * .105, .793,
-                        .080, .030, .010, m["amber"], front_sign=-1, corner=.010, crown=.002)
+        profiled_panel_x("Rear_Lamp_Red_Lens_" + str(side), -2.170, cy, .745,
+                         .346, .164, .012, m["red"], rear_lamp_outline, -1, .004)
+        rounded_panel_x("Rear_Lamp_Upper_Clear_" + str(side), -2.171, cy, .793,
+                        .318, .043, .006, m["white_lamp"], front_sign=-1, corner=.014, crown=.001)
+        rounded_panel_x("Rear_Lamp_Lower_Red_" + str(side), -2.171, cy, .722,
+                        .312, .092, .008, m["red"], front_sign=-1, corner=.020, crown=.001)
+        rounded_panel_x("Rear_Lamp_Reverse_" + str(side), -2.171, cy - side * .095, .793,
+                        .125, .030, .006, m["white_lamp"], front_sign=-1, corner=.010, crown=.001)
+        rounded_panel_x("Rear_Lamp_Amber_" + str(side), -2.171, cy + side * .105, .793,
+                        .080, .030, .006, m["amber"], front_sign=-1, corner=.010, crown=.001)
         for rib in range(6):
             yy = cy - .125 + rib * .050
             add_lamp_rib("Rear_Lamp_Lens_Rib_" + str(side) + "_" + str(rib),
-                         -2.231, yy, yy + .002, .745, -1, m["red_dark"])
-        curve("Rear_Lamp_Side_Return_" + str(side),
-              [(-2.16, side * .775, .825), (-2.12, side * .795, .810),
-               (-2.10, side * .795, .745), (-2.13, side * .780, .675)],
-              .018, m["red"])
+                         -2.173, yy, yy + .002, .745, -1, m["red_dark"])
+        cover=profiled_panel_x("Rear_Lamp_Outer_Glass_Cover_" + str(side),-2.184,cy,.740,
+                         .370,.190,.008,m["lamp_glass"],rear_lamp_outline,-1,.002)
+        cover["role"]="transparent outer safety lens over internal colour chambers"
 
     # Trunk plate recess and emblems occupy the boot lid above the rear bumper.
     rounded_panel_x("Rear_Plate_BodyColour_Bezel", -2.176, 0, .680, .575, .220, .040,
@@ -1014,24 +1086,24 @@ def build_wheels_and_suspension(m):
             caliper = cube("Brake_Caliper_" + axle + "_" + side_name,
                            (x + .115, y + side * .055, WHEEL_CENTER_Z),
                            (.065, .035, .155), m["red_dark"], .018)
-            attach_keep_world(caliper, spin)
+            attach_keep_world(caliper, steer)
 
             # Suspension visual: strut, lower control arm and steering link.
             if axle == "Front":
-                strut = cylinder_y("Front_Strut_" + side_name,
+                strut = cylinder_z("Front_Strut_" + side_name,
                                    (x, y - side * .020, .54), .035, .32, m["engine"])
                 control = curve("Front_Lower_Control_Arm_" + side_name,
                                 [(x, y, .24), (x + .22, y - side * .20, .20),
-                                 (x + .06, y - side * .30, .19)], .025, m["engine"])
+                                 (x + .06, y - side * .30, .19)], .009, m["engine"])
                 rod = curve("Front_Tie_Rod_" + side_name,
                             [(x + .08, y, .33), (x + .22, y - side * .19, .32)],
-                            .012, m["chrome"])
+                            .005, m["chrome"])
             else:
-                shock = cylinder_y("Rear_Shock_" + side_name,
+                shock = cylinder_z("Rear_Shock_" + side_name,
                                    (x, y - side * .035, .51), .030, .29, m["engine"])
                 trailing = curve("Rear_Trailing_Arm_" + side_name,
                                  [(x, y, .24), (x - .35, y - side * .16, .20)],
-                                 .030, m["engine"])
+                                 .010, m["engine"])
 
 def build_engine_bay_and_exhaust(m):
     # Closed bonnet, but a coherent simplified XU/TU bay is present under it.
@@ -1045,7 +1117,7 @@ def build_engine_bay_and_exhaust(m):
     for i in range(4):
         curve("Engine_Harness_" + str(i),
               [(1.22, -.32 + i * .12, .77), (1.45, -.28 + i * .12, .79),
-               (1.62, -.20 + i * .12, .70)], .009, m["rubber_detail"])
+               (1.62, -.20 + i * .12, .70)], .003, m["rubber_detail"])
     # Fuel tank, exhaust pipe and transverse rear silencer.
     cube("Fuel_Tank", (-.85, 0, .255), (.72, .68, .15), m["engine"], .055)
     curve("Exhaust_Mid_Pipe",
@@ -1119,25 +1191,32 @@ def build_cabin_interior(m):
 
 def build_wipers_and_small_details(m):
     # Two independent wiper arms and blades at the windshield base.
+    def windscreen_x(z):
+        t=(z-.935)/(1.375-.935)
+        return .985+(.47-.985)*t
     for side in (-1, 1):
-        curve("Windshield_Wiper_Arm_" + str(side),
-              [(.965, side * .10, .955), (.84, side * .33, .970), (.80, side * .52, .965)],
-              .009, m["black"])
-        curve("Windshield_Wiper_Blade_" + str(side),
-              [(.80, side * .52, .965), (.82, side * .61, .962), (.86, side * .68, .955)],
-              .006, m["black"])
-    # Rear screen heater traces, washer nozzles, door locks and plate lamps.
+        arm=[]
+        for y,z in ((.12,.956),(.34,.963),(.55,.965)):
+            arm.append((windscreen_x(z)+.006,side*y,z))
+        curve("Windshield_Wiper_Arm_" + str(side),arm,.0022,m["black"])
+        blade=[]
+        for y,z in ((.48,.965),(.58,.963),(.66,.958)):
+            blade.append((windscreen_x(z)+.008,side*y,z))
+        curve("Windshield_Wiper_Blade_" + str(side),blade,.0015,m["black"])
     for i in range(7):
-        y = -.48 + i * .16
+        v=.16+i*.105
+        x=-1.18+(.27*v)
+        z=.915+(.463*v)
+        half_width=.695-.140*v
         curve("Rear_Demist_Line_" + str(i),
-              [(-1.145, y, .955), (-1.025, y, 1.155), (-.925, y, 1.350)],
-              .0015, m["chrome"])
+              [(x-.004,-half_width,z),(x-.004,0,z),(x-.004,half_width,z)],
+              .00075,m["chrome"])
     for side in (-1, 1):
-        cube("Hood_Washer_Nozzle_" + str(side), (.92, side * .22, .951),
-             (.025, .035, .008), m["black"], .003)
+        cube("Hood_Washer_Nozzle_" + str(side), (.92, side * .22, .948),
+             (.022, .026, .006), m["black"], .002)
     for side in (-1, 1):
-        cube("Rear_Plate_Lamp_" + str(side), (-2.285, side * .20, .735),
-             (.012, .065, .025), m["white_lamp"], .006)
+        cube("Rear_Plate_Lamp_" + str(side), (-2.198, side * .20, .745),
+             (.006, .052, .014), m["white_lamp"], .003)
 
 def build_preview():
     bpy.ops.object.camera_add(location=(6.15, -7.65, 3.05))
