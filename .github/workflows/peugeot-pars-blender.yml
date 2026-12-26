@@ -1,0 +1,54 @@
+name: Peugeot Pars Blender Asset
+
+on:
+  push:
+    branches:
+      - assets/blender-peugeot-pars-2026-12-26
+    paths:
+      - "Tools/blender/peugeot_pars/**"
+      - ".github/workflows/peugeot-pars-blender.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: peugeot-pars-blender-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes blender
+          blender --background --version
+
+      - name: Generate editable BLEND and Godot GLB
+        env:
+          PISHTAZ_RENDER_PREVIEW: "1"
+        run: |
+          blender --background --python Tools/blender/peugeot_pars/build_peugeot_pars.py
+
+      - name: Validate exported GLB structure and materials
+        run: |
+          python3 Tools/blender/peugeot_pars/validate_glb.py
+
+      - name: Reopen and inspect the saved Blender project
+        run: |
+          blender --background Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Sport.blend --python-expr "import bpy; r=bpy.data.objects.get('PARS_SPORT_ROOT'); assert r is not None; assert len([o for o in r.children_recursive if 'wheel_corner' in o]) == 4; print('BLEND REOPEN VALIDATION PASSED')"
+
+      - name: Upload generated vehicle asset
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pishtaz-Peugeot-Pars-Blender-Asset
+          path: |
+            Tools/blender/peugeot_pars/output/*
+          if-no-files-found: warn
+          retention-days: 14
