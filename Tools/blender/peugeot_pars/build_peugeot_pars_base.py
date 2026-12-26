@@ -424,6 +424,24 @@ def cylinder_z(name, location, radius, depth, mat, vertices=32):
     bevel.segments=2
     return link_to_root(obj)
 
+def add_rear_text(name, body, x, y, z, size, mat):
+    """Raised factory lettering, oriented to face rearward along -X."""
+    data=bpy.data.curves.new(name+"_Font","FONT")
+    data.body=body
+    data.size=size
+    data.align_x="CENTER"
+    data.align_y="CENTER"
+    data.extrude=.00035
+    data.bevel_depth=.00012
+    data.bevel_resolution=2
+    obj=bpy.data.objects.new(name,data)
+    bpy.context.collection.objects.link(obj)
+    obj.location=(x,y,z)
+    obj.rotation_euler=(math.pi*.5,0,-math.pi*.5)
+    obj.data.materials.append(mat)
+    return link_to_root(obj)
+
+
 def attach_keep_world(obj, parent):
     matrix = obj.matrix_world.copy()
     obj.parent = parent
@@ -947,31 +965,30 @@ def build_front_and_rear(m):
         cover["role"]="transparent outer safety lens over internal colour chambers"
 
     # Trunk plate recess and emblems occupy the boot lid above the rear bumper.
-    rounded_panel_x("Rear_Plate_BodyColour_Bezel", -2.176, 0, .680, .575, .220, .040,
-                    m["paint"], front_sign=-1, corner=.045, crown=.005)
-    rounded_panel_x("Rear_Plate_Recess", -2.205, 0, .670, .478, .142, .020,
-                    m["black"], front_sign=-1, corner=.020, crown=.002)
-    rounded_panel_x("Rear_Registration_Plate", -2.219, 0, .670,
-                    .438, .105, .010, m["paint"], front_sign=-1, corner=.012, crown=.001)
-    rounded_panel_x("Rear_Plate_Blue_Field", -2.226, -.184, .670,
-                    .052, .101, .006, m["plate_blue"], front_sign=-1, corner=.006, crown=.001)
+    # Thin, flush-stacked boot-lid plate surround. The previous stepped
+    # solids sat 10-20 mm proud and the letter-by-letter cubes looked artificial.
+    rounded_panel_x("Rear_Plate_BodyColour_Bezel", -2.199, 0, .680, .575, .220, .040,
+                    m["paint"], front_sign=-1, corner=.045, crown=.002)
+    rounded_panel_x("Rear_Plate_Recess", -2.202, 0, .670, .478, .142, .014,
+                    m["black"], front_sign=-1, corner=.020, crown=.001)
+    rounded_panel_x("Rear_Registration_Plate", -2.207, 0, .670,
+                    .438, .105, .008, m["paint"], front_sign=-1, corner=.012, crown=.0008)
+    rounded_panel_x("Rear_Plate_Blue_Field", -2.208, -.184, .670,
+                    .052, .101, .005, m["plate_blue"], front_sign=-1, corner=.006, crown=.0006)
     for i, z in enumerate((.640, .660, .680, .700)):
-        rounded_panel_x("Rear_Plate_Blue_Mark_" + str(i), -2.230, -.184, z,
-                        .022, .004, .003, m["white_lamp"],
-                        front_sign=-1, corner=.0015, crown=.0004)
-    rounded_panel_x("Rear_Plate_Lamp_Left", -2.214, -.185, .745, .052, .018, .008,
-                    m["white_lamp"], front_sign=-1, corner=.007, crown=.001)
-    rounded_panel_x("Rear_Plate_Lamp_Right", -2.214, .185, .745, .052, .018, .008,
-                    m["white_lamp"], front_sign=-1, corner=.007, crown=.001)
-    rounded_panel_x("Rear_Peugeot_Badge_Base", -2.208, 0, .835, .080, .078, .014,
-                    m["chrome"], front_sign=-1, corner=.024, crown=.002)
-    uv_sphere("Rear_Peugeot_Lion_Emblem", (-2.222, 0, .836),
-              (.008, .025, .030), m["alloy_dark"], 20, 12)
-    for label, y in (("PEUGEOT", -.515), ("PARS", .515)):
-        for idx, char in enumerate(label):
-            cube("Rear_" + label + "_Letter_" + str(idx),
-                 (-2.218, y + (idx - (len(label) - 1) * .5) * .027, .824),
-                 (.008, .020, .025), m["chrome"], .004)
+        rounded_panel_x("Rear_Plate_Blue_Mark_" + str(i), -2.209, -.184, z,
+                        .022, .004, .002, m["white_lamp"],
+                        front_sign=-1, corner=.0015, crown=.0002)
+    rounded_panel_x("Rear_Plate_Lamp_Left", -2.210, -.185, .745, .052, .018, .005,
+                    m["white_lamp"], front_sign=-1, corner=.007, crown=.0006)
+    rounded_panel_x("Rear_Plate_Lamp_Right", -2.210, .185, .745, .052, .018, .005,
+                    m["white_lamp"], front_sign=-1, corner=.007, crown=.0006)
+    rounded_panel_x("Rear_Peugeot_Badge_Base", -2.199, 0, .835, .080, .078, .012,
+                    m["chrome"], front_sign=-1, corner=.024, crown=.001)
+    uv_sphere("Rear_Peugeot_Lion_Emblem", (-2.203, 0, .836),
+              (.004, .020, .024), m["alloy_dark"], 20, 12)
+    add_rear_text("Rear_Peugeot_Text","PEUGEOT",-2.207,-.515,.824,.026,m["chrome"])
+    add_rear_text("Rear_Pars_Text","PARS",-2.207,.515,.824,.032,m["chrome"])
 
     rounded_panel_x("Rear_Bumper_Reflector_Left", -2.235, -.735, .415,
                     .105, .042, .010, m["red"], front_sign=-1, corner=.015, crown=.002)
@@ -1363,7 +1380,7 @@ def export_glb(filepath):
     root = bpy.data.objects[ROOT]
     # Blender curves (door seams, seals, mouldings, hoses) must become meshes
     # for reliable game-engine export. The editable .blend is saved before this step.
-    curves = [obj for obj in list(root.children_recursive) if obj.type == "CURVE"]
+    curves = [obj for obj in list(root.children_recursive) if obj.type in {"CURVE", "FONT"}]
     bpy.ops.object.select_all(action="DESELECT")
     for obj in curves:
         obj.select_set(True)
