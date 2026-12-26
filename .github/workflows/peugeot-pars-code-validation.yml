@@ -91,13 +91,29 @@ jobs:
           # Record the first occluder on the diagnostic camera-to-hub ray.
           direction = (target - camera.location).normalized()
           hit, location, normal, face_index, hit_object, hit_matrix = scene.ray_cast(
-              bpy.context.view_layer.depsgraph, camera.location, direction, distance=6.0
+              bpy.context.view_layer.depsgraph, camera.location, direction,
+              distance=(target-camera.location).length
           )
           with open("/tmp/peugeot-pars-diagnostic-ray.txt","w",encoding="utf-8") as report:
-              report.write("hit=%s\\n" % hit)
-              report.write("object=%s\\n" % (hit_object.name if hit_object else "None"))
-              report.write("location=%s\\n" % (tuple(round(v,5) for v in location) if hit else "None"))
-              report.write("target=%s\\n" % tuple(round(v,5) for v in target))
+              report.write("hub_ray_hit=%s\\n" % hit)
+              report.write("hub_ray_object=%s\\n" % (hit_object.name if hit_object else "None"))
+              report.write("hub_ray_location=%s\\n" % (tuple(round(v,5) for v in location) if hit else "None"))
+              report.write("hub_target=%s\\n" % tuple(round(v,5) for v in target))
+
+              # Aim at the front side's centre-cap face and tyre shoulder.
+              for label,sample in (
+                  ("hub_cap",Vector((1.338,-.833,WHEEL_CENTER_Z))),
+                  ("tyre_shoulder",Vector((1.338,-.814,WHEEL_CENTER_Z+.245))),
+                  ("tyre_outer_side",Vector((1.338,-.8175,WHEEL_CENTER_Z+.0))),
+              ):
+                  ray=(sample-camera.location).normalized()
+                  found,hit_loc,hit_n,hit_i,hit_obj,hit_m=scene.ray_cast(
+                      bpy.context.view_layer.depsgraph,camera.location,ray,
+                      distance=(sample-camera.location).length
+                  )
+                  report.write("%s=%s [%s]\\n" % (
+                      label,found,hit_obj.name if found else "None"
+                  ))
           print("WHEEL_DIAGNOSTIC_FIRST_HIT",hit_object.name if hit_object else "None")
 
           # Sample lines of sight across both doors. A healthy unobstructed
@@ -136,6 +152,7 @@ jobs:
                   obj.hide_render = True
           scene.render.filepath = "/tmp/peugeot-pars-wheel-isolated-diagnostic.png"
           bpy.ops.render.render(write_still=True)
+          assert __import__("os").path.isfile(scene.render.filepath), "Isolated wheel render was not written"
           print("REVIEW_RENDER_CREATED", "wheel-isolated-diagnostic", scene.render.filepath)
           PY
           xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py --python /tmp/render_pars_review.py
