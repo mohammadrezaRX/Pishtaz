@@ -15,10 +15,15 @@ var _wheel_visual_pivots: Array[Node3D] = []
 var _wheel_visual_tilts: Array[Node3D] = []
 var _wheel_visual_meshes: Array = []
 var _wheel_visual_sync_usec := 0
+var _active_joypad_id: int = -1
 
 func _ready() -> void:
 	if vehicle_config == null:
 		vehicle_config = VehicleConfig.new()
+	_refresh_connected_joypad()
+	var joypad_callback := Callable(self, "_on_joy_connection_changed")
+	if not Input.joy_connection_changed.is_connected(joypad_callback):
+		Input.joy_connection_changed.connect(joypad_callback)
 	mass = vehicle_config.mass
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	var configured_center_of_mass := vehicle_config.center_of_mass_offset
@@ -38,6 +43,17 @@ func _ready() -> void:
 	_physics_system.name = "VehiclePhysics"
 	_physics_system.configure(self, vehicle_config)
 	add_child(_physics_system)
+
+func _refresh_connected_joypad() -> void:
+	var connected_joypads: Array[int] = Input.get_connected_joypads()
+	_active_joypad_id = connected_joypads[0] if not connected_joypads.is_empty() else -1
+
+func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
+	if connected:
+		if _active_joypad_id < 0:
+			_active_joypad_id = device_id
+	elif device_id == _active_joypad_id:
+		_refresh_connected_joypad()
 
 func set_touch_input(
 	steering: float,
@@ -82,9 +98,8 @@ func _physics_process(_delta: float) -> void:
 	var gamepad_steering := 0.0
 	var gamepad_throttle := 0.0
 	var gamepad_brake := 0.0
-	var pads := Input.get_connected_joypads()
-	if not pads.is_empty():
-		var pad := pads[0]
+	if _active_joypad_id >= 0:
+		var pad := _active_joypad_id
 		gamepad_steering = Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
 		gamepad_throttle = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) + 1.0) * 0.5)
 		gamepad_brake = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) + 1.0) * 0.5)
