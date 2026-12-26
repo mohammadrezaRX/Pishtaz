@@ -173,11 +173,11 @@ def materials():
           (0.018, 0.027, 0.040, 1), .68, .25, coat=.42, coat_rough=.10),
       "black": mat("TRIM | textured satin polymer",(.009,.013,.018,1),.08,.48),
       "glass": mat("GLASS | neutral smoked safety glazing",
-          (.075,.115,.145,1), .04, .075, .92, coat=.22, alpha=.30, ior=1.50),
+          (.075,.115,.145,1), .035, .15, .92, coat=.15, alpha=.30, ior=1.50),
       "windshield": mat("GLASS | laminated windshield",
-          (.105,.145,.17,1), .025, .055, .96, coat=.28, alpha=.22, ior=1.52),
+          (.105,.145,.17,1), .02, .12, .96, coat=.16, alpha=.22, ior=1.52),
       "rear_glass": mat("GLASS | privacy-tinted rear glazing",
-          (.025,.045,.060,1), .04, .065, .90, coat=.18, alpha=.25, ior=1.50),
+          (.025,.045,.060,1), .035, .13, .90, coat=.13, alpha=.25, ior=1.50),
       "mirror_glass": mat("MIRROR | reflective silver optical surface",
           (.68,.75,.80,1), .92, .075, coat=.18, ior=1.52),
       "rubber": mat("TIRE | carbon-black vulcanized rubber",(.012,.014,.016,1),0,.91),
@@ -236,10 +236,10 @@ def clean_mesh_topology(obj, distance=1e-6):
 
 def create_body(m):
     # Lofted cross-sections form a continuous body shell with tapered ends.
-    stations=[(-2.23,.74,.67),(-2.12,.81,.76),(-1.88,.86,.86),(-1.65,.88,.90),
+    stations=[(-2.23,.74,.76),(-2.12,.81,.82),(-1.88,.86,.86),(-1.65,.88,.90),
       (-1.38,.89,.91),(-1.15,.90,.92),(-.55,.90,.93),(0,.90,.94),
       (.55,.90,.93),(1.15,.90,.92),(1.38,.89,.91),(1.65,.88,.90),
-      (1.88,.86,.86),(2.12,.81,.76),(2.23,.74,.67)]
+      (1.88,.86,.86),(2.12,.81,.82),(2.23,.74,.76)]
     ring=[(0,0),(.72,0),(.94,.10),(1,.48),(.93,.83),(.72,1),(0,1)]
     v=[]; n=len(ring)
     for side in (1,-1):
@@ -387,7 +387,7 @@ def create_panels(m):
         line("TRIM_FenderVent_%s_%s"%(side,j),
           [(1.37,side*.895,.69+j*.035),(1.53,side*.875,.69+j*.035)],.006,m["darkmetal"])
 
-    front=cube("BUMPER_Front_Sport",(2.20,0,.48),(.20,1.63,.27),m["black"],.075)
+    front=cube("BUMPER_Front_Sport",(2.205,0,.48),(.18,1.63,.27),m["black"],.075)
     front["customization_slot"]="front_bumper"
     rear=cube("BUMPER_Rear_Sport",(-2.18,0,.48),(.19,1.62,.27),m["black"],.07)
     rear["customization_slot"]="rear_bumper"
