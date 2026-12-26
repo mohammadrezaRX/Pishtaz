@@ -198,17 +198,24 @@ def materials():
     }
 
 def arch_floor(x):
+    # Lower body edge rises over the tyre crown and returns toward the sill
+    # at both ends of the wheel opening. The old sign was inverted and could
+    # make the body shell intersect the upper half of the tyre.
     z=.235
     for wx in WHEEL_X:
         d=abs(x-wx)
-        if d<.49: z=max(z,WHEEL_Z+WHEEL_R*.91-math.sqrt(max(0,.49**2-d**2))*.82)
+        if d<.49:
+            circle_height=math.sqrt(max(0,.49**2-d**2))
+            arch_z=WHEEL_Z+WHEEL_R*1.05-(.49-circle_height)*.82
+            z=max(z,arch_z)
     return z
 
 def create_body(m):
     # Lofted cross-sections form a continuous body shell with tapered ends.
-    stations=[(-2.23,.74,.67),(-2.12,.81,.76),(-1.88,.86,.86),(-1.48,.89,.91),
-      (-1.05,.90,.92),(-.55,.90,.93),(0,.90,.94),(.55,.90,.93),
-      (1.05,.90,.92),(1.48,.89,.91),(1.88,.86,.86),(2.12,.81,.76),(2.23,.74,.67)]
+    stations=[(-2.23,.74,.67),(-2.12,.81,.76),(-1.88,.86,.86),(-1.65,.88,.90),
+      (-1.38,.89,.91),(-1.15,.90,.92),(-.55,.90,.93),(0,.90,.94),
+      (.55,.90,.93),(1.15,.90,.92),(1.38,.89,.91),(1.65,.88,.90),
+      (1.88,.86,.86),(2.12,.81,.76),(2.23,.74,.67)]
     ring=[(0,0),(.72,0),(.94,.10),(1,.48),(.93,.83),(.72,1),(0,1)]
     v=[]; n=len(ring)
     for side in (1,-1):
@@ -297,6 +304,15 @@ def create_panels(m):
       line("TRIM_LowerSill_"+str(side),
         [(-1.28,side*.89,.30),(-.50,side*.925,.285),(.42,side*.925,.285),(1.28,side*.88,.31)],
         .025,m["black"])
+      # Separate arch lips follow the corrected wheel-opening profile.
+      for axle_x in WHEEL_X:
+        arch_points=[]
+        for step in range(25):
+          ax=axle_x-.49+(.98*step/24)
+          arch_points.append((ax,side*.899,arch_floor(ax)+.012))
+        lip=line("TRIM_WheelArch_%s_%s"%(side,"F" if axle_x>0 else "R"),
+          arch_points,.012,m["paint_accent"])
+        lip["component"]="wheel_arch_trim"
       # Small fender vents are decorative, not functional openings.
       for j in range(3):
         line("TRIM_FenderVent_%s_%s"%(side,j),
@@ -464,7 +480,7 @@ def preview_setup():
 
 def export_glb(path):
     r=bpy.data.objects[ROOT]
-    r["asset_version"]="0.2.1"
+    r["asset_version"]="0.3.0"
     r["asset_scale"]="meters"
     r["forward_axis"]="+X"
     r["material_profile"]="automotive_PBR_glTF"
