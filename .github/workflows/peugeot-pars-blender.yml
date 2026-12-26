@@ -26,12 +26,19 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install --yes blender
+          sudo apt-get install --yes blender python3-numpy
           blender --background --version
+
+      - name: Verify Blender exporter dependency
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
+        run: |
+          blender --background --python-expr "import numpy; print('NumPy available:', numpy.__version__)"
 
       - name: Generate editable BLEND and Godot GLB
         env:
           PISHTAZ_RENDER_PREVIEW: "1"
+          PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
           blender --background --python Tools/blender/peugeot_pars/build_peugeot_pars.py
           test -s Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_Sport.blend
