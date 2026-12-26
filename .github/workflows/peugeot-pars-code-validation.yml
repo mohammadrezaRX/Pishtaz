@@ -34,6 +34,18 @@ jobs:
           python -m py_compile Tools/blender/peugeot_pars/build_peugeot_pars_base.py
           python -m py_compile Tools/blender/peugeot_pars/validate_pars_base_glb.py
 
+      - name: Install Blender for preview-only runtime validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes blender python3-numpy xvfb libegl1 libgl1 libxrender1 libxi6 libxkbcommon0 libxfixes3
+          blender --background --version
+
+      - name: Build and validate the review scene without exporting files
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
+        run: |
+          xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py
+
       - name: Check preview/export contract and model part names
         run: |
           python - <<'PY'
@@ -62,10 +74,21 @@ jobs:
               "def side_skin_y(",
               "def profiled_panel_x(",
               "def curved_quad_surface(",
+              "def cut_panel_opening(",
+              "target.modifiers.move(",
               'curved_quad_surface("Glass_Windshield"',
               'curved_quad_surface("Glass_Rear_Screen"',
+              'mats["lamp_glass"]',
+              'Headlamp_Outer_Reflector_',
+              'Rear_Lamp_Outer_Glass_Cover_',
+              'Side_Protective_Moulding_',
+              "Rear_Peugeot_Text",
               "measured_body_width_m",
               "measured_bumper_length_m",
+              "front_optics_max < head_cover_min",
+              "rear_inner_front >= rear_cover_back",
+              "recessed_opening_Lower_Intake",
+              'obj.type in {"CURVE", "FONT"}',
               "normal_sign < 0",
           )
           for token in geometry_contract:
@@ -80,5 +103,6 @@ jobs:
           assert "Pishtaz_Peugeot_Pars_HighDetail.glb" in validator
           assert "Pishtaz_Peugeot_Pars_HighDetail.glb" in workflow
           assert "if: inputs.final_approved == true" in workflow
+          assert 'xvfb-run -a blender --background -t 2 --python Tools/blender/peugeot_pars/build_peugeot_pars_base.py' in Path(".github/workflows/peugeot-pars-code-validation.yml").read_text(encoding="utf-8")
           print("PEUGEOT PARS STATIC CONTRACT CHECK PASSED")
           PY
