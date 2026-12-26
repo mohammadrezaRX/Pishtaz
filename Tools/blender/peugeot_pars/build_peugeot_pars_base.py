@@ -100,9 +100,9 @@ def add_microtexture(mat, scale, strength, distance):
 
 def materials():
     mats = {
-        "paint": material("Pars | OEM glacier white basecoat", (.82, .84, .86), .26, .225, .46, .18),
-        "paint_dark": material("Pars | white edge highlight", (.68, .72, .74), .24, .27, .28, .20),
-        "paint_shadow": material("Pars | pearl white shadow", (.53, .57, .60), .20, .31, .18, .24),
+        "paint": material("Pars | OEM solid glacier white basecoat", (.90, .915, .93), .055, .215, .48, .17),
+        "paint_dark": material("Pars | white paint edge shadow", (.76, .785, .80), .045, .245, .30, .20),
+        "paint_shadow": material("Pars | white paint shaded bodywork", (.66, .69, .71), .035, .29, .22, .22),
         "glass": material("Pars | green smoke safety glazing", (.012, .030, .034), .12, .13, .22, .10, .16),
         "glass_edge": material("Pars | black glass ceramic frit", (.004, .006, .007), .02, .38),
         "rubber": material("Pars | tyre sidewall rubber", (.009, .011, .012), .0, .86),
@@ -345,19 +345,38 @@ def build_lower_body(m):
     # cut-outs instead of filling the wheel openings with flat side panels.
     count = 241
     xs = [-LENGTH * .5 + LENGTH * i / (count - 1) for i in range(count)]
-    rows = [0.0, .11, .28, .52, .77, 1.0]
-    width_factor = [.78, .955, 1.0, 1.012, 1.005, .965]
+    # Curved transverse section: narrow glass bed, shoulder roll, convex door skin,
+    # lower pressed crease and tucked rocker. 17 rows reduce the flat-slab look.
+    rows = [i / 16 for i in range(17)]
+    profile_keys = [
+        (0.00, .780), (0.04, .855), (0.10, .925), (0.18, .970),
+        (0.27, .994), (0.36, 1.008), (0.44, 1.018), (0.52, 1.015),
+        (0.60, 1.008), (0.68, 1.000), (0.76, .992), (0.84, .985),
+        (0.92, .975), (1.00, .963)
+    ]
+    def profile_width(t):
+        for index in range(len(profile_keys) - 1):
+            t0, v0 = profile_keys[index]
+            t1, v1 = profile_keys[index + 1]
+            if t0 <= t <= t1:
+                u = (t - t0) / (t1 - t0)
+                u = u * u * (3.0 - 2.0 * u)
+                return v0 * (1.0 - u) + v1 * u
+        return profile_keys[-1][1]
     for side in (-1, 1):
         verts = []
         for x in xs:
             w = body_half_width(x)
             top = deck_height(x)
             low = wheel_arch_bottom(x)
-            for t, yf in zip(rows, width_factor):
+            for t in rows:
+                yf = profile_width(t)
                 z = top * (1.0 - t) + low * t
-                # Subtle convexity across each door skin catches a broad paint highlight.
-                bulge = .010 * math.sin(math.pi * t)
-                longitudinal_press = .0025 * math.sin((x + .15) * 2.2) * math.sin(math.pi * t)
+                shoulder = .006 * math.exp(-((t - .39) / .12) ** 2)
+                door_crown = .004 * math.exp(-((t - .57) / .25) ** 2)
+                lower_crease = -.003 * math.exp(-((t - .86) / .055) ** 2)
+                bulge = .008 * math.sin(math.pi * t) + shoulder + door_crown + lower_crease
+                longitudinal_press = .0018 * math.sin((x + .15) * 2.2) * math.sin(math.pi * t)
                 verts.append((x, side * (w * yf + bulge + longitudinal_press), z))
         faces = []
         for i in range(count - 1):
@@ -665,14 +684,14 @@ def build_front_and_rear(m):
                         .370, .190, .045, m["black"], front_sign=-1, corner=.050, crown=.006)
         rounded_panel_x("Rear_Lamp_Red_Lens_" + str(side), -2.210, cy, .745,
                         .346, .164, .018, m["red"], front_sign=-1, corner=.043, crown=.006)
-        rounded_panel_x("Rear_Lamp_Upper_Red_" + str(side), -2.222, cy, .790,
-                        .318, .055, .010, m["red_dark"], front_sign=-1, corner=.020, crown=.002)
-        rounded_panel_x("Rear_Lamp_Lower_Red_" + str(side), -2.222, cy, .744,
-                        .312, .035, .010, m["red"], front_sign=-1, corner=.014, crown=.002)
-        rounded_panel_x("Rear_Lamp_Reverse_" + str(side), -2.224, cy - side * .075, .701,
-                        .112, .030, .010, m["white_lamp"], front_sign=-1, corner=.012, crown=.002)
-        rounded_panel_x("Rear_Lamp_Amber_" + str(side), -2.224, cy + side * .074, .701,
-                        .105, .030, .010, m["amber"], front_sign=-1, corner=.012, crown=.002)
+        rounded_panel_x("Rear_Lamp_Upper_Red_" + str(side), -2.222, cy, .798,
+                        .318, .035, .010, m["red_dark"], front_sign=-1, corner=.014, crown=.002)
+        rounded_panel_x("Rear_Lamp_Lower_Red_" + str(side), -2.222, cy, .704,
+                        .312, .032, .010, m["red"], front_sign=-1, corner=.012, crown=.002)
+        rounded_panel_x("Rear_Lamp_Reverse_" + str(side), -2.224, cy, .750,
+                        .270, .025, .010, m["white_lamp"], front_sign=-1, corner=.010, crown=.002)
+        rounded_panel_x("Rear_Lamp_Amber_" + str(side), -2.224, cy + side * .115, .750,
+                        .075, .026, .010, m["amber"], front_sign=-1, corner=.010, crown=.002)
         curve("Rear_Lamp_Side_Return_" + str(side),
               [(-2.16, side * .775, .825), (-2.12, side * .795, .810),
                (-2.10, side * .795, .745), (-2.13, side * .780, .675)],
@@ -767,7 +786,7 @@ def build_wheels_and_suspension(m):
             for channel, offset in enumerate((-.058, -.030, .030, .058)):
                 points = []
                 groove_y = y + side * offset
-                groove_radius = .307
+                groove_radius = .3095
                 for k in range(97):
                     a = 2 * math.pi * k / 96
                     points.append((x + groove_radius * math.cos(a), groove_y,
