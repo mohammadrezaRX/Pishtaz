@@ -156,6 +156,36 @@ def mesh_object(name, vertices, faces, mat, smooth=True, solidify=0.0):
         mod.thickness = solidify
     return link_to_root(obj)
 
+def curved_quad_surface(name, corners, mat, nx=24, ny=12,
+                        thickness=.006, crown=.004, normal_sign=1):
+    """Dense Coons-like quad patch for curved automotive safety glazing."""
+    p00,p10,p11,p01=[Vector(point) for point in corners]
+    normal=(p10-p00).cross(p01-p00)
+    if normal.length < 1e-8:
+        normal=Vector((1,0,0))
+    else:
+        normal.normalize()
+    normal *= normal_sign
+    verts=[]
+    for j in range(ny+1):
+        v=j/ny
+        for i in range(nx+1):
+            u=i/nx
+            point=(p00*((1-u)*(1-v)) + p10*(u*(1-v)) +
+                   p11*(u*v) + p01*((1-u)*v))
+            point += normal*(crown*math.sin(math.pi*u)*math.sin(math.pi*v))
+            verts.append(tuple(point))
+    faces=[]
+    stride=nx+1
+    for j in range(ny):
+        for i in range(nx):
+            a=j*stride+i
+            faces.append((a,a+1,a+stride+1,a+stride))
+    obj=mesh_object(name,verts,faces,mat,smooth=True,solidify=thickness)
+    obj["surface_profile"]="curved glazed panel, subdivided 24 x 12"
+    return obj
+
+
 def cube(name, location, dimensions, mat, bevel=.015, rotation=(0, 0, 0)):
     bpy.ops.mesh.primitive_cube_add(size=1, location=location)
     obj = bpy.context.object
@@ -553,13 +583,13 @@ def build_greenhouse(m):
     for side in (-1, 1):
         # A/C pillars and a strong central B-pillar.
         curve("Pillar_A_" + str(side),
-              [(.985, side * .765, .935), (.47, side * .555, 1.375)],
+              [(.985, side * .700, .935), (.47, side * .555, 1.375)],
               .043, m["paint"])
         curve("Pillar_B_" + str(side),
-              [(-.075, side * .842, .936), (-.075, side * .605, 1.397)],
+              [(-.075, side * .700, .936), (-.075, side * .605, 1.397)],
               .040, m["black"])
         curve("Pillar_C_" + str(side),
-              [(-1.18, side * .765, .915), (-.91, side * .555, 1.378)],
+              [(-1.18, side * .700, .915), (-.91, side * .555, 1.378)],
               .047, m["paint"])
         curve("Roof_Rail_" + str(side),
               [(-.91, side * .555, 1.378), (-.72, side * .60, 1.402),
@@ -567,20 +597,22 @@ def build_greenhouse(m):
                (.38, side * .585, 1.395), (.47, side * .555, 1.375)],
               .018, m["paint"])
         curve("Window_Belt_Seal_" + str(side),
-              [(-1.18, side * .765, .915), (-.60, side * .835, .935),
-               (0.0, side * .842, .936), (.55, side * .835, .935),
-               (.985, side * .765, .935)],
+              [(-1.18, side * .700, .915), (-.60, side * .700, .935),
+               (0.0, side * .700, .936), (.55, side * .700, .935),
+               (.985, side * .700, .935)],
               .012, m["black"])
 
         # Front door glass and rear door glass are separate, framed trapezoids.
-        mesh_object("Glass_Front_Door_" + str(side),
+        curved_quad_surface("Glass_Front_Door_" + str(side),
             [(.405, side * .616, 1.354), (-.035, side * .616, 1.354),
              (-.035, side * .695, .955), (.855, side * .695, .950)],
-            [(0, 1, 2, 3)], m["glass"], solidify=.006)
-        mesh_object("Glass_Rear_Door_" + str(side),
+            m["glass"], nx=24, ny=12, thickness=.006, crown=.004,
+            normal_sign=-side)
+        curved_quad_surface("Glass_Rear_Door_" + str(side),
             [(-.165, side * .616, 1.354), (-.785, side * .570, 1.344),
              (-1.075, side * .695, .928), (-.165, side * .695, .955)],
-            [(0, 1, 2, 3)], m["glass"], solidify=.006)
+            m["glass"], nx=24, ny=12, thickness=.006, crown=.004,
+            normal_sign=-side)
         curve("Glass_Seal_Front_" + str(side),
               [(.855, side * .701, .950), (.405, side * .622, 1.360),
                (-.035, side * .622, 1.360), (-.035, side * .701, .955),
@@ -591,14 +623,14 @@ def build_greenhouse(m):
                (-.165, side * .701, .955)], .008, m["glass_edge"])
 
     # Front and rear screens, both with ceramic borders and subtle glass thickness.
-    mesh_object("Glass_Windshield",
+    curved_quad_surface("Glass_Windshield",
         [(.985, -.695, .935), (.985, .695, .935),
          (.47, .555, 1.375), (.47, -.555, 1.375)],
-        [(0, 1, 2, 3)], m["glass"], solidify=.008)
-    mesh_object("Glass_Rear_Screen",
-        [(-1.18, -.695, .915), (-.91, -.555, 1.378),
-         (-.91, .555, 1.378), (-1.18, .695, .915)],
-        [(0, 1, 2, 3)], m["glass"], solidify=.008)
+        m["glass"], nx=32, ny=16, thickness=.008, crown=.010, normal_sign=1)
+    curved_quad_surface("Glass_Rear_Screen",
+        [(-1.18, -.695, .915), (-1.18, .695, .915),
+         (-.91, .555, 1.378), (-.91, -.555, 1.378)],
+        m["glass"], nx=32, ny=16, thickness=.008, crown=.010, normal_sign=-1)
     for side in (-1, 1):
         curve("Front_Screen_Seal_" + str(side),
               [(.985, side * .698, .935), (.47, side * .558, 1.377)], .011, m["black"])
