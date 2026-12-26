@@ -56,6 +56,11 @@ jobs:
 
           scene = bpy.context.scene
           camera = scene.camera
+          # Moderate preview settings keep CPU-only CI renders fast while
+          # preserving enough detail to inspect silhouette and part alignment.
+          scene.render.resolution_percentage = 65
+          if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+              scene.eevee.taa_render_samples = 16
           views = (
               ("front-three-quarter", (6.15, -7.65, 3.05)),
               ("side-profile", (0.0, -8.8, 1.85)),
