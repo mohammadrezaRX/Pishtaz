@@ -34,6 +34,7 @@ class_name VehicleConfig
 @export_range(0.0, 0.2, 0.005) var tire_load_sensitivity: float = 0.065
 @export_range(500.0, 4000.0, 50.0) var tire_reference_load: float = 3600.0
 @export_range(0.2, 4.0, 0.1) var tire_slip_reference_speed: float = 1.5
+@export_range(0.1, 2.0, 0.05) var tire_relaxation_length: float = 0.45
 @export_range(0.0, 0.08, 0.001) var rolling_resistance: float = 0.014
 
 @export_group("Aerodynamics")

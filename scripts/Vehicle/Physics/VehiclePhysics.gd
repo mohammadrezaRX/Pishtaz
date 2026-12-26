@@ -61,7 +61,9 @@ func _simulate_vehicle(delta: float) -> void:
 	_tcs_active = false
 
 	for wheel in _wheels:
+		var was_grounded := wheel.is_grounded
 		_suspension.update_wheel(chassis, config, wheel, delta)
+		wheel.just_landed = wheel.is_grounded and not was_grounded
 		if wheel.is_grounded:
 			_grounded_count += 1
 	_apply_anti_roll_bars(up)
@@ -100,6 +102,8 @@ func _simulate_vehicle(delta: float) -> void:
 		if not wheel.is_grounded:
 			wheel.slip_ratio = 0.0
 			wheel.slip_angle = 0.0
+			wheel.filtered_slip_ratio = move_toward(wheel.filtered_slip_ratio, 0.0, delta * 4.0)
+			wheel.filtered_slip_angle = move_toward(wheel.filtered_slip_angle, 0.0, delta * 4.0)
 			wheel.brake_slip = 0.0
 			wheel.longitudinal_force = 0.0
 			wheel.lateral_force = 0.0
@@ -118,10 +122,29 @@ func _simulate_vehicle(delta: float) -> void:
 		var point_velocity := chassis.get_velocity_at_local_position(local_contact)
 		var vx := point_velocity.dot(wheel_forward)
 		var vy := point_velocity.dot(wheel_right)
+		# When a wheel regains contact, initialise it at the local road speed
+		# rather than injecting a one-frame locked-wheel impulse into the chassis.
+		if wheel.just_landed:
+			wheel.angular_velocity = vx / maxf(config.wheel_radius, 0.01)
+			wheel.filtered_slip_ratio = 0.0
+			wheel.filtered_slip_angle = 0.0
+			wheel.just_landed = false
 		var wheel_surface_speed := wheel.angular_velocity * config.wheel_radius
 		var slip_denominator := maxf(maxf(absf(vx), absf(wheel_surface_speed)), config.tire_slip_reference_speed)
 		wheel.slip_ratio = clampf((wheel_surface_speed - vx) / slip_denominator, -3.0, 3.0)
 		wheel.slip_angle = clampf(atan2(vy, maxf(absf(vx), 1.0)), -1.2, 1.2)
+		# Tyre carcass forces build over a finite relaxation distance. Filtering slip
+		# prevents stiff Pacejka forces from flipping wheel speed at the physics tick.
+		var relaxation_speed := maxf(absf(vx), config.tire_slip_reference_speed)
+		var relaxation_factor := 1.0 - exp(
+			-relaxation_speed * delta / maxf(config.tire_relaxation_length, 0.05)
+		)
+		wheel.filtered_slip_ratio = lerpf(
+			wheel.filtered_slip_ratio, wheel.slip_ratio, relaxation_factor
+		)
+		wheel.filtered_slip_angle = lerpf(
+			wheel.filtered_slip_angle, wheel.slip_angle, relaxation_factor
+		)
 		wheel.brake_slip = clampf((absf(vx) - absf(wheel_surface_speed)) / maxf(absf(vx), config.tire_slip_reference_speed), 0.0, 1.0)
 
 		var applied_drive := wheel.drive_torque
@@ -137,7 +160,7 @@ func _simulate_vehicle(delta: float) -> void:
 		_abs_active = _abs_active or wheel.abs_active
 		wheel.brake_torque = requested_brake * abs_scale
 
-		var tire_force := _tyres.calculate_forces(wheel.slip_ratio, wheel.slip_angle, wheel.normal_load, config, wheel.surface_friction_scale)
+		var tire_force := _tyres.calculate_forces(wheel.filtered_slip_ratio, wheel.filtered_slip_angle, wheel.normal_load, config, wheel.surface_friction_scale)
 		wheel.longitudinal_force = tire_force.x
 		wheel.lateral_force = tire_force.y
 		var force := wheel_forward * tire_force.x + wheel_right * tire_force.y
@@ -217,6 +240,7 @@ func get_debug_data() -> Dictionary:
 			"index": wheel.index, "grounded": wheel.is_grounded,
 			"angular_velocity": wheel.angular_velocity, "spin_angle": wheel.spin_angle,
 			"slip_ratio": wheel.slip_ratio, "slip_angle": wheel.slip_angle,
+			"filtered_slip_ratio": wheel.filtered_slip_ratio, "filtered_slip_angle": wheel.filtered_slip_angle,
 			"brake_slip": wheel.brake_slip, "normal_load": wheel.normal_load,
 			"suspension_length": wheel.suspension_length,
 			"suspension_compression": wheel.suspension_compression,

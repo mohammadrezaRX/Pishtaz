@@ -26,6 +26,7 @@ cornering_stiffness = 66000.0
 tire_load_sensitivity = 0.065
 tire_reference_load = 3600.0
 tire_slip_reference_speed = 1.5
+tire_relaxation_length = 0.45
 rolling_resistance = 0.014
 air_density = 1.225
 drag_coefficient = 0.32

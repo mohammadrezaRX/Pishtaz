@@ -23,3 +23,7 @@ var drive_torque: float = 0.0
 var brake_torque: float = 0.0
 var abs_active: bool = false
 var tcs_active: bool = false
+
+var just_landed: bool = false
+var filtered_slip_ratio: float = 0.0
+var filtered_slip_angle: float = 0.0
