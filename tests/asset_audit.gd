@@ -142,6 +142,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 		failed = true
 	else:
 		print("CAMERA_INTERPOLATION_AUDIT_PASS interpolated_target=true physics_sampled_acceleration=true")
+	var camera_process_start := camera_script.source_code.find("func _process(delta: float) -> void:")
+	var camera_input_start := camera_script.source_code.find("func _poll_camera_input() -> void:")
+	var camera_process_source := ""
+	if camera_process_start >= 0 and camera_input_start > camera_process_start:
+		camera_process_source = camera_script.source_code.substr(camera_process_start, camera_input_start - camera_process_start)
+	if not camera_script.source_code.contains("_camera_ray_query.from = look_target") or not camera_script.source_code.contains("_camera_ray_query.to = desired_position") or camera_process_source.contains("PhysicsRayQueryParameters3D.create("):
+		push_error("CAMERA_QUERY_AUDIT_FAIL ray query parameters must be reused instead of allocated in every rendered frame.")
+		failed = true
+	else:
+		print("CAMERA_QUERY_AUDIT_PASS reusable_query=true per_frame_allocation=false")
 
 	var world_environment := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_environment == null or world_environment.environment == null:
