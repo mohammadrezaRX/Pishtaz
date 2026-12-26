@@ -40,7 +40,7 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: TCS torque modulation is invalid.")
 		return false
 	clutch.update(0.0, config, 0.1)
-	var launch := clutch.engagement
+	var launch: float = clutch.engagement
 	clutch.update(8.0, config, 0.5)
 	if launch <= 0.0 or clutch.engagement <= launch:
 		push_error("Vehicle test failed: clutch engagement progression is invalid.")
