@@ -1503,6 +1503,27 @@ def validate():
             "Rear end skin is missing aperture: "+name
         )
 
+    # Verify actual through-holes by ray-casting through the applied Boolean mesh.
+    def assert_end_skin_open(obj,label,y,z,outward_sign):
+        origin=Vector((outward_sign*3.0,y,z))
+        direction=Vector((-outward_sign,0,0))
+        inverse=obj.matrix_world.inverted()
+        origin_local=inverse@origin
+        direction_local=inverse.to_3x3()@direction
+        hit,_,_,_=obj.ray_cast(origin_local,direction_local,distance=2.0)
+        assert not hit, "End-skin aperture is blocked by geometry: "+label
+
+    for side in (-1,1):
+        assert_end_skin_open(front_end,"front headlamp "+str(side),side*.575,.770,1)
+        assert_end_skin_open(front_end,"front fog lamp "+str(side),side*.620,.410,1)
+        assert_end_skin_open(rear_end,"rear lamp "+str(side),side*.600,.740,-1)
+        assert_end_skin_open(rear_end,"rear bumper reflector "+str(side),side*.735,.415,-1)
+    assert_end_skin_open(front_end,"front upper grille",0,.790,1)
+    assert_end_skin_open(front_end,"front lower intake",0,.390,1)
+    assert_end_skin_open(front_end,"front plate",0,.292,1)
+    assert_end_skin_open(rear_end,"rear registration plate",0,.670,-1)
+    assert_end_skin_open(rear_end,"rear badge",0,.835,-1)
+
     front_bumper = bpy.data.objects["Front_Bumper_Shell"]
     rear_bumper = bpy.data.objects["Rear_Bumper_Shell"]
     front_extent = max(vertex.co.x for vertex in front_bumper.data.vertices)
