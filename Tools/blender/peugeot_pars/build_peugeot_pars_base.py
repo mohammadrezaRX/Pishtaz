@@ -874,6 +874,15 @@ def export_glb(filepath):
     if not hasattr(bpy.ops.export_scene, "gltf"):
         bpy.ops.preferences.addon_enable(module="io_scene_gltf2")
     root = bpy.data.objects[ROOT]
+    # Blender curves (door seams, seals, mouldings, hoses) must become meshes
+    # for reliable game-engine export. The editable .blend is saved before this step.
+    curves = [obj for obj in list(root.children_recursive) if obj.type == "CURVE"]
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in curves:
+        obj.select_set(True)
+    if curves:
+        bpy.context.view_layer.objects.active = curves[0]
+        bpy.ops.object.convert(target="MESH")
     objects = [root] + list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
@@ -893,8 +902,9 @@ def build_final():
     glb = os.path.join(OUT, "Pishtaz_Peugeot_Pars_HighDetail.glb")
     blend = os.path.join(OUT, "Pishtaz_Peugeot_Pars_HighDetail.blend")
     preview = os.path.join(OUT, "Pishtaz_Peugeot_Pars_HighDetail.png")
-    export_glb(glb)
+    # Preserve editable curve-based details in the .blend before GLB mesh conversion.
     bpy.ops.wm.save_as_mainfile(filepath=blend)
+    export_glb(glb)
     if os.environ.get("PISHTAZ_RENDER_PREVIEW", "0") == "1":
         bpy.context.scene.render.filepath = preview
         bpy.ops.render.render(write_still=True)
