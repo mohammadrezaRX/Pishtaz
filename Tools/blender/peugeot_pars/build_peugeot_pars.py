@@ -121,8 +121,6 @@ def smooth(o):
 def bevel(o, width=0.018, seg=3):
     b = o.modifiers.new("Soft manufactured edges", "BEVEL")
     b.width, b.segments, b.limit_method = width, seg, "ANGLE"
-    if hasattr(b, "harden_normals"):
-        b.harden_normals = True
     return o
 
 def mesh(name, verts, faces, material, edge=0):
