@@ -59,7 +59,13 @@ jobs:
           assert root is not None, "Vehicle root missing; refusing to render a partial scene"
           assert root.get("review_scene_validation") == "passed", "Scene validation did not complete"
           assert root.get("review_scene_render_ready") is True, "Scene is not marked render-ready"
-          assert len([o for o in root.children_recursive if o.name.startswith("Tire_")]) == 4, "Expected four built tyres"
+          tyres = [o for o in bpy.data.objects if o.name.startswith("Tire_")]
+          assert len(tyres) == 4, "Expected four built tyres, found {}".format(len(tyres))
+          for axle in ("Front","Rear"):
+              for side in ("Left","Right"):
+                  tire = bpy.data.objects["Tire_{}_{ }".format(axle,side)] if False else bpy.data.objects["Tire_{}_{}".format(axle,side)]
+                  spin = bpy.data.objects["Wheel_{}_{}_SpinPivot".format(axle,side)]
+                  assert tire.parent == spin, "Tyre is not parented to its spin pivot: {}".format(tire.name)
           camera = scene.camera
           # Moderate preview settings keep CPU-only CI renders fast while
           # preserving enough detail to inspect silhouette and part alignment.
