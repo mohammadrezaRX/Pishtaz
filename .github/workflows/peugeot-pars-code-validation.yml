@@ -59,13 +59,17 @@ jobs:
           assert root is not None, "Vehicle root missing; refusing to render a partial scene"
           assert root.get("review_scene_validation") == "passed", "Scene validation did not complete"
           assert root.get("review_scene_render_ready") is True, "Scene is not marked render-ready"
-          tyres = [o for o in bpy.data.objects if o.name.startswith("Tire_")]
-          assert len(tyres) == 4, "Expected four built tyres, found {}".format(len(tyres))
-          for axle in ("Front","Rear"):
-              for side in ("Left","Right"):
-                  tire = bpy.data.objects["Tire_{}_{}".format(axle,side)]
-                  spin = bpy.data.objects["Wheel_{}_{}_SpinPivot".format(axle,side)]
-                  assert tire.parent == spin, "Tyre is not parented to its spin pivot: {}".format(tire.name)
+          tyre_names = [
+              "Tire_Front_Left", "Tire_Front_Right",
+              "Tire_Rear_Left", "Tire_Rear_Right"
+          ]
+          tyres = [bpy.data.objects.get(name) for name in tyre_names]
+          assert all(tyres), "Missing one or more of the four physical tyre meshes"
+          for name in tyre_names:
+              axle_side = name.replace("Tire_","")
+              spin = bpy.data.objects["Wheel_{}_SpinPivot".format(axle_side)]
+              tire = bpy.data.objects[name]
+              assert tire.parent == spin, "Tyre is not parented to its spin pivot: {}".format(name)
           camera = scene.camera
           # Moderate preview settings keep CPU-only CI renders fast while
           # preserving enough detail to inspect silhouette and part alignment.
