@@ -17,7 +17,14 @@ func _ready() -> void:
 		vehicle_config = VehicleConfig.new()
 	mass = vehicle_config.mass
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = vehicle_config.center_of_mass_offset
+	var configured_center_of_mass := vehicle_config.center_of_mass_offset
+	if vehicle_config.derive_longitudinal_center_of_mass_from_weight_distribution:
+		# In local coordinates forward is -Z. A measured front axle load fraction
+		# defines the static longitudinal centre-of-mass location relative to axle midspan.
+		configured_center_of_mass.z = (
+			0.5 - vehicle_config.static_front_weight_fraction
+		) * vehicle_config.wheelbase
+	center_of_mass = configured_center_of_mass
 	linear_damp = 0.025
 	angular_damp = 1.0
 	can_sleep = false

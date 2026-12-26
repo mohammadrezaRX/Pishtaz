@@ -151,6 +151,11 @@ func _run_vehicle_test() -> void:
 		return
 	var static_front := float(resting.get("front_normal_load", 0.0))
 	var static_rear := float(resting.get("rear_normal_load", 0.0))
+	var expected_com_z := (0.5 - config.static_front_weight_fraction) * config.wheelbase
+	if absf(vehicle.center_of_mass.z - expected_com_z) > 0.001:
+		push_error("Vehicle test failed: longitudinal centre of mass was not derived from axle load distribution.")
+		quit(1)
+		return
 	print("STATIC_LOAD_DIAGNOSTIC front=%.1f rear=%.1f ratio=%.4f target=%.4f accel_long=%.3f accel_lat=%.3f" % [
 		static_front, static_rear, static_front / maxf(total_load, 1.0),
 		config.static_front_weight_fraction,

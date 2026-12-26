@@ -12,6 +12,7 @@ class_name VehicleConfig
 @export_range(500.0, 3500.0, 1.0) var mass: float = 1450.0
 @export var center_of_mass_offset: Vector3 = Vector3(0.0, -0.18, 0.04)
 @export_range(0.45, 0.75, 0.005) var static_front_weight_fraction: float = 0.60
+@export var derive_longitudinal_center_of_mass_from_weight_distribution: bool = true
 @export_range(0.5, 5.0, 0.01) var wheelbase: float = 2.62
 @export_range(1.0, 2.0, 0.01) var track_width: float = 1.50
 
