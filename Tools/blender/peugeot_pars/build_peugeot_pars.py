@@ -269,39 +269,42 @@ def create_body(m):
     o["component"]="main_body_shell"; o["customization_slot"]="body_paint"
 
 def create_cabin(m):
-    """Build an actual framed greenhouse: glass openings are not covered by
-    an opaque painted cabin shell, so transparency works in Blender and Godot.
+    """Build the sedan greenhouse directly on the body beltline.
+
+    The body shell top is roughly 0.9 m; all glazing lower edges now meet that
+    surface, while the roof crown sits around 1.48 m. Every window remains an
+    independent thickened part for material replacement and damage states.
     """
     for side in (-1, 1):
       y0=side*.655
       yt=side*.625
 
-      # Front door glass (positive X is the front of the vehicle).
-      front=[(.91,y0,1.405),(.66,yt,1.615),(.08,yt,1.615),(-.08,y0,1.405)]
-      rear=[(-.14,y0,1.405),(-.19,yt,1.602),(-.76,yt,1.575),(-1.03,y0,1.392)]
+      # Front and rear side windows follow the body beltline at z ~= 0.9 m.
+      front=[(.91,y0,.932),(.66,yt,1.465),(.08,yt,1.465),(-.08,y0,.925)]
+      rear=[(-.14,y0,.925),(-.19,yt,1.445),(-.76,yt,1.415),(-1.03,y0,.885)]
       glazing("GLASS_SideFront_"+str(side),front,m["glass"])
       glazing("GLASS_SideRear_"+str(side),rear,m["rear_glass"])
       line("SEAL_SideFront_"+str(side),front+[front[0]],.010,m["black"])
       line("SEAL_SideRear_"+str(side),rear+[rear[0]],.010,m["black"])
 
-      # Structural A/B/C pillars and continuous belt/roof rails.
+      # A/B/C pillars connect the glazing openings to the roof structure.
       line("CABIN_PILLAR_A_"+str(side),
-        [(1.025,side*.69,1.405),(.66,yt,1.625)],.034,m["paint"])
+        [(1.025,side*.69,.932),(.66,yt,1.475)],.034,m["paint"])
       line("CABIN_PILLAR_B_"+str(side),
-        [(-.08,side*.675,1.405),(-.10,yt,1.625)],.031,m["paint"])
+        [(-.08,side*.675,.925),(-.10,yt,1.465)],.031,m["paint"])
       line("CABIN_PILLAR_C_"+str(side),
-        [(-1.12,side*.69,1.39),(-.77,yt,1.60)],.036,m["paint"])
+        [(-1.12,side*.69,.885),(-.77,yt,1.435)],.036,m["paint"])
       line("CABIN_BELT_RAIL_"+str(side),
-        [(-1.12,side*.69,1.39),(-.45,side*.69,1.405),(.35,side*.69,1.405),(1.025,side*.69,1.405)],
+        [(-1.12,side*.69,.885),(-.45,side*.69,.925),(.35,side*.69,.932),(1.025,side*.69,.932)],
         .025,m["paint"])
       line("CABIN_ROOF_RAIL_"+str(side),
-        [(-.77,yt,1.60),(-.42,side*.59,1.645),(.35,side*.59,1.645),(.66,yt,1.625)],
+        [(-.77,yt,1.435),(-.42,side*.59,1.485),(.35,side*.59,1.485),(.66,yt,1.475)],
         .027,m["paint"])
       line("CABIN_WINDOW_DIVIDER_"+str(side),
-        [(-.12,side*.681,1.405),(-.12,yt,1.61)],.012,m["black"])
+        [(-.12,side*.681,.925),(-.12,yt,1.46)],.012,m["black"])
 
-    # Curved roof crown, built as a real mesh rather than a flat floating card.
-    roof_rows=[(-.78,.49,1.585),(-.55,.55,1.635),(.38,.55,1.635),(.66,.49,1.605)]
+    # Curved roof crown, with the side edges seated on the roof rails.
+    roof_rows=[(-.78,.49,1.435),(-.55,.55,1.485),(.38,.55,1.485),(.66,.49,1.465)]
     verts=[]
     for x,w,z in roof_rows:
       verts.extend([(x,-w,z-.014),(x,0,z),(x,w,z-.014)])
@@ -313,29 +316,29 @@ def create_cabin(m):
     roof["customization_slot"]="roof_accessory"
     roof["component"]="roof_skin"
 
-    # Front and rear windshields have their own laminated glass material.
-    windshield=[(1.025,-.62,1.43),(1.025,.62,1.43),(.66,.59,1.625),(.66,-.59,1.625)]
-    rear_screen=[(-1.12,-.62,1.39),(-.77,-.59,1.59),(-.77,.59,1.59),(-1.12,.62,1.39)]
+    # Laminated windscreen and rear screen terminate at hood/trunk height.
+    windshield=[(1.025,-.62,.932),(1.025,.62,.932),(.66,.59,1.475),(.66,-.59,1.475)]
+    rear_screen=[(-1.12,-.62,.885),(-.77,-.59,1.435),(-.77,.59,1.435),(-1.12,.62,.885)]
     glazing("GLASS_Windshield",windshield,m["windshield"],.004)
     glazing("GLASS_RearScreen",rear_screen,m["rear_glass"],.004)
     line("SEAL_Windshield",windshield+[windshield[0]],.014,m["black"])
     line("SEAL_RearScreen",rear_screen+[rear_screen[0]],.012,m["black"])
 
-    # Rear-window defroster filaments follow the sloped glass plane.
+    # Rear-window heater filaments lie on the sloped rear-glass plane.
     for i in range(1,8):
       t=i/8.0
       x=-1.12+(.35*t)
-      z=1.39+(.20*t)
+      z=.885+(.55*t)
       line("GLASS_RearDefroster_"+str(i),
         [(x,-.55,z),(x,.55,z)],.0014,m["darkmetal"])
 
-    # Roof accessories and windshield wipers.
+    # Roof accessories and windshield wipers now follow the revised roofline.
     for side in (-1,1):
       line("TRIM_RoofRail_"+str(side),
-        [(-.55,side*.51,1.65),(-.30,side*.53,1.654),(.42,side*.53,1.65)],
+        [(-.55,side*.51,1.50),(-.30,side*.53,1.504),(.42,side*.53,1.50)],
         .008,m["darkmetal"])
       line("WIPER_"+str(side),
-        [(.98,side*.12,1.365),(.92,side*.31,1.385),(.88,side*.43,1.39)],
+        [(.99,side*.12,.955),(.93,side*.31,.965),(.89,side*.43,.967)],
         .008,m["darkmetal"])
 
 def create_panels(m):
