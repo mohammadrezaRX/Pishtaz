@@ -150,10 +150,27 @@ func _audit_procedural_vehicle_geometry() -> void:
 
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun == null or not sun.shadow_enabled or sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:
-		push_error("LIGHTING_AUDIT_FAIL directional sunlight/shadow configuration is missing.")
+		push_error("LIGHTING_AUDIT_FAIL desktop directional sunlight/two-split shadow profile is missing.")
 		failed = true
 	else:
-		print("LIGHTING_AUDIT_PASS sunlight=true two_split_shadows=true")
+		print("LIGHTING_AUDIT_PASS desktop_two_split_shadows=true")
+
+	var mobile_scale := float(ProjectSettings.get_setting("rendering/scaling_3d/scale.mobile", 1.0))
+	var mobile_msaa := int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d.mobile", 0))
+	var mobile_anisotropy := int(ProjectSettings.get_setting("textures/default_filters/anisotropic_filtering_level.mobile", 4))
+	if mobile_scale < 0.84 or mobile_scale > 0.86 or mobile_msaa != 1 or mobile_anisotropy != 1:
+		push_error("MOBILE_PROFILE_AUDIT_FAIL scale=%.2f msaa=%d anisotropy=%d" % [mobile_scale, mobile_msaa, mobile_anisotropy])
+		failed = true
+	else:
+		print("MOBILE_PROFILE_AUDIT_PASS render_scale=%.2f msaa=2x anisotropy=2x" % mobile_scale)
+
+	var mobile_sun := DirectionalLight3D.new()
+	scene.call("_configure_sunlight_profile", mobile_sun, true)
+	if mobile_sun.directional_shadow_mode != DirectionalLight3D.SHADOW_ORTHOGONAL or mobile_sun.directional_shadow_max_distance != 72.0:
+		push_error("MOBILE_PROFILE_AUDIT_FAIL mobile sun should use one short-range shadow map.")
+		failed = true
+	else:
+		print("MOBILE_PROFILE_AUDIT_PASS single_shadow_map=true distance=72m angular_softness=0.10")
 
 	if failed:
 		quit(1)

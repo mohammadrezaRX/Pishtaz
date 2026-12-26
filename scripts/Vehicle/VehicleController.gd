@@ -14,6 +14,7 @@ var _shift_down_was_pressed := false
 var _wheel_visual_pivots: Array[Node3D] = []
 var _wheel_visual_tilts: Array[Node3D] = []
 var _wheel_visual_meshes: Array = []
+var _wheel_visual_sync_usec := 0
 
 func _ready() -> void:
 	if vehicle_config == null:
@@ -103,7 +104,15 @@ func _physics_process(_delta: float) -> void:
 	_physics_system.set_inputs(steering, throttle, brake, handbrake, reverse, clutch)
 
 func _process(_delta: float) -> void:
+	var started_usec := Time.get_ticks_usec()
 	_sync_wheel_visuals()
+	_wheel_visual_sync_usec = Time.get_ticks_usec() - started_usec
+
+
+func get_runtime_performance_data() -> Dictionary:
+	var result: Dictionary = _physics_system.get_performance_data() if _physics_system != null else {}
+	result["wheel_visual_sync_ms"] = float(_wheel_visual_sync_usec) / 1000.0
+	return result
 
 func _sync_wheel_visuals() -> void:
 	if vehicle_config == null or _physics_system == null:

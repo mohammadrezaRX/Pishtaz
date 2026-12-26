@@ -67,10 +67,20 @@ func set_inputs(
 	_clutch_input = clampf(clutch, 0.0, 1.0)
 	_reverse_input = reverse
 
+var _last_simulation_usec := 0
+
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(chassis) or config == null or _wheels.size() != 4 or delta <= 0.0:
 		return
+	var started_usec := Time.get_ticks_usec()
 	_simulate_vehicle(delta)
+	_last_simulation_usec = Time.get_ticks_usec() - started_usec
+
+
+func get_performance_data() -> Dictionary:
+	return {
+		"vehicle_physics_ms": float(_last_simulation_usec) / 1000.0
+	}
 
 func _simulate_vehicle(delta: float) -> void:
 	var basis := chassis.global_transform.basis.orthonormalized()

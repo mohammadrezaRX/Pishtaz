@@ -16,7 +16,12 @@ var asphalt_material: StandardMaterial3D
 var concrete_material: StandardMaterial3D
 var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "brake": false, "handbrake": false, "clutch": false}
 
+var _mobile_mode := false
+var _debug_refresh_accumulator := 0.0
+
 func _ready() -> void:
+	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
+	_apply_mobile_runtime_profile()
 	_prepare_materials()
 	_build_environment()
 	_build_ground()
@@ -29,7 +34,7 @@ func _ready() -> void:
 	_build_hud()
 	get_viewport().size_changed.connect(_layout_touch_controls)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	if is_instance_valid(speed_label):
@@ -39,40 +44,62 @@ func _process(_delta: float) -> void:
 		_set_debug_panel_visible(not _debug_visible)
 	_debug_key_was_pressed = pressed
 	if _debug_visible and is_instance_valid(debug_label):
-		var data: Dictionary = player.call("get_physics_debug_data")
-		var lines := [
-			"RPM: %04d   GEAR: %s   CLUTCH: %d%%   ENGINE: %.0fNm" % [
-				roundi(float(data.get("rpm", 0.0))), str(data.get("gear", "-")),
-				roundi(float(data.get("clutch_engagement", 0.0)) * 100.0),
-				float(data.get("engine_torque", 0.0))
-			],
-			"ABS: %s   TCS: %s   ESC: %s" % [
-				"ACTIVE" if bool(data.get("abs_active", false)) else "READY",
-				"ACTIVE" if bool(data.get("tcs_active", false)) else "READY",
-				"ON" if bool(data.get("stability_enabled", false)) else "OFF"
-			],
-			"Grounded wheels: %d/4   Aero drag: %.0fN" % [
-				int(data.get("grounded_wheels", 0)), float(data.get("aerodynamic_drag", 0.0))
-			],
-			"Steer: %.2f rad" % float(data.get("steering_angle", 0.0)),
-			"FPS: %d  |  Frame: %.1f ms" % [
-				Engine.get_frames_per_second(),
-				1000.0 / maxf(float(Engine.get_frames_per_second()), 0.001)
-			],
-			"Render: %d draw calls  |  %d objects" % [
-				roundi(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-				roundi(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
-			],
-			"Physics collision pairs: %d" % roundi(Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS))
-		]
-		for wheel in data.get("wheels", []):
-			lines.append("W%d load %4dN slip %+.2f angle %+.2f brake %.2f camber %+.2f toe %+.2f" % [
-				int(wheel.get("index", 0)) + 1, roundi(float(wheel.get("normal_load", 0.0))),
-				float(wheel.get("slip_ratio", 0.0)), float(wheel.get("slip_angle", 0.0)),
-				float(wheel.get("brake_slip", 0.0)),
-				float(wheel.get("camber_angle", 0.0)), float(wheel.get("toe_angle", 0.0))
-			])
-		debug_label.text = "\n".join(lines)
+		_debug_refresh_accumulator += delta
+		if _debug_refresh_accumulator >= 0.25:
+			_debug_refresh_accumulator = 0.0
+			_refresh_debug_telemetry()
+
+
+func _refresh_debug_telemetry() -> void:
+	if not is_instance_valid(player) or not is_instance_valid(debug_label):
+		return
+	var data: Dictionary = player.call("get_physics_debug_data")
+	var runtime: Dictionary = player.call("get_runtime_performance_data")
+	var lines := [
+		"FPS: %d  |  Frame CPU: %.1f ms" % [
+			Engine.get_frames_per_second(),
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		],
+		"Physics frame: %.2f ms  |  Vehicle step: %.2f ms" % [
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			float(runtime.get("vehicle_physics_ms", 0.0))
+		],
+		"Wheel visual sync: %.2f ms" % float(runtime.get("wheel_visual_sync_ms", 0.0)),
+		"Render: %d calls | %d objects | %d primitives" % [
+			roundi(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+			roundi(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
+			roundi(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		],
+		"GPU memory: %.0f MB | textures: %.0f MB" % [
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+			Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
+		],
+		"Physics collision pairs: %d" % roundi(Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS)),
+		"Mobile profile: %s" % ("ON" if _mobile_mode else "OFF"),
+		"RPM: %04d   GEAR: %s   CLUTCH: %d%%   ENGINE: %.0fNm" % [
+			roundi(float(data.get("rpm", 0.0))), str(data.get("gear", "-")),
+			roundi(float(data.get("clutch_engagement", 0.0)) * 100.0),
+			float(data.get("engine_torque", 0.0))
+		],
+		"ABS: %s   TCS: %s   ESC: %s" % [
+			"ACTIVE" if bool(data.get("abs_active", false)) else "READY",
+			"ACTIVE" if bool(data.get("tcs_active", false)) else "READY",
+			"ON" if bool(data.get("stability_enabled", false)) else "OFF"
+		],
+		"Grounded wheels: %d/4   Aero drag: %.0fN" % [
+			int(data.get("grounded_wheels", 0)), float(data.get("aerodynamic_drag", 0.0))
+		],
+		"Steer: %.2f rad" % float(data.get("steering_angle", 0.0))
+	]
+	for wheel in data.get("wheels", []):
+		lines.append("W%d load %4dN slip %+.2f angle %+.2f brake %.2f camber %+.2f toe %+.2f" % [
+			int(wheel.get("index", 0)) + 1, roundi(float(wheel.get("normal_load", 0.0))),
+			float(wheel.get("slip_ratio", 0.0)), float(wheel.get("slip_angle", 0.0)),
+			float(wheel.get("brake_slip", 0.0)),
+			float(wheel.get("camber_angle", 0.0)), float(wheel.get("toe_angle", 0.0))
+		])
+	debug_label.text = "\n".join(lines)
+
 
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(player):
@@ -86,6 +113,32 @@ func _physics_process(_delta: float) -> void:
 		1.0 if bool(touch_state["handbrake"]) else 0.0,
 		1.0 if bool(touch_state["clutch"]) else 0.0
 	)
+
+func _apply_mobile_runtime_profile() -> void:
+	if not _mobile_mode:
+		return
+	var viewport := get_viewport()
+	viewport.msaa_3d = Viewport.MSAA_2X
+	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale = 0.85
+	viewport.anisotropic_filtering_level = Viewport.ANISOTROPY_2X
+
+
+func _configure_sunlight_profile(sunlight: DirectionalLight3D, mobile: bool) -> void:
+	sunlight.rotation_degrees = Vector3(-47.0, -34.0, 0.0)
+	sunlight.light_color = Color(1.0, 0.94, 0.84)
+	sunlight.light_energy = 1.28
+	sunlight.light_angular_distance = 0.10 if mobile else 0.28
+	sunlight.shadow_enabled = true
+	sunlight.directional_shadow_mode = (
+		DirectionalLight3D.SHADOW_ORTHOGONAL
+		if mobile else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	)
+	sunlight.directional_shadow_max_distance = 72.0 if mobile else 125.0
+	sunlight.directional_shadow_fade_start = 0.70 if mobile else 0.78
+	sunlight.shadow_bias = 0.035
+	sunlight.shadow_normal_bias = 1.0 if mobile else 1.25
+
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
@@ -110,7 +163,8 @@ func _build_environment() -> void:
 	environment.tonemap_exposure = 1.04
 
 	# A restrained glow keeps lamps and bright surfaces luminous without washing out the road.
-	environment.glow_enabled = true
+	# Mobile glow adds a full-screen post-process; emissive fixtures and direct sunlight remain.
+	environment.glow_enabled = not _mobile_mode
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	environment.glow_hdr_threshold = 0.85
 	environment.glow_intensity = 1.2
@@ -148,16 +202,7 @@ func _build_environment() -> void:
 
 	var sunlight := DirectionalLight3D.new()
 	sunlight.name = "Sun"
-	sunlight.rotation_degrees = Vector3(-47.0, -34.0, 0.0)
-	sunlight.light_color = Color(1.0, 0.94, 0.84)
-	sunlight.light_energy = 1.28
-	sunlight.light_angular_distance = 0.28
-	sunlight.shadow_enabled = true
-	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sunlight.directional_shadow_max_distance = 125.0
-	sunlight.directional_shadow_fade_start = 0.78
-	sunlight.shadow_bias = 0.035
-	sunlight.shadow_normal_bias = 1.25
+	_configure_sunlight_profile(sunlight, _mobile_mode)
 	add_child(sunlight)
 
 func _prepare_materials() -> void:
@@ -183,7 +228,7 @@ func _load_pbr_material(folder_name: String, texture_prefix: String, tiling: Vec
 	if ResourceLoader.exists(roughness_path):
 		material.roughness_texture = load(roughness_path) as Texture2D
 	var ao_path := base + "AmbientOcclusion.jpg"
-	if ResourceLoader.exists(ao_path):
+	if not _mobile_mode and ResourceLoader.exists(ao_path):
 		material.ao_texture = load(ao_path) as Texture2D
 		material.ao_enabled = material.ao_texture != null
 	return material
