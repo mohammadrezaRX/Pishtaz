@@ -3,6 +3,7 @@ Blender 4.x / bpy. Dimensions follow the IKCO Peugeot Pars product manual.
 Interactive mode builds only into the current scene; final exports require --final-export.
 """
 import bpy
+import bmesh
 import math
 import os
 import json
@@ -178,6 +179,12 @@ def rounded_panel_x(name, x, center_y, center_z, width, height, depth, mat,
     faces.append(tuple(range(back_start, back_start + count)) if front_sign < 0
                  else tuple(reversed(range(back_start, back_start + count))))
     obj = mesh_object(name, verts, faces, mat, smooth=False)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
     bevel = obj.modifiers.new("Micro-rounded lens and panel edge", "BEVEL")
     bevel.width = min(.004, depth * .18)
     bevel.segments = 2
@@ -265,7 +272,7 @@ def clear():
     root["rear_overhang_m"] = REAR_OVERHANG
     root["front_track_m"] = FRONT_TRACK
     root["rear_track_m"] = REAR_TRACK
-    root["tire_spec"] = "195/60 R15"
+    root["tire_spec"] = "185/65 R15"
     root["forward_axis"] = "+X"
 
 def interp(x, samples, value_index):
@@ -288,13 +295,20 @@ def deck_height(x):
     return interp(x, BODY_STATIONS, 2)
 
 def wheel_arch_bottom(x):
-    bottom = .205
+    # Circular upper arch plus a short eased transition into the lower sill.
+    base = .205
+    radius = ARCH_RADIUS
+    transition = .095
+    result = base
     for axle_x in (FRONT_AXLE_X, REAR_AXLE_X):
-        dx = abs(x - axle_x)
-        if dx < ARCH_RADIUS:
-            bottom = max(bottom, WHEEL_CENTER_Z + math.sqrt(max(0.0, ARCH_RADIUS ** 2 - dx ** 2)))
-    return bottom
-
+        d = abs(x - axle_x)
+        if d <= radius:
+            result = max(result, WHEEL_CENTER_Z + math.sqrt(max(0.0, radius * radius - d * d)))
+        elif d < radius + transition:
+            t = (d - radius) / transition
+            eased = t * t * (3.0 - 2.0 * t)
+            result = max(result, WHEEL_CENTER_Z * (1.0 - eased) + base * eased)
+    return result
 def build_lower_body(m):
     # Dense longitudinal station loft. The lower edge follows real wheel-arch
     # cut-outs instead of filling the wheel openings with flat side panels.
@@ -478,6 +492,12 @@ def build_doors_and_side_details(m):
                (.70, side_y(.70, 1.018), .604),
                (1.62, side_y(1.62, 1.015), .581)],
               .003, m["chrome"])
+        curve("Side_Moulding_Turquoise_Pinstripe_" + str(side),
+              [(-1.82, side_y(-1.82, 1.024), .594),
+               (-.85, side_y(-.85, 1.024), .599),
+               (.65, side_y(.65, 1.024), .592),
+               (1.65, side_y(1.65, 1.020), .574)],
+              .0035, m["accent"])
 
         for x, label in ((.38, "Front"), (-.66, "Rear")):
             y = side_y(x, 1.025)
@@ -645,7 +665,7 @@ def build_front_and_rear(m):
                     .105, .042, .010, m["red"], front_sign=-1, corner=.015, crown=.002)
 
 def tire_mesh(name, center, mat):
-    # Elliptical toroidal section: 195 mm wide and 615 mm outside diameter.
+    # Elliptical toroidal section: 185 mm wide and 621.5 mm nominal outside diameter.
     cx, cy, cz = center
     # 185/65 R15: 381 mm rim diameter + two 120.25 mm sidewalls.
     major = .2495
@@ -701,7 +721,7 @@ def build_wheels_and_suspension(m):
             for channel, offset in enumerate((-.058, -.030, .030, .058)):
                 points = []
                 groove_y = y + side * offset
-                groove_radius = .304
+                groove_radius = .307
                 for k in range(97):
                     a = 2 * math.pi * k / 96
                     points.append((x + groove_radius * math.cos(a), groove_y,
@@ -948,8 +968,8 @@ def validate():
     required = (
         "Body_Side_Skin_1", "Body_Roof_Crowned", "Glass_Windshield",
         "Panel_Hood_Main", "Panel_Trunk_Main", "Front_Bumper_Shell",
-        "Rear_Bumper_Shell", "Front_Grille_Recess", "Tail_Lamp_Red_Lens_1",
-        "Front_Seat_Back_Driver", "Engine_Block"
+        "Rear_Bumper_Shell", "Front_Upper_Grille_Recess", "Tail_Lamp_Red_Lens_1",
+        "Rear_Plate_Recess", "Rear_Lamp_Amber_1", "Front_Seat_Back_Driver", "Engine_Block"
     )
     missing = [name for name in required if bpy.data.objects.get(name) is None]
     assert len(spin_pivots) == 4, "Expected four independent wheel spin pivots"
@@ -958,6 +978,8 @@ def validate():
     assert abs((FRONT_AXLE_X - REAR_AXLE_X) - WHEELBASE) < .002
     assert abs(LENGTH - 4.498) < 1e-6 and abs(WIDTH - 1.704) < 1e-6
     assert abs(HEIGHT - 1.410) < 1e-6
+    assert abs(FRONT_TRACK - 1.450) < 1e-6 and abs(REAR_TRACK - 1.443) < 1e-6
+    assert abs(TIRE_WIDTH - .185) < 1e-6 and abs(TIRE_OUTER_RADIUS - .31075) < 1e-6
     return {
         "root": ROOT,
         "child_objects": len(children),
