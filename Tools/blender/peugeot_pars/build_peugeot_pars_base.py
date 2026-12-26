@@ -830,8 +830,16 @@ def build_doors_and_side_details(m):
             cube("Door_Armrest_" + label + "_" + str(side),
                  (x, side * .690, .715), (.36, .055, .050), m["seat_insert"], .018)
 
-def cut_panel_opening(target, name, center, dimensions):
-    """Boolean-cut a true recessed opening through a bumper shell."""
+def cut_panel_opening(target, name, center, dimensions, solidify_first=False):
+    """Boolean-cut a true recessed opening through a solid bumper/end skin."""
+    bpy.context.view_layer.objects.active=target
+    target.select_set(True)
+    if solidify_first:
+        # End skins begin as a surface plus a Solidify modifier; make them a
+        # closed volume before the exact Boolean operation.
+        for modifier in list(target.modifiers):
+            if modifier.type=="SOLIDIFY":
+                bpy.ops.object.modifier_apply(modifier=modifier.name)
     bpy.ops.mesh.primitive_cube_add(size=1, location=center)
     cutter=bpy.context.object
     cutter.name="TEMP_CUTTER_"+name
@@ -843,7 +851,7 @@ def cut_panel_opening(target, name, center, dimensions):
     boolean.operation="DIFFERENCE"
     boolean.solver="EXACT"
     boolean.object=cutter
-    # Cut before the shell's finishing bevel so the new opening receives a soft edge.
+    # Apply the cut before the shell's finishing bevel.
     target.modifiers.move(len(target.modifiers)-1,0)
     bpy.ops.object.select_all(action="DESELECT")
     target.select_set(True)
@@ -857,16 +865,33 @@ def cut_panel_opening(target, name, center, dimensions):
 def build_front_and_rear(m):
     # Full-width, crowned end skins close the shell and provide real mounting
     # surfaces for the lamps, grille and registration recess.
-    build_curved_end_skin(
+    front_end=build_curved_end_skin(
         "Body_Front_End_Panel", 2.176, 1,
         (.255, .315, .405, .520, .635, .735, .805),
         (.625, .715, .770, .792, .778, .735, .665), m["paint"], .032
     )
-    build_curved_end_skin(
+    rear_end=build_curved_end_skin(
         "Body_Rear_End_Panel", -2.176, -1,
         (.245, .315, .425, .560, .690, .790, .865),
         (.625, .710, .765, .785, .770, .720, .655), m["paint"], .036
     )
+    # Lamp/grille/plate parts are mounted behind the pressed end skin. True
+    # apertures prevent the full-width closure from covering those assemblies.
+    for side in (-1,1):
+        cut_panel_opening(front_end,"Headlamp_"+str(side),(2.176,side*.575,.770),
+                          (.16,.445,.205),solidify_first=(side==-1))
+        cut_panel_opening(front_end,"Fog_Lamp_"+str(side),(2.176,side*.620,.410),
+                          (.16,.225,.112))
+    cut_panel_opening(front_end,"Upper_Grille",(2.176,0,.790),(.16,.635,.125))
+    cut_panel_opening(front_end,"Lower_Intake",(2.176,0,.390),(.16,.975,.145))
+    cut_panel_opening(front_end,"Front_Plate",(2.176,0,.292),(.16,.465,.105))
+    for side in (-1,1):
+        cut_panel_opening(rear_end,"Tail_Lamp_"+str(side),(-2.176,side*.600,.740),
+                          (.16,.435,.215),solidify_first=(side==-1))
+        cut_panel_opening(rear_end,"Bumper_Reflector_"+str(side),(-2.176,side*.735,.415),
+                          (.16,.145,.072))
+    cut_panel_opening(rear_end,"Rear_Plate",(-2.176,0,.670),(.16,.565,.245))
+    cut_panel_opening(rear_end,"Rear_Badge",(-2.176,0,.835),(.16,.115,.095))
 
     # The front fascia follows the Pars facelift: two long headlamp units,
     # narrow upper grille, central lion badge, black bumper strip and lower intake.
