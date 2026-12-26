@@ -568,12 +568,27 @@ def preview_setup():
     g=bpy.context.object; g.name="PREVIEW_Ground"; assign(g,groundmat)
     g["preview_only"]=True
     s=bpy.context.scene
-    s.render.engine="BLENDER_EEVEE_NEXT"
+    engine_items={item.identifier for item in
+      s.render.bl_rna.properties["engine"].enum_items}
+    if "BLENDER_EEVEE_NEXT" in engine_items:
+      s.render.engine="BLENDER_EEVEE_NEXT"
+    elif "BLENDER_EEVEE" in engine_items:
+      s.render.engine="BLENDER_EEVEE"
+    else:
+      raise RuntimeError("No supported Eevee render engine is available")
     s.render.resolution_x=1600; s.render.resolution_y=1000
     s.render.resolution_percentage=100
     s.render.image_settings.file_format="PNG"
-    s.view_settings.view_transform="AgX"
-    s.view_settings.look="AgX - Medium High Contrast"
+    try:
+      s.view_settings.view_transform="AgX"
+    except (TypeError, ValueError):
+      pass
+    look_items={item.name for item in
+      s.view_settings.bl_rna.properties["look"].enum_items}
+    if "AgX - Medium High Contrast" in look_items:
+      s.view_settings.look="AgX - Medium High Contrast"
+    elif "Medium High Contrast" in look_items:
+      s.view_settings.look="Medium High Contrast"
     s.view_settings.exposure=0
     s.view_settings.gamma=1
     if s.world is None:
@@ -598,6 +613,10 @@ def validate_scene():
     wheel_pivots=[o for o in descendants if "wheel_corner" in o]
     if len(wheel_pivots)!=4:
       issues.append("Expected 4 wheel pivots, found %d"%len(wheel_pivots))
+    if abs(WHEEL_Z-WHEEL_R)>1e-6:
+      issues.append("Wheel radius and ride height do not produce ground contact")
+    if abs(WHEEL_Y[1])+WHEEL_W*.47>WIDTH*.5+.02:
+      issues.append("Tire sidewall exceeds the intended body width")
     wheel_names={o.name for o in wheel_pivots}
     for key in ("WHEEL_FRONT_LEFT_PIVOT","WHEEL_FRONT_RIGHT_PIVOT",
                 "WHEEL_REAR_LEFT_PIVOT","WHEEL_REAR_RIGHT_PIVOT"):
