@@ -236,22 +236,13 @@ def create_body(m):
         for j in range(n-1):
           a=off+i*n+j; b=a+n
           f.append((a,b,b+1,a+1) if side_i==0 else (a,a+1,b+1,b))
-    for j in range(n-1):
-      # Centerline vertices are shared by both halves; use triangles at the
-      # bottom/roof seam to avoid duplicated vertices in end-cap polygons.
-      if j==0:
-        f.append((j,j+1,count+j+1))
-      elif j==n-2:
-        f.append((j,count+j,j+1))
-      else:
-        f.append((j,j+1,count+j+1,count+j))
+    # End-cap strips use only ring segments with real surface area.
+    # The bottom and roof centerline segments are collinear across the body
+    # width, so creating faces there would create zero-area polygons.
+    for j in range(1,n-2):
+      f.append((j,j+1,count+j+1,count+j))
       a=(len(stations)-1)*n+j
-      if j==0:
-        f.append((a,count+a+1,a+1))
-      elif j==n-2:
-        f.append((a,count+a,a+1))
-      else:
-        f.append((a,count+a,count+a+1,a+1))
+      f.append((a,count+a,count+a+1,a+1))
     o=mesh("BODY_MainShell",v,f,m["paint"])
     o["component"]="main_body_shell"; o["customization_slot"]="body_paint"
 
