@@ -1443,9 +1443,15 @@ def validate():
             tire=bpy.data.objects["Tire_"+axle+"_"+side_name]
             bounds=[world_x_bounds(tire)]
             corners=[tire.matrix_world @ Vector(corner) for corner in tire.bound_box]
-            extents=(max(p.x for p in corners)-min(p.x for p in corners),
-                     max(p.y for p in corners)-min(p.y for p in corners),
-                     max(p.z for p in corners)-min(p.z for p in corners))
+            minimum=Vector((min(p.x for p in corners),min(p.y for p in corners),min(p.z for p in corners)))
+            maximum=Vector((max(p.x for p in corners),max(p.y for p in corners),max(p.z for p in corners)))
+            centre=(minimum+maximum)*.5
+            extents=maximum-minimum
+            expected_centre=Vector((x,side*half_track,WHEEL_CENTER_Z))
+            assert (centre-expected_centre).length<.003, (
+                "Tyre centre is not aligned with its wheel pivot: %s measured=%s expected=%s" %
+                (tire.name,tuple(centre),tuple(expected_centre))
+            )
             assert abs(extents[0]-2*TIRE_OUTER_RADIUS)<.004, "Tyre X diameter is incorrect"
             assert abs(extents[1]-TIRE_WIDTH)<.004, "Tyre width is incorrect"
             assert abs(extents[2]-2*TIRE_OUTER_RADIUS)<.004, "Tyre Z diameter is incorrect"
@@ -1460,7 +1466,7 @@ def validate():
                 (tire.name,outward_ratio)
             )
             wheel_geometry[axle+"_"+side_name]={
-                "center_m":[round(x,4),round(side*half_track,4),round(WHEEL_CENTER_Z,4)],
+                "center_m":[round(v,4) for v in centre],
                 "dimensions_m":[round(v,4) for v in extents]
             }
 
@@ -1484,6 +1490,19 @@ def validate():
     assert abs(measured_half_width - WIDTH * .5) < .003, (
         "Outer body width does not match the IKCO dimension: %.4f m" % (measured_half_width * 2.0)
     )
+    front_end=bpy.data.objects["Body_Front_End_Panel"]
+    rear_end=bpy.data.objects["Body_Rear_End_Panel"]
+    for name in ("Headlamp_-1","Headlamp_1","Fog_Lamp_-1","Fog_Lamp_1",
+                 "Upper_Grille","Lower_Intake","Front_Plate"):
+        assert front_end.get("recessed_opening_"+name,False), (
+            "Front end skin is missing aperture: "+name
+        )
+    for name in ("Tail_Lamp_-1","Tail_Lamp_1","Bumper_Reflector_-1",
+                 "Bumper_Reflector_1","Rear_Plate","Rear_Badge"):
+        assert rear_end.get("recessed_opening_"+name,False), (
+            "Rear end skin is missing aperture: "+name
+        )
+
     front_bumper = bpy.data.objects["Front_Bumper_Shell"]
     rear_bumper = bpy.data.objects["Rear_Bumper_Shell"]
     front_extent = max(vertex.co.x for vertex in front_bumper.data.vertices)
