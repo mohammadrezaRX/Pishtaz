@@ -1341,8 +1341,12 @@ def validate():
         "Panel_Hood_Main", "Panel_Trunk_Main", "Body_Front_End_Panel",
         "Body_Rear_End_Panel", "Front_Bumper_Shell", "Rear_Bumper_Shell",
         "Front_Upper_Grille_Recess", "Headlamp_Clear_Lens_1",
-        "Rear_Lamp_Lower_Red_1", "Rear_Plate_BodyColour_Bezel",
-        "Rear_Plate_Blue_Field", "Rear_Lamp_Upper_Clear_1", "Rear_Lamp_Amber_1",
+        "Front_Fog_Lamp_Lens_1", "Front_Lower_Intake_Inner",
+        "Rear_Lamp_Lower_Red_1", "Rear_Lamp_Outer_Glass_Cover_1",
+        "Rear_Plate_BodyColour_Bezel", "Rear_Plate_Blue_Field",
+        "Rear_Lamp_Upper_Clear_1", "Rear_Lamp_Amber_1",
+        "Rear_Peugeot_Text", "Rear_Pars_Text",
+        "Side_Protective_Moulding_1",
         "Front_Seat_Back_Driver", "Engine_Block"
     )
     missing = [name for name in required if bpy.data.objects.get(name) is None]
@@ -1354,6 +1358,68 @@ def validate():
     assert abs(HEIGHT - 1.410) < 1e-6
     assert abs(FRONT_TRACK - 1.450) < 1e-6 and abs(REAR_TRACK - 1.443) < 1e-6
     assert abs(TIRE_WIDTH - .185) < 1e-6 and abs(TIRE_OUTER_RADIUS - .31075) < 1e-6
+
+    # Check that optics are physically behind a transparent, outermost lens.
+    bpy.context.view_layer.update()
+    def world_x_bounds(obj):
+        corners=[obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+        return min(point.x for point in corners), max(point.x for point in corners)
+
+    head_cover=bpy.data.objects["Headlamp_Clear_Lens_1"]
+    assert head_cover.get("role","").startswith("transparent outer safety lens")
+    head_material=head_cover.data.materials[0]
+    assert "clear moulded lamp outer cover" in head_material.name
+    head_shader=head_material.node_tree.nodes.get("Principled BSDF")
+    assert head_shader is not None and abs(head_shader.inputs["Alpha"].default_value-.30)<.001
+    head_cover_min,_=world_x_bounds(head_cover)
+    front_optics=(
+        "Headlamp_Outer_Reflector_1","Headlamp_Inner_Reflector_1",
+        "Headlamp_Amber_Indicator_1","Headlamp_Inner_Bulb_1","Headlamp_Outer_Bulb_1"
+    )
+    front_optics_max=max(world_x_bounds(bpy.data.objects[name])[1] for name in front_optics)
+    assert front_optics_max < head_cover_min-.001, (
+        "Headlamp optics must sit behind the clear outer lens"
+    )
+
+    rear_cover=bpy.data.objects["Rear_Lamp_Outer_Glass_Cover_1"]
+    assert rear_cover.get("role","").startswith("transparent outer safety lens")
+    _,rear_cover_back=world_x_bounds(rear_cover)
+    rear_internals=(
+        "Rear_Lamp_Red_Lens_1","Rear_Lamp_Upper_Clear_1",
+        "Rear_Lamp_Lower_Red_1","Rear_Lamp_Reverse_1","Rear_Lamp_Amber_1"
+    )
+    rear_inner_front=min(world_x_bounds(bpy.data.objects[name])[0] for name in rear_internals)
+    assert rear_inner_front >= rear_cover_back-.001, (
+        "Rear lamp chambers must remain behind the outer glass cover"
+    )
+
+    # Bumpers must contain real apertures; trim must not be a thick floating tube.
+    front_bumper=bpy.data.objects["Front_Bumper_Shell"]
+    rear_bumper_shell=bpy.data.objects["Rear_Bumper_Shell"]
+    assert front_bumper.get("recessed_opening_Lower_Intake",False)
+    assert front_bumper.get("recessed_opening_Fog_Lamp_1",False)
+    assert front_bumper.get("recessed_opening_Fog_Lamp_-1",False)
+    assert rear_bumper_shell.get("recessed_opening_Corner_Reflector_1",False)
+    assert rear_bumper_shell.get("recessed_opening_Corner_Reflector_-1",False)
+    moulding=bpy.data.objects["Side_Protective_Moulding_1"]
+    assert moulding.type=="MESH", "Side rub strip must be a thin conforming panel, not a tube"
+    assert bpy.data.objects["Rear_Peugeot_Text"].type=="FONT"
+    assert bpy.data.objects["Rear_Pars_Text"].type=="FONT"
+    assert bpy.data.objects.get("Front_Bumper_End_Insert_1") is None
+
+    # Brakes are stationary relative to the carrier; dampers use the vertical Z axis.
+    for axle in ("Front","Rear"):
+        for side_name in ("Left","Right"):
+            steer=bpy.data.objects["Wheel_"+axle+"_"+side_name+"_SteerPivot"]
+            spin=bpy.data.objects["Wheel_"+axle+"_"+side_name+"_SpinPivot"]
+            caliper=bpy.data.objects["Brake_Caliper_"+axle+"_"+side_name]
+            assert spin.parent==steer and caliper.parent==steer
+    for side_name in ("Left","Right"):
+        front_damper=bpy.data.objects["Front_Strut_"+side_name]
+        rear_damper=bpy.data.objects["Rear_Shock_"+side_name]
+        assert front_damper.dimensions.z > front_damper.dimensions.x*3.0
+        assert rear_damper.dimensions.z > rear_damper.dimensions.x*3.0
+
     side_skins = [bpy.data.objects["Body_Side_Skin_-1"], bpy.data.objects["Body_Side_Skin_1"]]
     measured_half_width = max(abs(vertex.co.y) for obj in side_skins for vertex in obj.data.vertices)
     assert abs(measured_half_width - WIDTH * .5) < .003, (
@@ -1374,6 +1440,7 @@ def validate():
         "child_objects": len(children),
         "mesh_objects": sum(1 for o in children if o.type == "MESH"),
         "curve_objects": sum(1 for o in children if o.type == "CURVE"),
+        "font_objects": sum(1 for o in children if o.type == "FONT"),
         "wheel_spin_pivots": len(spin_pivots),
         "wheel_steer_pivots": len(steer_pivots),
         "dimensions_m": [LENGTH, WIDTH, HEIGHT],
