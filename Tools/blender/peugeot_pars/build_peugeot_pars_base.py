@@ -442,9 +442,21 @@ def add_rear_text(name, body, x, y, z, size, mat):
 
 
 def attach_keep_world(obj, parent):
-    matrix = obj.matrix_world.copy()
+    """Parent an object without applying the parent's transform twice.
+
+    Blender preserves an object's local basis when changing its parent.  The
+    old helper reassigned matrix_world before the dependency graph had updated
+    the new parent, which left wheel meshes with doubled X/Y/Z translations.
+    Using the parent's inverse explicitly keeps the original world transform
+    stable and allows the wheel pivots to move independently afterwards.
+    """
+    bpy.context.view_layer.update()
+    world_matrix = obj.matrix_world.copy()
+    parent_world = parent.matrix_world.copy()
     obj.parent = parent
-    obj.matrix_world = matrix
+    obj.matrix_parent_inverse = parent_world.inverted()
+    obj.matrix_basis = world_matrix
+    bpy.context.view_layer.update()
     return obj
 
 def clear():
