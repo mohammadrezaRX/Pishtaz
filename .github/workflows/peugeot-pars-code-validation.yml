@@ -57,6 +57,20 @@ jobs:
               assert name in validator, f"GLB validator missing required part: {name}"
 
           assert "Rear_Lamp_Red_Lens_1" not in validator, "Stale rear lamp name remains in validator"
+
+          geometry_contract = (
+              "def side_skin_y(",
+              "def profiled_panel_x(",
+              "def curved_quad_surface(",
+              'curved_quad_surface("Glass_Windshield"',
+              'curved_quad_surface("Glass_Rear_Screen"',
+              "measured_body_width_m",
+              "measured_bumper_length_m",
+              "normal_sign < 0",
+          )
+          for token in geometry_contract:
+              assert token in builder, f"Reference-geometry contract missing: {token}"
+
           preview = builder.split("def build_scene():", 1)[1].split("def export_glb(", 1)[0]
           for forbidden in ("os.makedirs", "save_as_mainfile", "export_glb", "open("):
               assert forbidden not in preview, f"Preview mode contains disk output operation: {forbidden}"
