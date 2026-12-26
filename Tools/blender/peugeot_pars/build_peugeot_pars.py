@@ -22,7 +22,7 @@ def root_empty():
     bpy.context.collection.objects.link(o)
     o.empty_display_type, o.empty_display_size = "PLAIN_AXES", 0.35
     o["asset_id"] = "PISHTAZ_PARS_SPORT"
-    o["asset_version"] = "0.3.1"
+    o["asset_version"] = "0.3.2"
     o["asset_scale"] = "meters"
     o["forward_axis"] = "+X"
     o["material_profile"] = "automotive_PBR_glTF"
@@ -48,7 +48,9 @@ def mat(name, color, metallic=0.0, rough=0.4, transmission=0.0,
     b.inputs["Base Color"].default_value = color
     b.inputs["Metallic"].default_value = metallic
     b.inputs["Roughness"].default_value = rough
-    if "Transmission" in b.inputs:
+    if "Transmission Weight" in b.inputs:
+        b.inputs["Transmission Weight"].default_value = transmission
+    elif "Transmission" in b.inputs:
         b.inputs["Transmission"].default_value = transmission
     if "IOR" in b.inputs:
         b.inputs["IOR"].default_value = ior
@@ -484,7 +486,7 @@ def preview_setup():
 
 def export_glb(path):
     r=bpy.data.objects[ROOT]
-    r["asset_version"]="0.3.1"
+    r["asset_version"]="0.3.2"
     r["asset_scale"]="meters"
     r["forward_axis"]="+X"
     r["material_profile"]="automotive_PBR_glTF"
