@@ -47,7 +47,25 @@ jobs:
 
       - name: Validate exported GLB structure and materials
         run: |
-          python3 Tools/blender/peugeot_pars/validate_glb.py
+          python3 - <<'PY'
+import json, struct
+p="Tools/blender/peugeot_pars/output/Pishtaz_Peugeot_Pars_White_Base.glb"
+b=open(p,"rb").read()
+magic,version,total=struct.unpack("<4sII",b[:12])
+assert magic==b"glTF" and version==2 and total==len(b)
+off=12; doc=None
+while off+8<=len(b):
+    n,k=struct.unpack("<II",b[off:off+8]); off+=8
+    chunk=b[off:off+n]; off+=n
+    if k==0x4E4F534A: doc=json.loads(chunk.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+assert doc and doc.get("asset",{}).get("version")=="2.0"
+names={n.get("name","") for n in doc.get("nodes",[])}
+assert "PEUGEOT_PARS_BASE" in names
+assert "Glass_Windshield" in names and "Glass_RearScreen" in names
+assert sum(1 for n in names if n.startswith("Wheel_") and n.endswith("_Pivot"))==4
+assert doc.get("meshes") and doc.get("materials")
+print("WHITE PARS GLB VALIDATION PASSED",len(names),"nodes")
+PY
 
       - name: Reopen and inspect the saved Blender project
         run: |
