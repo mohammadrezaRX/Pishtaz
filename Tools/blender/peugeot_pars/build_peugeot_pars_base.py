@@ -118,7 +118,6 @@ def materials():
         "red_dark": material("Pars | deep red lamp section", (.17, .004, .008), .10, .19),
         "amber": material("Pars | amber indicator lens", (.95, .19, .008), .08, .18, .20, .12),
         "white_lamp": material("Pars | frosted reverse lens", (.76, .82, .82), .08, .18, .16, .15),
-        "accent": material("Pars | factory turquoise bumper insert", (.018, .33, .39), .42, .22, .20, .18),
         "plate_blue": material("Pars | registration plate blue field", (.018, .11, .38), .18, .24),
         "interior": material("Pars | textured charcoal dashboard", (.032, .038, .040), .02, .62),
         "seat": material("Pars | graphite fabric upholstery", (.075, .082, .084), .0, .84),
@@ -770,12 +769,6 @@ def build_doors_and_side_details(m):
                     (.70,.604),(1.20,.595),(1.62,.581)):
             upper.append((x, side_y(x,z,.005), z))
         curve("Side_Moulding_Upper_Highlight_" + str(side), upper, .0013, m["chrome"])
-        pin = []
-        for x,z in ((-1.82,.594),(-1.20,.600),(-.60,.601),(0.0,.599),
-                    (.65,.592),(1.20,.585),(1.65,.574)):
-            pin.append((x, side_y(x,z,.010), z))
-        curve("Side_Moulding_Turquoise_Pinstripe_" + str(side), pin, .0011, m["accent"])
-
         # Front and rear door pull handles, cup recesses and lock barrels.
         for x, label in ((.38, "Front"), (-.66, "Rear")):
             z=.824
@@ -886,8 +879,6 @@ def build_front_and_rear(m):
     # A thin black rub strip sits on the bumper's outside surface, not underneath it.
     rounded_panel_x("Front_Bumper_Black_Rubstrip", 2.242, 0, .506, 1.555, .061, .010,
                     m["black"], front_sign=1, corner=.025, crown=.002)
-    curved_strip_x("Front_Bumper_Turquoise_Pinstripe", 2.241, -.755, .755, .548,
-                   .0035, m["accent"], front_sign=1)
 
     # Broad lower air mouth with rounded ends and horizontal vanes.
     rounded_panel_x("Front_Lower_Intake_Bezel", 2.197, 0, .388, .935, .135, .030,
@@ -962,8 +953,6 @@ def build_front_and_rear(m):
                           (-2.162,side*.735,.415),(.34,.118,.055))
     rounded_panel_x("Rear_Bumper_Black_Rubstrip", -2.241, 0, .501, 1.560, .060, .010,
                     m["black"], front_sign=-1, corner=.023, crown=.002)
-    curved_strip_x("Rear_Bumper_Turquoise_Pinstripe", -2.241, -.755, .755, .543,
-                   .0035, m["accent"], front_sign=-1)
 
     for side in (-1, 1):
         cy = side * .600
