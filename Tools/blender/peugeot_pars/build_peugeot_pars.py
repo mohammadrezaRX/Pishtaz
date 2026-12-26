@@ -22,6 +22,10 @@ def root_empty():
     bpy.context.collection.objects.link(o)
     o.empty_display_type, o.empty_display_size = "PLAIN_AXES", 0.35
     o["asset_id"] = "PISHTAZ_PARS_SPORT"
+    o["asset_version"] = "0.3.1"
+    o["asset_scale"] = "meters"
+    o["forward_axis"] = "+X"
+    o["material_profile"] = "automotive_PBR_glTF"
     return o
 
 def parent(o, p=None):
@@ -198,16 +202,16 @@ def materials():
     }
 
 def arch_floor(x):
-    # Lower body edge rises over the tyre crown and returns toward the sill
-    # at both ends of the wheel opening. The old sign was inverted and could
-    # make the body shell intersect the upper half of the tyre.
-    z=.235
+    # Elliptical lower-edge rise: the sill returns smoothly to its base
+    # height at the wheel-opening ends, while clearing the tyre crown.
+    base_z=.235
+    peak_z=WHEEL_Z+WHEEL_R*1.05
+    z=base_z
     for wx in WHEEL_X:
         d=abs(x-wx)
         if d<.49:
-            circle_height=math.sqrt(max(0,.49**2-d**2))
-            arch_z=WHEEL_Z+WHEEL_R*1.05-(.49-circle_height)*.82
-            z=max(z,arch_z)
+            profile=math.sqrt(max(0.0,1.0-(d/.49)**2))
+            z=max(z,base_z+(peak_z-base_z)*profile)
     return z
 
 def create_body(m):
@@ -480,7 +484,7 @@ def preview_setup():
 
 def export_glb(path):
     r=bpy.data.objects[ROOT]
-    r["asset_version"]="0.3.0"
+    r["asset_version"]="0.3.1"
     r["asset_scale"]="meters"
     r["forward_axis"]="+X"
     r["material_profile"]="automotive_PBR_glTF"
