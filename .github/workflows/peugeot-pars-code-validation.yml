@@ -1,0 +1,70 @@
+name: Peugeot Pars Code Validation
+
+on:
+  push:
+    branches:
+      - assets/blender-peugeot-pars-2026-12-26
+    paths:
+      - "Tools/blender/peugeot_pars/**"
+      - ".github/workflows/peugeot-pars-code-validation.yml"
+  pull_request:
+    branches:
+      - assets/blender-peugeot-pars-2026-12-26
+    paths:
+      - "Tools/blender/peugeot_pars/**"
+      - ".github/workflows/peugeot-pars-code-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-contract-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile Python sources
+        run: |
+          python -m py_compile Tools/blender/peugeot_pars/build_peugeot_pars_base.py
+          python -m py_compile Tools/blender/peugeot_pars/validate_pars_base_glb.py
+
+      - name: Check preview/export contract and model part names
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          builder = Path("Tools/blender/peugeot_pars/build_peugeot_pars_base.py").read_text(encoding="utf-8")
+          validator = Path("Tools/blender/peugeot_pars/validate_pars_base_glb.py").read_text(encoding="utf-8")
+          workflow = Path(".github/workflows/peugeot-pars-blender.yml").read_text(encoding="utf-8")
+
+          required = (
+              "Body_Front_End_Panel",
+              "Body_Rear_End_Panel",
+              "Rear_Lamp_Lower_Red_1",
+              "Rear_Lamp_Upper_Clear_1",
+              "Rear_Lamp_Amber_1",
+              "Rear_Plate_BodyColour_Bezel",
+              "Headlamp_Clear_Lens_1",
+          )
+          for name in required:
+              assert name in builder, f"Builder missing required part: {name}"
+              assert name in validator, f"GLB validator missing required part: {name}"
+
+          assert "Rear_Lamp_Red_Lens_1" not in validator, "Stale rear lamp name remains in validator"
+          preview = builder.split("def build_scene():", 1)[1].split("def export_glb(", 1)[0]
+          for forbidden in ("os.makedirs", "save_as_mainfile", "export_glb", "open("):
+              assert forbidden not in preview, f"Preview mode contains disk output operation: {forbidden}"
+
+          assert "def build_final():" in builder
+          assert 'if args.final_export:' in builder
+          assert "Pishtaz_Peugeot_Pars_HighDetail.glb" in validator
+          assert "Pishtaz_Peugeot_Pars_HighDetail.glb" in workflow
+          assert "if: inputs.final_approved == true" in workflow
+          print("PEUGEOT PARS STATIC CONTRACT CHECK PASSED")
+          PY
