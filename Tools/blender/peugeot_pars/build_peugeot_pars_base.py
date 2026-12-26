@@ -1491,10 +1491,29 @@ def validate():
             assert abs(extents[0]-2*TIRE_OUTER_RADIUS)<.004, "Tyre X diameter is incorrect"
             assert abs(extents[1]-TIRE_WIDTH)<.004, "Tyre width is incorrect"
             assert abs(extents[2]-2*TIRE_OUTER_RADIUS)<.004, "Tyre Z diameter is incorrect"
+            # A toroidal tyre's inner surface correctly points toward the
+            # wheel centre. Test against the ellipse normal of its own tube
+            # cross-section, not against the wheel-centre radial vector.
             outward_faces=0
+            major=.2495
+            section_radius=.06125
+            half_width=TIRE_WIDTH*.5
             for poly in tire.data.polygons:
-                radial=Vector((poly.center.x-x,0.0,poly.center.z-WHEEL_CENTER_Z))
-                if poly.normal.dot(radial)>0.0:
+                point=tire.matrix_world @ poly.center
+                normal=tire.matrix_world.to_3x3() @ poly.normal
+                theta=math.atan2(point.z-WHEEL_CENTER_Z,point.x-x)
+                tube_centre=Vector((
+                    x+major*math.cos(theta),
+                    side*half_track,
+                    WHEEL_CENTER_Z+major*math.sin(theta)
+                ))
+                offset=point-tube_centre
+                expected=Vector((
+                    offset.x/(section_radius*section_radius),
+                    offset.y/(half_width*half_width),
+                    offset.z/(section_radius*section_radius)
+                ))
+                if normal.dot(expected)>0.0:
                     outward_faces+=1
             outward_ratio=outward_faces/max(1,len(tire.data.polygons))
             assert outward_ratio>.995, (
