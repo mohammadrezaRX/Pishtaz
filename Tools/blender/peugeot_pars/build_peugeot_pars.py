@@ -10,8 +10,8 @@ from mathutils import Vector
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
 ROOT = "PARS_SPORT_ROOT"
 LENGTH, WIDTH = 4.52, 1.78
-WHEEL_R, WHEEL_W, WHEEL_Z = 0.345, 0.225, 0.405
-WHEEL_X, WHEEL_Y = (-1.38, 1.38), (-0.91, 0.91)
+WHEEL_R, WHEEL_W, WHEEL_Z = 0.345, 0.225, 0.345
+WHEEL_X, WHEEL_Y = (-1.38, 1.38), (-0.78, 0.78)
 
 def clear_scene():
     bpy.ops.object.select_all(action="SELECT")
@@ -22,7 +22,7 @@ def root_empty():
     bpy.context.collection.objects.link(o)
     o.empty_display_type, o.empty_display_size = "PLAIN_AXES", 0.35
     o["asset_id"] = "PISHTAZ_PARS_SPORT"
-    o["asset_version"] = "0.3.2"
+    o["asset_version"] = "0.4.0"
     o["asset_scale"] = "meters"
     o["forward_axis"] = "+X"
     o["material_profile"] = "automotive_PBR_glTF"
@@ -243,30 +243,51 @@ def create_body(m):
     o["component"]="main_body_shell"; o["customization_slot"]="body_paint"
 
 def create_cabin(m):
-    # The roof/pillars remain editable body-color geometry; each glass panel is
-    # a separate, thickened optical part for material swaps and damage states.
-    st=[(-1.17,.69,.91,1.37),(-.82,.67,.94,1.58),(-.48,.64,.95,1.66),
-        (.63,.64,.95,1.66),(1.02,.68,.92,1.43),(1.25,.69,.88,1.12)]
-    v=[]
-    for x,w,lo,hi in st:
-      v += [(x,-w,lo),(x,w,lo),(x,w*.84,hi),(x,-w*.84,hi)]
-    f=[]
-    for i in range(len(st)-1):
-      a=i*4;b=a+4
-      f += [(a,b,b+1,a+1),(a+1,b+1,b+2,a+2),(a+2,b+2,b+3,a+3),(a+3,b+3,b,a)]
-    f += [(0,1,2,3),(len(v)-4,len(v)-1,len(v)-2,len(v)-3)]
-    mesh("CABIN_RoofAndPillars",v,f,m["paint"],.012)
+    """Build an actual framed greenhouse: glass openings are not covered by
+    an opaque painted cabin shell, so transparency works in Blender and Godot.
+    """
+    for side in (-1, 1):
+      y0=side*.655
+      yt=side*.625
 
-    # Side glazing: front and rear panes are independently replaceable.
-    for side in (-1,1):
-      y=side*.652
-      front=[(-.98,y,1.405),(-.73,side*.625,1.575),(-.18,side*.625,1.575),(-.18,y,1.405)]
-      rear=[(-.08,y,1.405),(-.08,side*.625,1.575),(.58,side*.625,1.575),(.88,y,1.405)]
+      # Front door glass (positive X is the front of the vehicle).
+      front=[(.91,y0,1.405),(.66,yt,1.615),(.08,yt,1.615),(-.08,y0,1.405)]
+      rear=[(-.14,y0,1.405),(-.19,yt,1.602),(-.76,yt,1.575),(-1.03,y0,1.392)]
       glazing("GLASS_SideFront_"+str(side),front,m["glass"])
       glazing("GLASS_SideRear_"+str(side),rear,m["rear_glass"])
-      line("SEAL_SideFront_"+str(side),front+[front[0]],.012,m["black"])
-      line("SEAL_SideRear_"+str(side),rear+[rear[0]],.012,m["black"])
+      line("SEAL_SideFront_"+str(side),front+[front[0]],.010,m["black"])
+      line("SEAL_SideRear_"+str(side),rear+[rear[0]],.010,m["black"])
 
+      # Structural A/B/C pillars and continuous belt/roof rails.
+      line("CABIN_PILLAR_A_"+str(side),
+        [(1.025,side*.69,1.405),(.66,yt,1.625)],.034,m["paint"])
+      line("CABIN_PILLAR_B_"+str(side),
+        [(-.08,side*.675,1.405),(-.10,yt,1.625)],.031,m["paint"])
+      line("CABIN_PILLAR_C_"+str(side),
+        [(-1.12,side*.69,1.39),(-.77,yt,1.60)],.036,m["paint"])
+      line("CABIN_BELT_RAIL_"+str(side),
+        [(-1.12,side*.69,1.39),(-.45,side*.69,1.405),(.35,side*.69,1.405),(1.025,side*.69,1.405)],
+        .025,m["paint"])
+      line("CABIN_ROOF_RAIL_"+str(side),
+        [(-.77,yt,1.60),(-.42,side*.59,1.645),(.35,side*.59,1.645),(.66,yt,1.625)],
+        .027,m["paint"])
+      line("CABIN_WINDOW_DIVIDER_"+str(side),
+        [(-.12,side*.681,1.405),(-.12,yt,1.61)],.012,m["black"])
+
+    # Curved roof crown, built as a real mesh rather than a flat floating card.
+    roof_rows=[(-.78,.49,1.585),(-.55,.55,1.635),(.38,.55,1.635),(.66,.49,1.605)]
+    verts=[]
+    for x,w,z in roof_rows:
+      verts.extend([(x,-w,z-.014),(x,0,z),(x,w,z-.014)])
+    faces=[]
+    for i in range(len(roof_rows)-1):
+      a=i*3; b=a+3
+      faces.extend([(a,b,b+1,a+1),(a+1,b+1,b+2,a+2)])
+    roof=mesh("BODY_RoofPanel",verts,faces,m["paint"])
+    roof["customization_slot"]="roof_accessory"
+    roof["component"]="roof_skin"
+
+    # Front and rear windshields have their own laminated glass material.
     windshield=[(1.025,-.62,1.43),(1.025,.62,1.43),(.66,.59,1.625),(.66,-.59,1.625)]
     rear_screen=[(-1.12,-.62,1.39),(-.77,-.59,1.59),(-.77,.59,1.59),(-1.12,.62,1.39)]
     glazing("GLASS_Windshield",windshield,m["windshield"],.004)
@@ -274,15 +295,18 @@ def create_cabin(m):
     line("SEAL_Windshield",windshield+[windshield[0]],.014,m["black"])
     line("SEAL_RearScreen",rear_screen+[rear_screen[0]],.012,m["black"])
 
-    roof=mesh("BODY_RoofPanel",
-      [(-.76,-.55,1.638),(-.76,.55,1.638),(.57,.55,1.638),(.57,-.55,1.638)],
-      [(0,1,2,3)],m["paint"])
-    roof["customization_slot"]="roof_accessory"
-    # Subtle roof rails and windshield wipers are separate accessories.
+    # Rear-window defroster filaments are subtle, separate, editable curves.
+    for i in range(7):
+      z=1.425+i*.020
+      y= -.50 + i*.0
+      line("GLASS_RearDefroster_"+str(i),
+        [(-1.105,y,z),(-1.105,-y,z)],.0014,m["darkmetal"])
+
+    # Roof accessories and windshield wipers.
     for side in (-1,1):
       line("TRIM_RoofRail_"+str(side),
-        [(-.55,side*.51,1.652),(-.30,side*.53,1.654),(.42,side*.53,1.654)],
-        .009,m["darkmetal"])
+        [(-.55,side*.51,1.65),(-.30,side*.53,1.654),(.42,side*.53,1.65)],
+        .008,m["darkmetal"])
       line("WIPER_"+str(side),
         [(.98,side*.12,1.365),(.92,side*.31,1.385),(.88,side*.43,1.39)],
         .008,m["darkmetal"])
@@ -358,10 +382,11 @@ def create_panels(m):
       # Real mirror optic is a distinct reflective piece, not just a painted shell.
       cube("MIRROR_Stem_"+str(side),(.72,side*.88,1.12),(.12,.09,.045),m["black"],.02)
       sphere("MIRROR_Housing_"+str(side),(.78,side*.96,1.15),(.13,.085,.065),m["paint"])
-      glazing("MIRROR_Optic_"+str(side),
-        [(.858,side*1.015,1.115),(.858,side*1.015,1.183),
-         (.858,side*.925,1.183),(.858,side*.925,1.115)],
-        m["mirror_glass"],.002)
+      mirror_pts=[(.72,side*1.045,1.115),(.86,side*1.045,1.115),
+                  (.86,side*1.045,1.183),(.72,side*1.045,1.183)]
+      if side>0:
+        mirror_pts.reverse()
+      glazing("MIRROR_Optic_"+str(side),mirror_pts,m["mirror_glass"],.002)
       line("MIRROR_Indicator_"+str(side),
         [(.88,side*.965,1.13),(.88,side*.965,1.16)],.006,m["indicator_emit"])
 
@@ -374,14 +399,86 @@ def create_panels(m):
       sphere("LIGHT_Fog_"+str(side),(2.305,side*.61,.405),(.025,.075,.045),m["white"])
     cube("INTAKE_Lower",(2.305,0,.405),(.035,.72,.075),m["darkmetal"],.022)
 
+def create_tire_mesh(name, material):
+    """Elliptical-section tire mesh with a realistic game-asset width."""
+    major=WHEEL_R*.79
+    radial=WHEEL_R*.21
+    half_width=WHEEL_W*.47
+    around,section=96,24
+    verts=[]
+    for i in range(around):
+      u=math.tau*i/around
+      for j in range(section):
+        v=math.tau*j/section
+        radius=major+radial*math.cos(v)
+        verts.append((radius*math.sin(u),half_width*math.sin(v),radius*math.cos(u)))
+    faces=[]
+    for i in range(around):
+      ni=(i+1)%around
+      for j in range(section):
+        nj=(j+1)%section
+        a=i*section+j; b=ni*section+j
+        faces.append((a,b,ni*section+nj,i*section+nj))
+    me=bpy.data.meshes.new(name+"_Mesh")
+    me.from_pydata(verts,[],faces)
+    me.validate(); me.update()
+    o=bpy.data.objects.new(name,me)
+    bpy.context.collection.objects.link(o)
+    assign(o,material); smooth(o)
+    o["component"]="tire"
+    o["customization_slot"]="tire"
+    o["tire_width_m"]=WHEEL_W
+    return o
+
+def create_tread_detail(name, pivot, material):
+    """Add shallow circumferential grooves and diagonal sipes as one curve object."""
+    major=WHEEL_R*.79
+    radial=WHEEL_R*.21
+    half_width=WHEEL_W*.47
+    curve=bpy.data.curves.new(name+"_TreadCurves","CURVE")
+    curve.dimensions="3D"
+    curve.resolution_u=1
+    curve.bevel_depth=.0018
+    curve.bevel_resolution=2
+
+    # Main drainage channels around the tire crown.
+    for yoff in (-.071,-.024,.024,.071):
+      ratio=min(.999,abs(yoff)/half_width)
+      radius=major+radial*math.sqrt(1-ratio*ratio)
+      spline=curve.splines.new("POLY")
+      spline.points.add(95)
+      for i,p in enumerate(spline.points):
+        a=math.tau*i/96
+        p.co=(radius*math.sin(a),yoff,radius*math.cos(a),1)
+      spline.use_cyclic_u=True
+
+    # Fine diagonal tread cuts across the contact patch.
+    for i in range(40):
+      base=math.tau*i/40
+      offsets=(-.073,-.025,.025,.073)
+      spline=curve.splines.new("POLY")
+      spline.points.add(len(offsets)-1)
+      for p,yoff in zip(spline.points,offsets):
+        ratio=min(.999,abs(yoff)/half_width)
+        radius=major+radial*math.sqrt(1-ratio*ratio)-.0005
+        a=base + yoff*.72
+        p.co=(radius*math.sin(a),yoff,radius*math.cos(a),1)
+
+    obj=bpy.data.objects.new(name+"_TREAD_DETAIL",curve)
+    bpy.context.collection.objects.link(obj)
+    assign(obj,material)
+    obj.parent=pivot
+    obj.location=(0,0,0)
+    obj["component"]="tread_detail"
+    return obj
+
 def create_wheel(name,x,side,m,front):
-    y=side*.91; z=WHEEL_Z
+    y=side*.78; z=WHEEL_Z
     pivot=bpy.data.objects.new(name+"_PIVOT",None); bpy.context.collection.objects.link(pivot)
     pivot.location=(x,y,z); pivot.empty_display_type="CIRCLE"; pivot.empty_display_size=.18; parent(pivot)
-    bpy.ops.mesh.primitive_torus_add(major_segments=64,minor_segments=20,location=(x,y,z),
-        major_radius=WHEEL_R*.79,minor_radius=WHEEL_R*.21,rotation=(math.radians(90),0,0))
-    tire=bpy.context.object; tire.name=name+"_TIRE"; assign(tire,m["rubber"]); smooth(tire)
-    tire.parent=pivot; tire.location=(0,0,0); tire["component"]="tire"; tire["customization_slot"]="tire"
+    tire=create_tire_mesh(name+"_TIRE",m["rubber"])
+    tire.parent=pivot; tire.location=(0,0,0)
+    create_tread_detail(name,pivot,m["rubber_detail"])
     rim_y=-side*.012
     rim=cylinder_y(name+"_RIM_BARREL",(x,y+rim_y,z),WHEEL_R*.66,WHEEL_W*.76,m["darkmetal"],64)
     rim.parent=pivot; rim.location=(0,rim_y,0); rim["component"]="rim"; rim["customization_slot"]="rim"
@@ -420,7 +517,10 @@ def create_wheel(name,x,side,m,front):
     bead=bpy.context.object; bead.name=name+"_TIRE_SIDEWALL_BEAD"
     assign(bead,m["rubber_detail"]); smooth(bead); bead.parent=pivot
     bead.location=(0,side*(WHEEL_W*.46),0)
-    pivot["wheel_corner"]=name; pivot["steerable"]=bool(front); pivot["rotation_axis"]="local Y"
+    pivot["wheel_corner"]=name; pivot["steerable"]=bool(front)
+    pivot["rotation_axis"]="local Y"
+    pivot["wheel_radius_m"]=WHEEL_R
+    pivot["wheel_width_m"]=WHEEL_W
 
 def create_wheels(m):
     for x in WHEEL_X:
@@ -460,7 +560,7 @@ def preview_setup():
       l.data.energy=power; l.data.shape="DISK"; l.data.size=size
       look_at(l,(0,0,.6))
     groundmat=mat("PREVIEW | dark studio floor",(.028,.037,.048,1),.16,.62)
-    bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.015))
+    bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,0.0))
     g=bpy.context.object; g.name="PREVIEW_Ground"; assign(g,groundmat)
     g["preview_only"]=True
     s=bpy.context.scene
@@ -486,7 +586,7 @@ def preview_setup():
 
 def export_glb(path):
     r=bpy.data.objects[ROOT]
-    r["asset_version"]="0.3.2"
+    r["asset_version"]="0.4.0"
     r["asset_scale"]="meters"
     r["forward_axis"]="+X"
     r["material_profile"]="automotive_PBR_glTF"
