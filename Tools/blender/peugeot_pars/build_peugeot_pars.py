@@ -695,6 +695,18 @@ def ensure_gltf_exporter():
 def export_glb(path):
     ensure_gltf_exporter()
     root=bpy.data.objects[ROOT]
+
+    # glTF 2.0 stores triangle/line mesh primitives, not Blender curve objects.
+    # Convert only the export copy in the current scene after the editable BLEND
+    # has been saved, preserving editable curve sources in the .blend file.
+    curve_objects=[obj for obj in root.children_recursive if obj.type=="CURVE"]
+    if curve_objects:
+      bpy.ops.object.select_all(action="DESELECT")
+      for obj in curve_objects:
+        obj.select_set(True)
+      bpy.context.view_layer.objects.active=curve_objects[0]
+      bpy.ops.object.convert(target="MESH")
+
     objects=[root]+list(root.children_recursive)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objects:
@@ -760,7 +772,9 @@ def validate_glb(path):
       raise RuntimeError("GLB is missing nodes, meshes or materials")
     node_names={n.get("name","") for n in nodes}
     required={"PARS_SPORT_ROOT","GLASS_Windshield","GLASS_RearScreen",
-              "MIRROR_Optic_-1","MIRROR_Optic_1"}
+              "MIRROR_Optic_-1","MIRROR_Optic_1",
+              "CABIN_PILLAR_A_1","CABIN_PILLAR_C_-1",
+              "WHEEL_FRONT_LEFT_TREAD_DETAIL","TRIM_WheelArch_1_F"}
     missing=required-node_names
     if missing:
       raise RuntimeError("GLB is missing required nodes: "+", ".join(sorted(missing)))
