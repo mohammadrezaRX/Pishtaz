@@ -23,18 +23,44 @@ var _orbit_pitch: float = 0.12
 var _look_input := Vector2.ZERO
 var _initialized: bool = false
 var _last_velocity := Vector3.ZERO
+var _filtered_acceleration := Vector3.ZERO
+var _physics_velocity_initialized := false
 var _camera_roll: float = 0.0
 
 func set_target(value: Node3D) -> void:
 	target = value
 	_initialized = false
 	_last_velocity = Vector3.ZERO
+	_filtered_acceleration = Vector3.ZERO
+	_physics_velocity_initialized = false
 	_camera_roll = 0.0
+	if is_instance_valid(target):
+		target.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 
 func _ready() -> void:
 	current = true
 	near = 0.1
 	far = 480.0
+	# The camera is updated per rendered frame; interpolate only its physics target.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if is_instance_valid(target):
+		target.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(target) or delta <= 0.0 or not (target is RigidBody3D):
+		return
+	var body := target as RigidBody3D
+	var current_velocity := body.linear_velocity
+	if _physics_velocity_initialized:
+		var raw_acceleration := (current_velocity - _last_velocity) / delta
+		raw_acceleration = raw_acceleration.limit_length(28.0)
+		var acceleration_weight := 1.0 - exp(-7.0 * delta)
+		_filtered_acceleration = _filtered_acceleration.lerp(raw_acceleration, acceleration_weight)
+	else:
+		_filtered_acceleration = Vector3.ZERO
+		_physics_velocity_initialized = true
+	_last_velocity = current_velocity
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(target) or delta <= 0.0:
@@ -47,8 +73,11 @@ func _process(delta: float) -> void:
 		body_velocity = body.linear_velocity
 		body_angular_velocity = body.angular_velocity
 
+	# Raw global_transform changes only at physics ticks, which makes the camera step.
+	var target_transform := target.get_global_transform_interpolated()
+	var target_position := target_transform.origin
 	var up := Vector3.UP
-	var body_forward := -target.global_transform.basis.z
+	var body_forward := -target_transform.basis.z
 	body_forward.y = 0.0
 	if body_forward.length_squared() < 0.001:
 		body_forward = Vector3.FORWARD
@@ -67,11 +96,9 @@ func _process(delta: float) -> void:
 	_orbit_pitch = clampf(_orbit_pitch + _look_input.y * delta * 1.0, -0.10, 0.52)
 	camera_forward = camera_forward.rotated(up, _orbit_yaw)
 
-	var world_acceleration := Vector3.ZERO
-	if _initialized:
-		world_acceleration = (body_velocity - _last_velocity) / maxf(delta, 0.0001)
-	_last_velocity = body_velocity
-	var body_right := target.global_transform.basis.x
+	# Acceleration is sampled on fixed physics ticks, not differentiated at render FPS.
+	var world_acceleration := _filtered_acceleration
+	var body_right := target_transform.basis.x
 	body_right.y = 0.0
 	if body_right.length_squared() < 0.001:
 		body_right = camera_forward.cross(up)
@@ -84,9 +111,9 @@ func _process(delta: float) -> void:
 	var height := base_height + speed_ratio * 0.45 - maxf(-surge, 0.0) * 0.10
 	var pitch_height := tan(_orbit_pitch) * distance * 0.38
 	var look_ahead := look_ahead_distance + speed_ratio * look_ahead_speed_gain
-	var look_target := target.global_position + up * target_height + body_forward * look_ahead
+	var look_target := target_position + up * target_height + body_forward * look_ahead
 	look_target += body_right * clampf(lateral_acceleration * lateral_look_gain, -0.9, 0.9)
-	var desired_position := target.global_position - camera_forward * distance + up * (height + pitch_height)
+	var desired_position := target_position - camera_forward * distance + up * (height + pitch_height)
 
 	var query := PhysicsRayQueryParameters3D.create(look_target, desired_position)
 	query.collision_mask = collision_mask

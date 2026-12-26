@@ -136,6 +136,13 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("CAMERA_AUDIT_PASS velocity_aware=true look_ahead=true dynamic_fov=true smooth_roll=true")
 
+	var camera_script := load("res://scripts/Vehicle/Camera/ChaseCamera.gd") as Script
+	if camera_script == null or not camera_script.source_code.contains("get_global_transform_interpolated()") or not camera_script.source_code.contains("func _physics_process(delta: float) -> void:"):
+		push_error("CAMERA_INTERPOLATION_AUDIT_FAIL camera must follow interpolated physics transforms and sample acceleration on physics ticks.")
+		failed = true
+	else:
+		print("CAMERA_INTERPOLATION_AUDIT_PASS interpolated_target=true physics_sampled_acceleration=true")
+
 	var world_environment := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_environment == null or world_environment.environment == null:
 		push_error("LIGHTING_AUDIT_FAIL WorldEnvironment is missing.")
