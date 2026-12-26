@@ -188,7 +188,7 @@ def build_wheels(m):
         bpy.ops.mesh.primitive_torus_add(major_segments=64,minor_segments=20,location=(x,y,WHEEL_Z),
           major_radius=.265,minor_radius=.070,rotation=(math.pi/2,0,0))
         tire=bpy.context.object; tire.name="Tire_"+axle+"_"+side; assign(tire,m["tire"])
-        tire.parent=pivot; tire["component"]="separate_tire"
+        tire.parent=pivot; tire.matrix_parent_inverse=pivot.matrix_world.inverted(); tire["component"]="separate_tire"
         cylinder_y("Wheel_Center_"+axle+"_"+side,(x,y+(-.075 if y<0 else .075),WHEEL_Z),.19,.035,m["silver"])
         cylinder_y("Wheel_Hub_"+axle+"_"+side,(x,y+(-.097 if y<0 else .097),WHEEL_Z),.065,.025,m["dark"])
 
