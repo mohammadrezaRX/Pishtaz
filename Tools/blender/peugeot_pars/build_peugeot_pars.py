@@ -382,8 +382,12 @@ def create_panels(m):
       # Real mirror optic is a distinct reflective piece, not just a painted shell.
       cube("MIRROR_Stem_"+str(side),(.72,side*.88,1.12),(.12,.09,.045),m["black"],.02)
       sphere("MIRROR_Housing_"+str(side),(.78,side*.96,1.15),(.13,.085,.065),m["paint"])
-      mirror_pts=[(.72,side*1.045,1.115),(.86,side*1.045,1.115),
-                  (.86,side*1.045,1.183),(.72,side*1.045,1.183)]
+      # Mirror glass is angled to face rearward as well as outward.
+      mx,my,mz=.835,side*1.015,1.15
+      ux,uy=.058,side*.040
+      vz=.034
+      mirror_pts=[(mx-ux,my-uy,mz-vz),(mx+ux,my+uy,mz-vz),
+                  (mx+ux,my+uy,mz+vz),(mx-ux,my-uy,mz+vz)]
       if side>0:
         mirror_pts.reverse()
       glazing("MIRROR_Optic_"+str(side),mirror_pts,m["mirror_glass"],.002)
@@ -473,7 +477,7 @@ def create_tread_detail(name, pivot, material):
     return obj
 
 def create_wheel(name,x,side,m,front):
-    y=side*.78; z=WHEEL_Z
+    y=side*abs(WHEEL_Y[1]); z=WHEEL_Z
     pivot=bpy.data.objects.new(name+"_PIVOT",None); bpy.context.collection.objects.link(pivot)
     pivot.location=(x,y,z); pivot.empty_display_type="CIRCLE"; pivot.empty_display_size=.18; parent(pivot)
     tire=create_tire_mesh(name+"_TIRE",m["rubber"])
