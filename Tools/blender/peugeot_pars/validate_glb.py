@@ -91,6 +91,10 @@ def validate(document, binary_chunk: bytes, file_size: int):
         "WHEEL_FRONT_RIGHT_TIRE",
         "WHEEL_REAR_LEFT_TIRE",
         "WHEEL_REAR_RIGHT_TIRE",
+        "CABIN_PILLAR_A_1",
+        "CABIN_PILLAR_C_-1",
+        "WHEEL_FRONT_LEFT_TREAD_DETAIL",
+        "TRIM_WheelArch_1_F",
     }
     missing = sorted(required - names)
     if missing:
