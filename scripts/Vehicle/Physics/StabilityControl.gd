@@ -1,11 +1,46 @@
 extends RefCounted
 class_name VehicleStabilityControl
 
-func get_yaw_correction_torque(chassis: RigidBody3D, steering_angle: float, forward_speed: float, config: VehicleConfig, grounded_wheels: int) -> Vector3:
-	if not config.stability_control_enabled or grounded_wheels < 2 or absf(forward_speed) < 4.0:
-		return Vector3.ZERO
-	var up := chassis.global_transform.basis.y.normalized()
-	var expected := -forward_speed * tan(steering_angle) / maxf(config.wheelbase, 0.1)
-	var actual := chassis.angular_velocity.dot(up)
-	var correction := clampf((expected - actual) * config.stability_yaw_gain, -2200.0, 2200.0)
-	return up * correction
+# Selective braking creates a correcting yaw moment through tyre forces.
+# Positive steering in this project corresponds to a negative yaw rate (right turn).
+func get_selective_brake_torques(
+	expected_yaw_rate: float,
+	actual_yaw_rate: float,
+	rear_slip_angle: float,
+	handbrake_input: float,
+	config: VehicleConfig,
+	grounded_wheels: int
+) -> Array[float]:
+	var result: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	if not config.stability_control_enabled or not config.rear_slip_control_enabled or grounded_wheels < 3:
+		return result
+	if absf(expected_yaw_rate) < config.esc_yaw_rate_threshold:
+		return result
+	# Handbrake slip is intentional; ESC must not fight the driver's rear-axle input.
+	if handbrake_input >= config.esc_handbrake_override_threshold:
+		return result
+
+	var yaw_error := expected_yaw_rate - actual_yaw_rate
+	var oversteer := (
+		absf(actual_yaw_rate) > absf(expected_yaw_rate) + config.esc_yaw_rate_threshold
+		or (
+			absf(rear_slip_angle) > config.rear_slip_angle_threshold
+			and signf(actual_yaw_rate) == signf(expected_yaw_rate)
+		)
+	)
+	var understeer := (
+		signf(actual_yaw_rate) == signf(expected_yaw_rate)
+		and absf(actual_yaw_rate) + config.esc_yaw_rate_threshold < absf(expected_yaw_rate)
+	)
+	var wheel_index := -1
+	if oversteer:
+		# Brake the outside front wheel to oppose excessive yaw.
+		wheel_index = 0 if expected_yaw_rate < 0.0 else 1
+	elif understeer:
+		# Brake the inside rear wheel to help the car rotate into the requested turn.
+		wheel_index = 3 if expected_yaw_rate < 0.0 else 2
+	if wheel_index >= 0:
+		var slip_excess := maxf(0.0, absf(rear_slip_angle) - config.rear_slip_angle_threshold)
+		var requested := absf(yaw_error) * config.esc_yaw_gain + slip_excess * config.esc_yaw_gain * 0.35
+		result[wheel_index] = clampf(requested, 0.0, config.esc_max_brake_torque)
+	return result

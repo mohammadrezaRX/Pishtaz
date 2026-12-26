@@ -20,29 +20,51 @@ var _steering_input := 0.0
 var _throttle_input := 0.0
 var _brake_input := 0.0
 var _handbrake_input := 0.0
+var _handbrake_state := 0.0
+var _clutch_input := 0.0
 var _reverse_input := false
 var _steering_angle := 0.0
 var _grounded_count := 0
 var _abs_active := false
 var _tcs_active := false
+var _esc_active := false
+var _esc_wheel_index := -1
 var _vehicle_speed := 0.0
 var _aero_drag := 0.0
+var _front_normal_load := 0.0
+var _rear_normal_load := 0.0
+var _left_normal_load := 0.0
+var _right_normal_load := 0.0
+var _longitudinal_acceleration := 0.0
+var _lateral_acceleration := 0.0
+var _previous_linear_velocity := Vector3.ZERO
+var _has_previous_velocity := false
 
 func configure(owner: RigidBody3D, vehicle_config: VehicleConfig) -> void:
 	chassis = owner
 	config = vehicle_config
 	_wheels.clear()
-	for i in range(config.wheel_positions.size()):
+	for i in range(4):
 		var wheel := VehicleWheelState.new()
 		wheel.index = i
 		wheel.suspension_length = config.suspension_rest_length
 		_wheels.append(wheel)
+	_previous_linear_velocity = chassis.linear_velocity
+	_has_previous_velocity = false
 
-func set_inputs(steering: float, throttle: float, brake: float, handbrake: float = 0.0, reverse: bool = false) -> void:
+func set_inputs(
+	steering: float,
+	throttle: float,
+	brake: float,
+	handbrake: float = 0.0,
+	reverse: bool = false,
+	clutch: float = 0.0
+) -> void:
 	_steering_input = clampf(steering, -1.0, 1.0)
 	_throttle_input = clampf(throttle, 0.0, 1.0)
 	_brake_input = clampf(brake, 0.0, 1.0)
 	_handbrake_input = clampf(handbrake, 0.0, 1.0)
+	_clutch_input = clampf(clutch, 0.0, 1.0)
 	_reverse_input = reverse
 
 func _physics_process(delta: float) -> void:
@@ -54,12 +76,16 @@ func _simulate_vehicle(delta: float) -> void:
 	var basis := chassis.global_transform.basis.orthonormalized()
 	var forward := -basis.z.normalized()
 	var up := basis.y.normalized()
+	var right := forward.cross(up).normalized()
 	var forward_speed := chassis.linear_velocity.dot(forward)
 	_vehicle_speed = chassis.linear_velocity.length()
 	_grounded_count = 0
 	_abs_active = false
 	_tcs_active = false
+	_esc_active = false
+	_esc_wheel_index = -1
 
+	# Four independent spring/damper probes; anti-roll forces act on each axle.
 	for wheel in _wheels:
 		var was_grounded := wheel.is_grounded
 		_suspension.update_wheel(chassis, config, wheel, delta)
@@ -67,7 +93,9 @@ func _simulate_vehicle(delta: float) -> void:
 		if wheel.is_grounded:
 			_grounded_count += 1
 	_apply_anti_roll_bars(up)
+	_update_dynamic_wheel_loads(delta, forward, right)
 
+	# Drivetrain layout is selected per vehicle resource (FWD, RWD or AWD).
 	var driven := _differential.get_driven_wheel_indices(config)
 	var average_omega := 0.0
 	var driven_count := 0
@@ -78,26 +106,57 @@ func _simulate_vehicle(delta: float) -> void:
 	if driven_count > 0:
 		average_omega /= float(driven_count)
 
-	_transmission.select_reverse(_reverse_input, forward_speed)
+	_clutch.update(forward_speed, config, delta, 1.0 - _clutch_input)
+	_transmission.select_reverse(_reverse_input, forward_speed, _clutch.engagement, config)
 	_transmission.update(_engine.rpm, delta, config, _throttle_input)
 	var gear_ratio := _transmission.get_ratio(config)
-	_clutch.update(forward_speed, config, delta)
 	_engine.set_gear_ratio(gear_ratio)
 	_engine.update(_throttle_input, average_omega, _clutch.engagement, config, delta)
 	var clutch_torque := _clutch.transmit_torque(_engine.output_torque, config)
 	var total_torque := clutch_torque * gear_ratio * config.final_drive * config.drivetrain_efficiency * _transmission.get_torque_scale(config)
 	var axle_torques := _differential.distribute_torque(total_torque, config)
 
+	# Speed-sensitive steering and Ackermann angles are computed from the same
+	# smoothed steering command used by stability control.
 	var speed_ratio := clampf(absf(forward_speed) / maxf(config.steering_speed_reference, 1.0), 0.0, 1.0)
 	var max_steer := lerpf(config.max_steering_angle, config.high_speed_steering_angle, speed_ratio)
 	_steering_angle = move_toward(_steering_angle, _steering_input * max_steer, config.steering_response * delta)
-	var steering_angles := _steering.get_wheel_angles(_steering_input, forward_speed, config)
+	var smoothed_input := _steering_angle / maxf(max_steer, 0.001)
+	var steering_angles := _steering.get_wheel_angles(smoothed_input, forward_speed, config)
+
+	# ESC applies selective wheel braking rather than an artificial yaw torque.
+	var rear_slip_angle := (_wheels[2].filtered_slip_angle + _wheels[3].filtered_slip_angle) * 0.5
+	var expected_yaw_rate := -forward_speed * tan(_steering_angle) / maxf(config.wheelbase, 0.1)
+	var actual_yaw_rate := chassis.angular_velocity.dot(up)
+	var esc_brakes := _stability.get_selective_brake_torques(
+		expected_yaw_rate,
+		actual_yaw_rate,
+		rear_slip_angle,
+		_handbrake_state,
+		config,
+		_grounded_count
+	)
+	for i in range(4):
+		if esc_brakes[i] > 0.0 and _wheels[i].is_grounded:
+			_esc_active = true
+			_esc_wheel_index = i
+			_wheels[i].esc_active = true
+	_handbrake_state = move_toward(
+		_handbrake_state,
+		_handbrake_input,
+		(config.handbrake_apply_rate if _handbrake_input > _handbrake_state else config.handbrake_release_rate) * delta
+	)
 
 	for wheel in _wheels:
 		wheel.drive_torque = axle_torques[wheel.index]
 		wheel.abs_active = false
 		wheel.tcs_active = false
-		var requested_brake := _brakes.get_wheel_brake_torque(_brake_input, _handbrake_input, wheel.index, config)
+		wheel.esc_active = esc_brakes[wheel.index] > 0.0
+		var brake_split := _brakes.get_wheel_brake_torques(
+			_brake_input, _handbrake_state, wheel.index, config
+		)
+		var requested_service_brake := brake_split.x + esc_brakes[wheel.index]
+		var requested_handbrake := brake_split.y
 
 		if not wheel.is_grounded:
 			wheel.slip_ratio = 0.0
@@ -108,7 +167,10 @@ func _simulate_vehicle(delta: float) -> void:
 			wheel.longitudinal_force = 0.0
 			wheel.lateral_force = 0.0
 			wheel.steer_angle = steering_angles[wheel.index] if wheel.index < 2 else 0.0
-			_integrate_wheel_rotation(wheel, wheel.drive_torque, requested_brake, 0.0, 0.0, delta)
+			wheel.service_brake_torque = requested_service_brake
+			wheel.handbrake_torque = requested_handbrake
+			wheel.brake_torque = requested_service_brake + requested_handbrake
+			_integrate_wheel_rotation(wheel, wheel.drive_torque, wheel.brake_torque, 0.0, 0.0, delta)
 			continue
 
 		wheel.steer_angle = steering_angles[wheel.index] if wheel.index < 2 else 0.0
@@ -124,30 +186,29 @@ func _simulate_vehicle(delta: float) -> void:
 		var vy := point_velocity.dot(wheel_right)
 		wheel.longitudinal_speed = vx
 		wheel.lateral_speed = vy
-		# When a wheel regains contact, initialise it at the local road speed
-		# rather than injecting a one-frame locked-wheel impulse into the chassis.
+
+		# Re-contact starts at road speed; no artificial locked-wheel impulse.
 		if wheel.just_landed:
 			wheel.angular_velocity = vx / maxf(config.wheel_radius, 0.01)
 			wheel.filtered_slip_ratio = 0.0
 			wheel.filtered_slip_angle = 0.0
 			wheel.just_landed = false
+
 		var wheel_surface_speed := wheel.angular_velocity * config.wheel_radius
 		var slip_denominator := maxf(maxf(absf(vx), absf(wheel_surface_speed)), config.tire_slip_reference_speed)
 		wheel.slip_ratio = clampf((wheel_surface_speed - vx) / slip_denominator, -3.0, 3.0)
 		wheel.slip_angle = clampf(atan2(vy, maxf(absf(vx), 1.0)), -1.2, 1.2)
-		# Tyre carcass forces build over a finite relaxation distance. Filtering slip
-		# prevents stiff Pacejka forces from flipping wheel speed at the physics tick.
+
+		# Tyre carcass relaxation distance prevents instantaneous peak-force jumps.
 		var relaxation_speed := maxf(absf(vx), config.tire_slip_reference_speed)
-		var relaxation_factor := 1.0 - exp(
-			-relaxation_speed * delta / maxf(config.tire_relaxation_length, 0.05)
+		var relaxation_factor := 1.0 - exp(-relaxation_speed * delta / maxf(config.tire_relaxation_length, 0.05))
+		wheel.filtered_slip_ratio = lerpf(wheel.filtered_slip_ratio, wheel.slip_ratio, relaxation_factor)
+		wheel.filtered_slip_angle = lerpf(wheel.filtered_slip_angle, wheel.slip_angle, relaxation_factor)
+		wheel.brake_slip = clampf(
+			(absf(vx) - absf(wheel_surface_speed)) / maxf(absf(vx), config.tire_slip_reference_speed),
+			0.0,
+			1.0
 		)
-		wheel.filtered_slip_ratio = lerpf(
-			wheel.filtered_slip_ratio, wheel.slip_ratio, relaxation_factor
-		)
-		wheel.filtered_slip_angle = lerpf(
-			wheel.filtered_slip_angle, wheel.slip_angle, relaxation_factor
-		)
-		wheel.brake_slip = clampf((absf(vx) - absf(wheel_surface_speed)) / maxf(absf(vx), config.tire_slip_reference_speed), 0.0, 1.0)
 
 		var applied_drive := wheel.drive_torque
 		if _throttle_input > 0.02 and absf(applied_drive) > 1.0:
@@ -158,27 +219,81 @@ func _simulate_vehicle(delta: float) -> void:
 		_tcs_active = _tcs_active or wheel.tcs_active
 
 		var abs_scale := _abs.brake_scale(wheel.brake_slip, config)
-		wheel.abs_active = abs_scale < 0.995
+		wheel.abs_active = abs_scale < 0.995 and requested_service_brake > 0.0
 		_abs_active = _abs_active or wheel.abs_active
-		wheel.brake_torque = requested_brake * abs_scale
+		wheel.service_brake_torque = requested_service_brake * abs_scale
+		var handbrake_abs_scale := abs_scale if config.abs_handbrake_enabled else 1.0
+		wheel.handbrake_torque = requested_handbrake * handbrake_abs_scale
+		wheel.brake_torque = wheel.service_brake_torque + wheel.handbrake_torque
 
-		var tire_force := _tyres.calculate_forces(wheel.filtered_slip_ratio, wheel.filtered_slip_angle, wheel.normal_load, config, wheel.surface_friction_scale)
+		var tire_force := _tyres.calculate_forces(
+			wheel.filtered_slip_ratio,
+			wheel.filtered_slip_angle,
+			wheel.normal_load,
+			config,
+			wheel.surface_friction_scale
+		)
 		wheel.longitudinal_force = tire_force.x
 		wheel.lateral_force = tire_force.y
 		var force := wheel_forward * tire_force.x + wheel_right * tire_force.y
 		chassis.apply_force(force, wheel.contact_position - chassis.global_position)
 		_integrate_wheel_rotation(
-			wheel, applied_drive, wheel.brake_torque,
+			wheel,
+			applied_drive,
+			wheel.brake_torque,
 			tire_force.x * config.wheel_radius,
 			config.rolling_resistance * wheel.normal_load * config.wheel_radius,
-			delta, vx
+			delta,
+			vx
 		)
 
 	_apply_aerodynamics(up)
-	if config.stability_control_enabled:
-		var correction := _stability.get_yaw_correction_torque(chassis, _steering_angle, forward_speed, config, _grounded_count)
-		if correction.length_squared() > 0.0:
-			chassis.apply_torque(correction)
+
+func _update_dynamic_wheel_loads(delta: float, forward: Vector3, right: Vector3) -> void:
+	if not _has_previous_velocity:
+		_previous_linear_velocity = chassis.linear_velocity
+		_has_previous_velocity = true
+		_longitudinal_acceleration = 0.0
+		_lateral_acceleration = 0.0
+	else:
+		var acceleration := (chassis.linear_velocity - _previous_linear_velocity) / maxf(delta, 0.0001)
+		_longitudinal_acceleration = clampf(acceleration.dot(forward), -18.0, 18.0)
+		_lateral_acceleration = clampf(acceleration.dot(right), -15.0, 15.0)
+		_previous_linear_velocity = chassis.linear_velocity
+
+	var gravity_strength := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+	var total_normal_load := config.mass * gravity_strength + _calculate_downforce()
+	var longitudinal_transfer := config.mass * _longitudinal_acceleration * config.center_of_mass_height / maxf(config.wheelbase, 0.1)
+	var front_load := total_normal_load * config.static_front_weight_fraction - longitudinal_transfer
+	front_load = clampf(front_load, 0.0, total_normal_load)
+	var rear_load := total_normal_load - front_load
+
+	var lateral_transfer := config.mass * _lateral_acceleration * config.center_of_mass_height / maxf(config.track_width, 0.1)
+	var front_lateral_transfer := lateral_transfer * config.front_roll_stiffness_fraction
+	var rear_lateral_transfer := lateral_transfer - front_lateral_transfer
+	var loads: Array[float] = [
+		front_load * 0.5 - front_lateral_transfer,
+		front_load * 0.5 + front_lateral_transfer,
+		rear_load * 0.5 - rear_lateral_transfer,
+		rear_load * 0.5 + rear_lateral_transfer
+	]
+	var supported_load := 0.0
+	for i in range(4):
+		if _wheels[i].is_grounded:
+			loads[i] = maxf(loads[i], 0.0)
+			supported_load += loads[i]
+		else:
+			loads[i] = 0.0
+	if supported_load > 0.01:
+		var support_scale := total_normal_load / supported_load
+		for i in range(4):
+			loads[i] *= support_scale
+	for i in range(4):
+		_wheels[i].normal_load = loads[i]
+	_front_normal_load = loads[0] + loads[1]
+	_rear_normal_load = loads[2] + loads[3]
+	_left_normal_load = loads[0] + loads[2]
+	_right_normal_load = loads[1] + loads[3]
 
 func _apply_anti_roll_bars(up: Vector3) -> void:
 	_apply_anti_roll_axle(0, 1, config.anti_roll_front, up)
@@ -195,8 +310,6 @@ func _apply_anti_roll_axle(left_index: int, right_index: int, stiffness: float, 
 		return
 	chassis.apply_force(-up * force, left.contact_position - chassis.global_position)
 	chassis.apply_force(up * force, right.contact_position - chassis.global_position)
-	left.normal_load = maxf(0.0, left.normal_load - force)
-	right.normal_load = maxf(0.0, right.normal_load + force)
 
 func _integrate_wheel_rotation(wheel: VehicleWheelState, drive_torque: float, brake_torque: float, tire_reaction: float, rolling_torque: float, delta: float, road_speed: float = 0.0) -> void:
 	var inertia := maxf(config.wheel_inertia, 0.1)
@@ -216,6 +329,10 @@ func _integrate_wheel_rotation(wheel: VehicleWheelState, drive_torque: float, br
 	wheel.angular_velocity = clampf(next_omega, -240.0, 240.0)
 	wheel.spin_angle = wrapf(wheel.spin_angle + wheel.angular_velocity * delta, -PI, PI)
 
+func _calculate_downforce() -> float:
+	var speed_sq := chassis.linear_velocity.length_squared()
+	return 0.5 * config.air_density * speed_sq * config.frontal_area * config.downforce_coefficient
+
 func _apply_aerodynamics(up: Vector3) -> void:
 	var velocity := chassis.linear_velocity
 	var speed_sq := velocity.length_squared()
@@ -229,21 +346,26 @@ func _apply_aerodynamics(up: Vector3) -> void:
 	if downforce > 0.0:
 		chassis.apply_central_force(-up * downforce)
 
-func shift_up() -> void:
-	_transmission.shift_up(config)
+func shift_up() -> bool:
+	return _transmission.shift_up(config, _clutch.engagement)
 
-func shift_down() -> void:
-	_transmission.shift_down(config)
+func shift_down() -> bool:
+	return _transmission.shift_down(config, _clutch.engagement)
 
 func get_debug_data() -> Dictionary:
 	var wheel_data: Array[Dictionary] = []
 	for wheel in _wheels:
 		wheel_data.append({
-			"index": wheel.index, "grounded": wheel.is_grounded,
-			"angular_velocity": wheel.angular_velocity, "spin_angle": wheel.spin_angle,
-			"slip_ratio": wheel.slip_ratio, "slip_angle": wheel.slip_angle,
-			"filtered_slip_ratio": wheel.filtered_slip_ratio, "filtered_slip_angle": wheel.filtered_slip_angle,
-			"brake_slip": wheel.brake_slip, "normal_load": wheel.normal_load,
+			"index": wheel.index,
+			"grounded": wheel.is_grounded,
+			"angular_velocity": wheel.angular_velocity,
+			"spin_angle": wheel.spin_angle,
+			"slip_ratio": wheel.slip_ratio,
+			"slip_angle": wheel.slip_angle,
+			"filtered_slip_ratio": wheel.filtered_slip_ratio,
+			"filtered_slip_angle": wheel.filtered_slip_angle,
+			"brake_slip": wheel.brake_slip,
+			"normal_load": wheel.normal_load,
 			"suspension_length": wheel.suspension_length,
 			"suspension_compression": wheel.suspension_compression,
 			"steer_angle": wheel.steer_angle,
@@ -251,18 +373,39 @@ func get_debug_data() -> Dictionary:
 			"lateral_force": wheel.lateral_force,
 			"longitudinal_speed": wheel.longitudinal_speed,
 			"lateral_speed": wheel.lateral_speed,
-			"drive_torque": wheel.drive_torque, "brake_torque": wheel.brake_torque,
-			"abs_active": wheel.abs_active, "tcs_active": wheel.tcs_active,
+			"drive_torque": wheel.drive_torque,
+			"brake_torque": wheel.brake_torque,
+			"service_brake_torque": wheel.service_brake_torque,
+			"handbrake_torque": wheel.handbrake_torque,
+			"esc_brake_torque": wheel.esc_brake_torque,
+			"abs_active": wheel.abs_active,
+			"tcs_active": wheel.tcs_active,
+			"esc_active": wheel.esc_active,
 			"surface_friction": wheel.surface_friction_scale
 		})
 	return {
-		"speed_mps": _vehicle_speed, "rpm": _engine.rpm,
+		"vehicle_id": config.vehicle_id,
+		"drive_type": config.drive_type,
+		"speed_mps": _vehicle_speed,
+		"rpm": _engine.rpm,
 		"engine_torque": _engine.output_torque,
 		"gear": -1 if _transmission.reverse_selected else _transmission.gear_index + 1,
 		"shift_remaining": _transmission.shift_remaining,
-		"grounded_wheels": _grounded_count, "steering_angle": _steering_angle,
+		"grounded_wheels": _grounded_count,
+		"steering_angle": _steering_angle,
 		"clutch_engagement": _clutch.engagement,
-		"abs_active": _abs_active, "tcs_active": _tcs_active,
+		"handbrake_state": _handbrake_state,
+		"front_normal_load": _front_normal_load,
+		"rear_normal_load": _rear_normal_load,
+		"left_normal_load": _left_normal_load,
+		"right_normal_load": _right_normal_load,
+		"longitudinal_acceleration": _longitudinal_acceleration,
+		"lateral_acceleration": _lateral_acceleration,
+		"abs_active": _abs_active,
+		"tcs_active": _tcs_active,
+		"esc_active": _esc_active,
+		"esc_wheel_index": _esc_wheel_index,
 		"stability_enabled": config.stability_control_enabled,
-		"aerodynamic_drag": _aero_drag, "wheels": wheel_data
+		"aerodynamic_drag": _aero_drag,
+		"wheels": wheel_data
 	}

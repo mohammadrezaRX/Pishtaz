@@ -23,9 +23,12 @@ var longitudinal_speed: float = 0.0
 var lateral_speed: float = 0.0
 var drive_torque: float = 0.0
 var brake_torque: float = 0.0
+var service_brake_torque: float = 0.0
+var handbrake_torque: float = 0.0
+var esc_brake_torque: float = 0.0
 var abs_active: bool = false
 var tcs_active: bool = false
-
+var esc_active: bool = false
 var just_landed: bool = false
 var filtered_slip_ratio: float = 0.0
 var filtered_slip_angle: float = 0.0

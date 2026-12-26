@@ -7,6 +7,10 @@ const TIRE_SCRIPT = preload("res://scripts/Vehicle/Physics/TireModel.gd")
 const ABS_SCRIPT = preload("res://scripts/Vehicle/Physics/ABS.gd")
 const TCS_SCRIPT = preload("res://scripts/Vehicle/Physics/TractionControl.gd")
 const CLUTCH_SCRIPT = preload("res://scripts/Vehicle/Physics/Clutch.gd")
+const ENGINE_SCRIPT = preload("res://scripts/Vehicle/Physics/Engine.gd")
+const TRANSMISSION_SCRIPT = preload("res://scripts/Vehicle/Physics/Transmission.gd")
+const STABILITY_SCRIPT = preload("res://scripts/Vehicle/Physics/StabilityControl.gd")
+const PARS_TU5_CONFIG = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 
 func _initialize() -> void:
 	call_deferred("_run_vehicle_test")
@@ -18,20 +22,52 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	var abs_system = ABS_SCRIPT.new()
 	var tcs = TCS_SCRIPT.new()
 	var clutch = CLUTCH_SCRIPT.new()
+	var engine = ENGINE_SCRIPT.new()
+	var transmission = TRANSMISSION_SCRIPT.new()
+	var stability = STABILITY_SCRIPT.new()
+
 	if differential.get_driven_wheel_indices(config) != [0, 1]:
-		push_error("Vehicle test failed: Peugeot baseline must use front-wheel drive.")
+		push_error("Vehicle test failed: selected Peugeot Pars profile must be FWD.")
 		return false
-	var front_service := brakes.get_wheel_brake_torque(1.0, 0.0, 0, config)
-	var rear_service := brakes.get_wheel_brake_torque(1.0, 0.0, 2, config)
-	var front_handbrake := brakes.get_wheel_brake_torque(0.0, 1.0, 0, config)
-	var rear_handbrake := brakes.get_wheel_brake_torque(0.0, 1.0, 2, config)
-	if front_service <= 0.0 or rear_service <= 0.0 or front_handbrake != 0.0 or rear_handbrake <= 0.0:
+	var rwd_config := VehicleConfig.new()
+	rwd_config.drive_type = 1
+	var awd_config := VehicleConfig.new()
+	awd_config.drive_type = 2
+	if differential.get_driven_wheel_indices(rwd_config) != [2, 3]:
+		push_error("Vehicle test failed: RWD layout is not independently configurable.")
+		return false
+	if differential.get_driven_wheel_indices(awd_config) != [0, 1, 2, 3]:
+		push_error("Vehicle test failed: AWD layout is not independently configurable.")
+		return false
+
+	if config.automatic_transmission or config.gear_ratios.size() != 5:
+		push_error("Vehicle test failed: Peugeot Pars TU5 profile must be five-speed manual.")
+		return false
+	if not is_equal_approx(engine.evaluate_torque(1.0, 4000.0, config), 142.0):
+		push_error("Vehicle test failed: TU5 torque curve must reproduce 142 Nm at 4000 rpm.")
+		return false
+
+	var locked_shift := transmission.shift_up(config, 1.0)
+	if locked_shift or transmission.gear_index != 0:
+		push_error("Vehicle test failed: manual transmission shifted without clutch disengagement.")
+		return false
+	var valid_shift := transmission.shift_up(config, 0.0)
+	if not valid_shift or transmission.gear_index != 1:
+		push_error("Vehicle test failed: manual shift was rejected with clutch disengaged.")
+		return false
+
+	var front_service := brakes.get_wheel_brake_torques(1.0, 0.0, 0, config)
+	var rear_service := brakes.get_wheel_brake_torques(1.0, 0.0, 2, config)
+	var front_handbrake := brakes.get_wheel_brake_torques(0.0, 1.0, 0, config)
+	var rear_handbrake := brakes.get_wheel_brake_torques(0.0, 1.0, 2, config)
+	if front_service.x <= 0.0 or rear_service.x <= 0.0 or front_handbrake.y != 0.0 or rear_handbrake.y <= 0.0:
 		push_error("Vehicle test failed: service brake / rear handbrake axle split is invalid.")
 		return false
-	var dry: Vector2 = tyre.calculate_forces(0.22, 0.12, 3600.0, config, 1.0)
-	var wet: Vector2 = tyre.calculate_forces(0.22, 0.12, 3600.0, config, 0.45)
-	if dry.length() <= wet.length() or dry.length() > config.tire_peak_friction * 3600.0 * 1.02:
-		push_error("Vehicle test failed: tyre friction envelope is invalid.")
+
+	var dry: Vector2 = tyre.calculate_forces(0.22, 0.12, 2900.0, config, 1.0)
+	var wet: Vector2 = tyre.calculate_forces(0.22, 0.12, 2900.0, config, 0.45)
+	if dry.length() <= wet.length() or dry.length() > config.tire_peak_friction * 2900.0 * 1.02:
+		push_error("Vehicle test failed: combined-slip tyre friction envelope is invalid.")
 		return false
 	if abs_system.brake_scale(0.65, config) >= 1.0 or abs_system.brake_scale(0.0, config) != 1.0:
 		push_error("Vehicle test failed: ABS lock-slip modulation is invalid.")
@@ -39,20 +75,38 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if tcs.torque_scale(0.75, config) >= 1.0 or tcs.torque_scale(0.0, config) != 1.0:
 		push_error("Vehicle test failed: TCS torque modulation is invalid.")
 		return false
+
 	clutch.update(0.0, config, 0.1)
 	var launch: float = clutch.engagement
 	clutch.update(8.0, config, 0.5)
 	if launch <= 0.0 or clutch.engagement <= launch:
 		push_error("Vehicle test failed: clutch engagement progression is invalid.")
 		return false
-	print("VEHICLE_STATIC_SYSTEMS_PASS drivetrain=FWD brakes=all_wheels handbrake=rear tyres=combined_slip ABS=TCS=active")
+
+	# Oversteer on a right-hand turn brakes the outside front-left wheel.
+	var oversteer_brakes: Array[float] = stability.get_selective_brake_torques(-0.5, -1.0, 0.35, 0.0, config, 4)
+	if oversteer_brakes[0] <= 0.0 or oversteer_brakes[1] > 0.0 or oversteer_brakes[2] > 0.0 or oversteer_brakes[3] > 0.0:
+		push_error("Vehicle test failed: ESC oversteer wheel selection is invalid.")
+		return false
+	# Understeer in the same turn brakes the inside rear-right wheel.
+	var understeer_brakes: Array[float] = stability.get_selective_brake_torques(-0.5, -0.1, 0.04, 0.0, config, 4)
+	if understeer_brakes[3] <= 0.0:
+		push_error("Vehicle test failed: ESC understeer wheel selection is invalid.")
+		return false
+	var handbrake_override: Array[float] = stability.get_selective_brake_torques(-0.5, -1.0, 0.35, 1.0, config, 4)
+	if handbrake_override[0] != 0.0 or handbrake_override[1] != 0.0 or handbrake_override[2] != 0.0 or handbrake_override[3] != 0.0:
+		push_error("Vehicle test failed: ESC is fighting intentional handbrake input.")
+		return false
+
+	print("VEHICLE_STATIC_SYSTEMS_PASS profiles=FWD_RWD_AWD engine_curve=TU5_142Nm gearbox=manual_5MT ESC=selective ABS=TCS=combined_slip")
 	return true
 
 func _run_vehicle_test() -> void:
-	var config := load("res://scripts/Vehicle/Configs/default_vehicle.tres") as VehicleConfig
+	var config: VehicleConfig = PARS_TU5_CONFIG
 	if config == null or not _check_static_systems(config):
 		quit(1)
 		return
+
 	var world := Node3D.new()
 	world.name = "VehiclePhysicsTestWorld"
 	root.add_child(world)
@@ -66,6 +120,7 @@ func _run_vehicle_test() -> void:
 	floor.add_child(floor_shape)
 	floor.position.y = -0.1
 	world.add_child(floor)
+
 	var vehicle := RigidBody3D.new()
 	vehicle.name = "PhysicsTestVehicle"
 	vehicle.set_script(VEHICLE_SCRIPT)
@@ -76,6 +131,7 @@ func _run_vehicle_test() -> void:
 	chassis_shape.shape = chassis_box
 	vehicle.add_child(chassis_shape)
 	world.add_child(vehicle)
+
 	for i in range(180):
 		await physics_frame
 	var resting: Dictionary = vehicle.call("get_physics_debug_data")
@@ -84,54 +140,76 @@ func _run_vehicle_test() -> void:
 		push_error("Vehicle test failed: expected four grounded tyres, got %d." % grounded)
 		quit(1)
 		return
+	var resting_wheels: Array = resting.get("wheels", [])
 	var total_load := 0.0
-	for wheel in resting.get("wheels", []):
+	for wheel in resting_wheels:
 		total_load += float(wheel.get("normal_load", 0.0))
 	var weight := config.mass * float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
-	if total_load < weight * 0.55 or total_load > weight * 1.55:
-		push_error("Vehicle test failed: spring loads %.0fN do not balance weight %.0fN." % [total_load, weight])
+	if total_load < weight * 0.95 or total_load > weight * 1.05:
+		push_error("Vehicle test failed: dynamic normal load %.0fN does not match vehicle weight %.0fN." % [total_load, weight])
 		quit(1)
 		return
+	var static_front := float(resting.get("front_normal_load", 0.0))
+	var static_rear := float(resting.get("rear_normal_load", 0.0))
+	if static_front <= static_rear or absf(static_front / maxf(total_load, 1.0) - config.static_front_weight_fraction) > 0.03:
+		push_error("Vehicle test failed: static axle load distribution does not match the selected profile.")
+		quit(1)
+		return
+
 	vehicle.call("set_touch_input", 0.0, 0.75, 0.0)
 	for i in range(180):
 		await physics_frame
-	var sample: Dictionary = vehicle.call("get_physics_debug_data")
-	print("PROPULSION_SAMPLE speed=%.2fkmh velocity=%s angular=%s rpm=%.0f torque=%.1fNm clutch=%.2f gear=%s" % [
-		float(vehicle.call("get_speed_kmh")), str(vehicle.linear_velocity),
-		str(vehicle.angular_velocity), float(sample.get("rpm", 0.0)),
-		float(sample.get("engine_torque", 0.0)), float(sample.get("clutch_engagement", 0.0)),
-		str(sample.get("gear", "-"))
-	])
-	for wheel in sample.get("wheels", []):
-		print("PROPULSION_WHEEL index=%d omega=%.2f vx=%.2fmps slip=%.3f load=%.0fN drive=%.1fNm tire=%.1fN" % [
-			int(wheel.get("index", 0)), float(wheel.get("angular_velocity", 0.0)),
-			float(wheel.get("longitudinal_speed", 0.0)),
-			float(wheel.get("slip_ratio", 0.0)), float(wheel.get("normal_load", 0.0)),
-			float(wheel.get("drive_torque", 0.0)), float(wheel.get("longitudinal_force", 0.0))
-		])
-	for i in range(60):
+	var accelerating: Dictionary = vehicle.call("get_physics_debug_data")
+	var accel_front := float(accelerating.get("front_normal_load", 0.0))
+	var accel_rear := float(accelerating.get("rear_normal_load", 0.0))
+	if accel_front >= static_front - 10.0 or accel_rear <= static_rear + 10.0:
+		push_error("Vehicle test failed: acceleration did not transfer load rearward.")
+		quit(1)
+		return
+
+	var acceleration_left := float(accelerating.get("left_normal_load", 0.0))
+	var acceleration_right := float(accelerating.get("right_normal_load", 0.0))
+	vehicle.call("set_touch_input", 0.65, 0.35, 0.0)
+	for i in range(50):
 		await physics_frame
-	var accelerated := float(vehicle.call("get_speed_kmh"))
-	var distance := 40.0 - vehicle.global_position.z
-	if accelerated < 8.0 or distance < 0.5:
-		push_error("Vehicle test failed: propulsion %.2f km/h over %.2fm." % [accelerated, distance])
+	var cornering: Dictionary = vehicle.call("get_physics_debug_data")
+	var cornering_side_delta := absf(
+		float(cornering.get("left_normal_load", 0.0))
+		- float(cornering.get("right_normal_load", 0.0))
+	)
+	if absf(float(cornering.get("lateral_acceleration", 0.0))) < 0.05 and cornering_side_delta < 5.0:
+		push_error("Vehicle test failed: cornering did not produce measurable lateral load transfer.")
 		quit(1)
 		return
-	var moving: Dictionary = vehicle.call("get_physics_debug_data")
-	var wheels: Array = moving.get("wheels", [])
-	var front_torque := float(wheels[0].get("drive_torque", 0.0)) + float(wheels[1].get("drive_torque", 0.0))
-	var rear_torque := float(wheels[2].get("drive_torque", 0.0)) + float(wheels[3].get("drive_torque", 0.0))
-	if front_torque <= 0.0 or absf(rear_torque) > 0.01:
-		push_error("Vehicle test failed: engine torque is not routed to the front axle.")
-		quit(1)
-		return
+
 	vehicle.call("set_touch_input", 0.0, 0.0, 1.0)
-	for i in range(120):
+	for i in range(24):
+		await physics_frame
+	var braking: Dictionary = vehicle.call("get_physics_debug_data")
+	if float(braking.get("front_normal_load", 0.0)) <= float(cornering.get("front_normal_load", 0.0)):
+		push_error("Vehicle test failed: braking did not transfer load forward.")
+		quit(1)
+		return
+	for i in range(96):
 		await physics_frame
 	var stopped_speed := float(vehicle.call("get_speed_kmh"))
-	if stopped_speed >= accelerated:
+	if stopped_speed >= float(accelerating.get("speed_mps", 0.0)) * 3.6:
 		push_error("Vehicle test failed: service brakes did not reduce speed.")
 		quit(1)
 		return
-	print("VEHICLE_PHYSICS_TEST_PASS grounded=%d spring_load=%.0fN accel=%.1fkmh brake=%.1fkmh" % [grounded, total_load, accelerated, stopped_speed])
+
+	vehicle.call("set_touch_input", 0.0, 0.0, 0.0, 1.0)
+	for i in range(18):
+		await physics_frame
+	var handbrake_data: Dictionary = vehicle.call("get_physics_debug_data")
+	var handbrake_wheels: Array = handbrake_data.get("wheels", [])
+	if float(handbrake_wheels[0].get("handbrake_torque", 0.0)) > 0.01 or float(handbrake_wheels[2].get("handbrake_torque", 0.0)) <= 0.0:
+		push_error("Vehicle test failed: handbrake is not isolated to the rear axle.")
+		quit(1)
+		return
+
+	print("VEHICLE_PHYSICS_TEST_PASS grounded=%d weight=%.0fN static_F/R=%.0f/%.0fN accel_F/R=%.0f/%.0fN brake_speed=%.1fkmh" % [
+		grounded, total_load, static_front, static_rear,
+		accel_front, accel_rear, stopped_speed
+	])
 	quit(0)

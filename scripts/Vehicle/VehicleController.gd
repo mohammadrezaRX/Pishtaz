@@ -1,13 +1,14 @@
 extends RigidBody3D
 class_name VehicleController
 
-@export var vehicle_config: VehicleConfig = preload("res://scripts/Vehicle/Configs/default_vehicle.tres")
+@export var vehicle_config: VehicleConfig = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 
 var _physics_system: VehiclePhysics
 var _touch_steering := 0.0
 var _touch_throttle := 0.0
 var _touch_brake := 0.0
 var _touch_handbrake := 0.0
+var _touch_clutch := 0.0
 var _shift_up_was_pressed := false
 var _shift_down_was_pressed := false
 
@@ -27,11 +28,18 @@ func _ready() -> void:
 	_physics_system.configure(self, vehicle_config)
 	add_child(_physics_system)
 
-func set_touch_input(steering: float, throttle: float, brake: float, handbrake: float = 0.0) -> void:
+func set_touch_input(
+	steering: float,
+	throttle: float,
+	brake: float,
+	handbrake: float = 0.0,
+	clutch: float = 0.0
+) -> void:
 	_touch_steering = clampf(steering, -1.0, 1.0)
 	_touch_throttle = clampf(throttle, 0.0, 1.0)
 	_touch_brake = clampf(brake, 0.0, 1.0)
 	_touch_handbrake = clampf(handbrake, 0.0, 1.0)
+	_touch_clutch = clampf(clutch, 0.0, 1.0)
 
 func get_speed_kmh() -> float:
 	return linear_velocity.length() * 3.6
@@ -58,6 +66,7 @@ func _physics_process(_delta: float) -> void:
 	var keyboard_throttle := 1.0 if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) else 0.0
 	var keyboard_brake := 1.0 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0.0
 	var handbrake := maxf(_touch_handbrake, 1.0 if Input.is_key_pressed(KEY_SPACE) else 0.0)
+	var clutch := maxf(_touch_clutch, 1.0 if Input.is_key_pressed(KEY_C) else 0.0)
 	var reverse := Input.is_key_pressed(KEY_R)
 	var gamepad_steering := 0.0
 	var gamepad_throttle := 0.0
@@ -81,7 +90,7 @@ func _physics_process(_delta: float) -> void:
 		shift_down()
 	_shift_up_was_pressed = up_pressed
 	_shift_down_was_pressed = down_pressed
-	_physics_system.set_inputs(steering, throttle, brake, handbrake, reverse)
+	_physics_system.set_inputs(steering, throttle, brake, handbrake, reverse, clutch)
 
 func _process(_delta: float) -> void:
 	_sync_wheel_visuals()

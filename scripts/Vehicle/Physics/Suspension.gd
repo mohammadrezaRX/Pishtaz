@@ -27,8 +27,8 @@ func update_wheel(chassis: RigidBody3D, config: VehicleConfig, wheel: VehicleWhe
 	var compression := clampf(config.suspension_rest_length - suspension_length, -config.suspension_droop, config.suspension_max_compression)
 	var compression_velocity := (compression - wheel.previous_compression) / maxf(delta, 0.0001)
 	wheel.suspension_velocity = clampf(compression_velocity, -12.0, 12.0)
-	var damping := config.compression_damping if compression_velocity >= 0.0 else config.rebound_damping
-	var spring_component := config.spring_stiffness * maxf(compression, 0.0)
+	var damping := config.get_wheel_compression_damping(wheel.index) if compression_velocity >= 0.0 else config.get_wheel_rebound_damping(wheel.index)
+	var spring_component := config.get_wheel_spring_rate(wheel.index) * maxf(compression, 0.0)
 	var spring_force := clampf(spring_component + damping * wheel.suspension_velocity, 0.0, config.maximum_suspension_force)
 
 	var contact_normal: Vector3 = hit["normal"].normalized()

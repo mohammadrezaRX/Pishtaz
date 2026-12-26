@@ -12,7 +12,7 @@ var _debug_key_was_pressed := false
 var grass_material: StandardMaterial3D
 var asphalt_material: StandardMaterial3D
 var concrete_material: StandardMaterial3D
-var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "brake": false}
+var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "brake": false, "handbrake": false, "clutch": false}
 
 func _ready() -> void:
 	_prepare_materials()
@@ -68,7 +68,14 @@ func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	var steering := (1.0 if bool(touch_state["right"]) else 0.0) - (1.0 if bool(touch_state["left"]) else 0.0)
-	player.call("set_touch_input", steering, 1.0 if bool(touch_state["gas"]) else 0.0, 1.0 if bool(touch_state["brake"]) else 0.0)
+	player.call(
+		"set_touch_input",
+		steering,
+		1.0 if bool(touch_state["gas"]) else 0.0,
+		1.0 if bool(touch_state["brake"]) else 0.0,
+		1.0 if bool(touch_state["handbrake"]) else 0.0,
+		1.0 if bool(touch_state["clutch"]) else 0.0
+	)
 
 func _build_environment() -> void:
 	var world := WorldEnvironment.new()
@@ -426,6 +433,8 @@ func _build_hud() -> void:
 	_create_touch_button(overlay, "▶", "right", 0.0, 148.0, 260.0)
 	_create_touch_button(overlay, "BRAKE", "brake", 1.0, -260.0, -136.0)
 	_create_touch_button(overlay, "GAS", "gas", 1.0, -124.0, -12.0)
+	_create_touch_button(overlay, "HANDBRAKE", "handbrake", 0.5, -216.0, -76.0)
+	_create_touch_button(overlay, "CLUTCH", "clutch", 0.5, 76.0, 216.0)
 
 func _create_touch_button(parent: Control, button_text: String, action: String, anchor_x: float, left_offset: float, right_offset: float) -> void:
 	var button := Button.new()

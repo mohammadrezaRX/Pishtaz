@@ -35,19 +35,28 @@ func get_torque_scale(config: VehicleConfig) -> float:
 	if shift_remaining <= 0.0:
 		return 1.0
 	var progress := 1.0 - shift_remaining / maxf(config.gear_shift_duration, 0.01)
-	return lerpf(0.28, 1.0, smoothstep(0.0, 1.0, progress))
+	return lerpf(0.22, 1.0, smoothstep(0.0, 1.0, progress))
 
-func select_reverse(enabled: bool, vehicle_speed: float = 0.0) -> void:
-	if enabled:
-		if absf(vehicle_speed) < 0.5:
-			reverse_selected = true
-	else:
+func select_reverse(enabled: bool, vehicle_speed: float, clutch_engagement: float, config: VehicleConfig) -> void:
+	if not enabled:
 		reverse_selected = false
+		return
+	var clutch_safe := config.automatic_transmission or not config.clutch_required_for_manual_shift or clutch_engagement <= 0.25
+	if absf(vehicle_speed) < 0.5 and clutch_safe:
+		reverse_selected = true
 
-func shift_up(config: VehicleConfig) -> void:
+func shift_up(config: VehicleConfig, clutch_engagement: float) -> bool:
+	if config.clutch_required_for_manual_shift and not config.automatic_transmission and clutch_engagement > 0.25:
+		return false
 	if not reverse_selected and config.gear_ratios.size() > 0 and gear_index < config.gear_ratios.size() - 1 and shift_cooldown <= 0.0:
 		_begin_shift(1, config)
+		return true
+	return false
 
-func shift_down(config: VehicleConfig) -> void:
+func shift_down(config: VehicleConfig, clutch_engagement: float) -> bool:
+	if config.clutch_required_for_manual_shift and not config.automatic_transmission and clutch_engagement > 0.25:
+		return false
 	if gear_index > 0 and shift_cooldown <= 0.0:
 		_begin_shift(-1, config)
+		return true
+	return false
