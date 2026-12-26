@@ -256,9 +256,25 @@ func _update_dynamic_wheel_loads(delta: float, forward: Vector3, right: Vector3)
 		_longitudinal_acceleration = 0.0
 		_lateral_acceleration = 0.0
 	else:
-		var acceleration := (chassis.linear_velocity - _previous_linear_velocity) / maxf(delta, 0.0001)
-		_longitudinal_acceleration = clampf(acceleration.dot(forward), -18.0, 18.0)
-		_lateral_acceleration = clampf(acceleration.dot(right), -15.0, 15.0)
+		var world_acceleration := (
+			chassis.linear_velocity - _previous_linear_velocity
+		) / maxf(delta, 0.0001)
+		# Remove gravity before resolving acceleration in the vehicle plane.
+		# Otherwise a pitched/bouncing chassis projects vertical gravity into
+		# the longitudinal axis and creates false fore/aft load transfer.
+		var gravity_direction: Vector3 = ProjectSettings.get_setting(
+			"physics/3d/default_gravity_vector", Vector3.DOWN
+		)
+		var gravity_vector := gravity_direction.normalized() * float(
+			ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+		)
+		var tire_plane_acceleration := world_acceleration - gravity_vector
+		_longitudinal_acceleration = clampf(
+			tire_plane_acceleration.dot(forward), -18.0, 18.0
+		)
+		_lateral_acceleration = clampf(
+			tire_plane_acceleration.dot(right), -15.0, 15.0
+		)
 		_previous_linear_velocity = chassis.linear_velocity
 
 	var gravity_strength := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
@@ -271,11 +287,13 @@ func _update_dynamic_wheel_loads(delta: float, forward: Vector3, right: Vector3)
 	var lateral_transfer := config.mass * _lateral_acceleration * config.center_of_mass_height / maxf(config.track_width, 0.1)
 	var front_lateral_transfer := lateral_transfer * config.front_roll_stiffness_fraction
 	var rear_lateral_transfer := lateral_transfer - front_lateral_transfer
+	# A rightward lateral acceleration loads the left (outside) wheels;
+	# a leftward acceleration loads the right (outside) wheels.
 	var loads: Array[float] = [
-		front_load * 0.5 - front_lateral_transfer,
 		front_load * 0.5 + front_lateral_transfer,
-		rear_load * 0.5 - rear_lateral_transfer,
-		rear_load * 0.5 + rear_lateral_transfer
+		front_load * 0.5 - front_lateral_transfer,
+		rear_load * 0.5 + rear_lateral_transfer,
+		rear_load * 0.5 - rear_lateral_transfer
 	]
 	var supported_load := 0.0
 	for i in range(4):
