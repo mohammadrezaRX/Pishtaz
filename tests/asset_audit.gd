@@ -51,12 +51,14 @@ func _audit_procedural_vehicle_geometry() -> void:
 	root.add_child(scene)
 	await process_frame
 
-	var hud := scene.get_node_or_null("HUD")
-	var debug_button := hud.get_node_or_null("DebugToggleButton") as Button if hud != null else null
-	var debug_panel := hud.get_node_or_null("DebugPanel") as PanelContainer if hud != null else null
-	var telemetry := debug_panel.get_node_or_null("VehicleTelemetry") as Label if debug_panel != null else null
+	var debug_button := scene.find_child("DebugToggleButton", true, false) as Button
+	var debug_panel := scene.find_child("DebugPanel", true, false) as PanelContainer
+	var telemetry := scene.find_child("VehicleTelemetry", true, false) as Label
 	if debug_button == null or debug_panel == null or telemetry == null or debug_panel.visible:
-		push_error("DEBUG_PANEL_AUDIT_FAIL mobile debug toggle/panel must exist and start hidden.")
+		push_error("DEBUG_PANEL_AUDIT_FAIL button=%s panel=%s telemetry=%s panel_visible=%s" % [
+			debug_button != null, debug_panel != null, telemetry != null,
+			debug_panel.visible if debug_panel != null else "missing"
+		])
 		failed = true
 	else:
 		debug_button.button_pressed = true
