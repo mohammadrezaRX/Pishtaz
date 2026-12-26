@@ -61,7 +61,15 @@ def cylinder_y(name,loc,radius,depth,m):
     return parent(o)
 
 def clear():
-    bpy.ops.object.select_all(action="SELECT"); bpy.ops.object.delete(use_global=False)
+    # Remove only the previous Pars preview; preserve all unrelated scene objects.
+    old_root=bpy.data.objects.get(ROOT)
+    if old_root:
+        for obj in list(old_root.children_recursive)[::-1]:
+            bpy.data.objects.remove(obj,do_unlink=True)
+        bpy.data.objects.remove(old_root,do_unlink=True)
+    for obj in list(bpy.data.objects):
+        if obj.get("pars_preview_asset",False):
+            bpy.data.objects.remove(obj,do_unlink=True)
     root=bpy.data.objects.new(ROOT,None); bpy.context.collection.objects.link(root)
     root["vehicle"]="Peugeot Pars standard"; root["stage"]="white base blockout"
     root["dimensions_m"]="4.498 x 1.704 x 1.410"; root["wheelbase_m"]=WB
@@ -194,12 +202,17 @@ def build_wheels(m):
 
 def setup_preview():
     bpy.ops.object.camera_add(location=(6.3,-7.2,3.4)); cam=bpy.context.object
+    cam.name="Pars_Preview_Camera"; cam["pars_preview_asset"]=True
     cam.data.lens=55; cam.rotation_euler=(Vector((0,0,.72))-cam.location).to_track_quat("-Z","Y").to_euler()
     bpy.context.scene.camera=cam
-    for loc,power,size in [((4,-4,6),1100,6),((-4,3,5),900,5),((0,5,3),650,4)]:
-        bpy.ops.object.light_add(type="AREA",location=loc); l=bpy.context.object; l.data.energy=power; l.data.shape="DISK"; l.data.size=size
+    for index,(loc,power,size) in enumerate([((4,-4,6),1100,6),((-4,3,5),900,5),((0,5,3),650,4)]):
+        bpy.ops.object.light_add(type="AREA",location=loc); l=bpy.context.object
+        l.name="Pars_Preview_Light_"+str(index+1); l["pars_preview_asset"]=True
+        l.data.energy=power; l.data.shape="DISK"; l.data.size=size
         l.rotation_euler=(Vector((0,0,.6))-l.location).to_track_quat("-Z","Y").to_euler()
-    bpy.ops.mesh.primitive_plane_add(size=200); floor=bpy.context.object; floor.name="Preview_Ground"; floor.data.materials.append(mat("Preview floor",(.045,.05,.06),0,.7))
+    bpy.ops.mesh.primitive_plane_add(size=200); floor=bpy.context.object
+    floor.name="Preview_Ground"; floor["pars_preview_asset"]=True
+    floor.data.materials.append(mat("Preview floor",(.045,.05,.06),0,.7))
     s=bpy.context.scene; s.render.engine="BLENDER_EEVEE_NEXT"; s.render.resolution_x=1500; s.render.resolution_y=900; s.render.resolution_percentage=100
     s.render.image_settings.file_format="PNG"
     try: s.view_settings.view_transform="AgX"
@@ -207,6 +220,21 @@ def setup_preview():
     if s.world is None: s.world=bpy.data.worlds.new("Preview_World")
     s.world.use_nodes=True; s.world.node_tree.nodes["Background"].inputs["Color"].default_value=(.24,.27,.31,1)
     s.world.node_tree.nodes["Background"].inputs["Strength"].default_value=.35
+
+    # Aim the interactive 3D viewport at the vehicle after Run Script.
+    screen=bpy.context.screen
+    if screen:
+        for area in screen.areas:
+            if area.type=="VIEW_3D":
+                space=area.spaces.active
+                space.shading.type="SOLID"
+                space.shading.color_type="MATERIAL"
+                space.shading.light="STUDIO"
+                space.shading.show_cavity=True
+                space.region_3d.view_perspective="PERSP"
+                space.region_3d.view_location=(0.0,0.0,0.72)
+                space.region_3d.view_distance=7.2
+                space.region_3d.view_rotation=cam.rotation_euler.to_quaternion()
 
 def validate():
     root=bpy.data.objects[ROOT]; children=list(root.children_recursive)
@@ -234,10 +262,19 @@ def export_glb(path):
     bpy.ops.export_scene.gltf(filepath=path,export_format="GLB",use_selection=True,export_apply=True,export_yup=True,export_cameras=False,export_lights=False,export_extras=True)
     assert os.path.isfile(path) and os.path.getsize(path)>1000
 
-def build():
-    os.makedirs(OUT,exist_ok=True); clear(); m=materials()
+def build_scene():
+    # Interactive review mode: build in the current scene and write no files.
+    clear(); m=materials()
     build_body(m); build_greenhouse(m); build_panels(m); build_wheels(m); setup_preview()
     report=validate()
+    print("PARS WHITE BASE SCENE READY",json.dumps(report))
+    print("Review the vehicle in the 3D Viewport. No files or output folders were created.")
+    return report
+
+def build():
+    # Final export mode is separate and only called with --final-export.
+    os.makedirs(OUT,exist_ok=True)
+    report=build_scene()
     blend=os.path.join(OUT,"Pishtaz_Peugeot_Pars_White_Base.blend")
     glb=os.path.join(OUT,"Pishtaz_Peugeot_Pars_White_Base.glb")
     preview=os.path.join(OUT,"Pishtaz_Peugeot_Pars_White_Base.png")
@@ -247,14 +284,14 @@ def build():
         bpy.context.scene.render.filepath=preview; bpy.ops.render.render(write_still=True)
     report["files"]={"blend":os.path.basename(blend),"glb":os.path.basename(glb)}
     with open(os.path.join(OUT,"manifest.json"),"w") as f: json.dump(report,f,indent=2)
-    print("PARS WHITE BASE BUILD PASSED",json.dumps(report))
+    print("PARS WHITE BASE FINAL EXPORT PASSED",json.dumps(report))
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description="Build the Peugeot Pars base asset only after explicit final approval.")
     parser.add_argument("--final-export", action="store_true",
         help="Create output directory and export BLEND/GLB/preview/manifest. Requires explicit approval.")
-    args=parser.parse_args()
-    if not args.final_export:
-        print("DESIGN-ONLY MODE: no output directory or files were created.")
-    else:
+    args,_unknown=parser.parse_known_args()
+    if args.final_export:
         build()
+    else:
+        build_scene()
