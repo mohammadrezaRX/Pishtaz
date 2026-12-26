@@ -4,7 +4,7 @@ blender --background --python build_peugeot_pars.py
 Creates editable BLEND and Godot-ready GLB in ./output.
 This is an original game-oriented interpretation, not an OEM-accurate replica.
 """
-import bpy, math, os, json, struct
+import bpy, bmesh, math, os, json, struct
 from mathutils import Vector
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
@@ -158,7 +158,10 @@ def line(name, pts, radius, material):
 def cylinder_y(name, loc, radius, depth, material, verts=48):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth,
         location=loc, rotation=(math.radians(90),0,0))
-    o=bpy.context.object; o.name=name; assign(o,material); smooth(o); bevel(o,0.006,2)
+    o=bpy.context.object; o.name=name; assign(o,material)
+    for poly in o.data.polygons:
+      poly.use_smooth = len(poly.vertices) <= 4
+    bevel(o,0.006,2)
     return parent(o)
 
 def materials():
@@ -203,8 +206,7 @@ def materials():
     }
 
 def arch_floor(x):
-    # Elliptical lower-edge rise: the sill returns smoothly to its base
-    # height at the wheel-opening ends, while clearing the tyre crown.
+    """Height of the outer wheel-arch edge, with tyre crown clearance."""
     base_z=.235
     peak_z=WHEEL_Z+WHEEL_R*1.05
     z=base_z
@@ -214,6 +216,23 @@ def arch_floor(x):
             profile=math.sqrt(max(0.0,1.0-(d/.49)**2))
             z=max(z,base_z+(peak_z-base_z)*profile)
     return z
+
+def clean_mesh_topology(obj, distance=1e-6):
+    """Weld duplicated seam vertices and consistently orient body normals."""
+    bm=bmesh.new()
+    try:
+        bm.from_mesh(obj.data)
+        if bm.verts:
+            bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=distance)
+        if bm.faces:
+            bmesh.ops.dissolve_degenerate(bm,edges=bm.edges,dist=1e-8)
+            bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+        bm.to_mesh(obj.data)
+        obj.data.validate(clean_customdata=True)
+        obj.data.update()
+    finally:
+        bm.free()
+    return obj
 
 def create_body(m):
     # Lofted cross-sections form a continuous body shell with tapered ends.
@@ -225,8 +244,12 @@ def create_body(m):
     v=[]; n=len(ring)
     for side in (1,-1):
       for x,w,top in stations:
-        low=arch_floor(x)
-        for yf,zf in ring: v.append((x,side*yf*w,low+(top-low)*zf))
+        edge_low=arch_floor(x)
+        for yf,zf in ring:
+          # Keep the central underbody level; raise only the outer sill where
+          # the wheel opening is cut. This avoids an arch-shaped floor pan.
+          low=.235+(edge_low-.235)*(yf*yf)
+          v.append((x,side*yf*w,low+(top-low)*zf))
     f=[]; count=len(stations)*n
     for side_i in range(2):
       off=side_i*count
@@ -242,6 +265,7 @@ def create_body(m):
       a=(len(stations)-1)*n+j
       f.append((a,count+a,count+a+1,a+1))
     o=mesh("BODY_MainShell",v,f,m["paint"])
+    clean_mesh_topology(o)
     o["component"]="main_body_shell"; o["customization_slot"]="body_paint"
 
 def create_cabin(m):
@@ -297,12 +321,13 @@ def create_cabin(m):
     line("SEAL_Windshield",windshield+[windshield[0]],.014,m["black"])
     line("SEAL_RearScreen",rear_screen+[rear_screen[0]],.012,m["black"])
 
-    # Rear-window defroster filaments are subtle, separate, editable curves.
-    for i in range(7):
-      z=1.425+i*.020
-      y= -.50 + i*.0
+    # Rear-window defroster filaments follow the sloped glass plane.
+    for i in range(1,8):
+      t=i/8.0
+      x=-1.12+(.35*t)
+      z=1.39+(.20*t)
       line("GLASS_RearDefroster_"+str(i),
-        [(-1.105,y,z),(-1.105,-y,z)],.0014,m["darkmetal"])
+        [(x,-.55,z),(x,.55,z)],.0014,m["darkmetal"])
 
     # Roof accessories and windshield wipers.
     for side in (-1,1):
@@ -523,7 +548,10 @@ def create_wheel(name,x,side,m,front):
     bead=bpy.context.object; bead.name=name+"_TIRE_SIDEWALL_BEAD"
     assign(bead,m["rubber_detail"]); smooth(bead); bead.parent=pivot
     bead.location=(0,side*(WHEEL_W*.46),0)
-    pivot["wheel_corner"]=name; pivot["steerable"]=bool(front)
+    pivot["wheel_corner"]=name
+    pivot["steerable"]=bool(front)
+    pivot["spin_axis_local"]="Y"
+    pivot["steering_axis_local"]="Z" if front else "none"
     pivot["rotation_axis"]="local Y"
     pivot["wheel_radius_m"]=WHEEL_R
     pivot["wheel_width_m"]=WHEEL_W
