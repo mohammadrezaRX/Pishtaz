@@ -7,6 +7,8 @@ var player: RigidBody3D
 var follow_camera: Camera3D
 var speed_label: Label
 var debug_label: Label
+var debug_panel: PanelContainer
+var debug_toggle_button: Button
 var _debug_visible := false
 var _debug_key_was_pressed := false
 var grass_material: StandardMaterial3D
@@ -34,9 +36,7 @@ func _process(_delta: float) -> void:
 		speed_label.text = "%03d KM/H" % roundi(float(player.call("get_speed_kmh")))
 	var pressed := Input.is_key_pressed(KEY_F3)
 	if pressed and not _debug_key_was_pressed:
-		_debug_visible = not _debug_visible
-		if is_instance_valid(debug_label):
-			debug_label.visible = _debug_visible
+		_set_debug_panel_visible(not _debug_visible)
 	_debug_key_was_pressed = pressed
 	if _debug_visible and is_instance_valid(debug_label):
 		var data: Dictionary = player.call("get_physics_debug_data")
@@ -55,12 +55,15 @@ func _process(_delta: float) -> void:
 				int(data.get("grounded_wheels", 0)), float(data.get("aerodynamic_drag", 0.0))
 			],
 			"Steer: %.2f rad" % float(data.get("steering_angle", 0.0)),
-			"FPS: %d | Draw calls: %d | Render objects: %d | Physics pairs: %d" % [
+			"FPS: %d  |  Frame: %.1f ms" % [
 				Engine.get_frames_per_second(),
+				1000.0 / maxf(float(Engine.get_frames_per_second()), 0.001)
+			],
+			"Render: %d draw calls  |  %d objects" % [
 				roundi(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-				roundi(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)),
-				roundi(Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS))
-			]
+				roundi(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+			],
+			"Physics collision pairs: %d" % roundi(Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS))
 		]
 		for wheel in data.get("wheels", []):
 			lines.append("W%d load %4dN slip %+.2f angle %+.2f brake %.2f camber %+.2f toe %+.2f" % [
@@ -516,14 +519,52 @@ func _build_hud() -> void:
 	speed_label.add_theme_constant_override("shadow_offset_x", 2)
 	speed_label.add_theme_constant_override("shadow_offset_y", 2)
 	overlay.add_child(speed_label)
+	debug_toggle_button = Button.new()
+	debug_toggle_button.name = "DebugToggleButton"
+	debug_toggle_button.text = "DEBUG  +"
+	debug_toggle_button.tooltip_text = "Show performance and vehicle telemetry"
+	debug_toggle_button.anchor_left = 1.0
+	debug_toggle_button.anchor_right = 1.0
+	debug_toggle_button.offset_left = -154.0
+	debug_toggle_button.offset_right = -16.0
+	debug_toggle_button.offset_top = 18.0
+	debug_toggle_button.offset_bottom = 58.0
+	debug_toggle_button.focus_mode = Control.FOCUS_NONE
+	debug_toggle_button.toggle_mode = true
+	debug_toggle_button.add_theme_font_size_override("font_size", 15)
+	debug_toggle_button.add_theme_color_override("font_color", Color.WHITE)
+	debug_toggle_button.pressed.connect(_on_debug_toggle_pressed)
+	overlay.add_child(debug_toggle_button)
+
+	debug_panel = PanelContainer.new()
+	debug_panel.name = "DebugPanel"
+	debug_panel.anchor_left = 1.0
+	debug_panel.anchor_right = 1.0
+	debug_panel.offset_left = -390.0
+	debug_panel.offset_right = -16.0
+	debug_panel.offset_top = 66.0
+	debug_panel.offset_bottom = 330.0
+	debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.012, 0.025, 0.04, 0.91)
+	panel_style.set_corner_radius_all(12)
+	panel_style.set_border_width_all(1)
+	panel_style.border_color = Color(0.36, 0.68, 0.88, 0.85)
+	panel_style.content_margin_left = 12.0
+	panel_style.content_margin_right = 12.0
+	panel_style.content_margin_top = 10.0
+	panel_style.content_margin_bottom = 10.0
+	debug_panel.add_theme_stylebox_override("panel", panel_style)
+	overlay.add_child(debug_panel)
+
 	debug_label = Label.new()
 	debug_label.name = "VehicleTelemetry"
-	debug_label.position = Vector2(24.0, 68.0)
-	debug_label.size = Vector2(380.0, 260.0)
-	debug_label.add_theme_font_size_override("font_size", 13)
+	debug_label.custom_minimum_size = Vector2(340.0, 244.0)
+	debug_label.add_theme_font_size_override("font_size", 12)
 	debug_label.add_theme_color_override("font_color", Color(0.82, 0.95, 1.0))
-	debug_label.visible = false
-	overlay.add_child(debug_label)
+	debug_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	debug_panel.add_child(debug_label)
+	debug_panel.visible = false
 	var hint := Label.new()
 	hint.text = "PISHTAZ  |  FREE DRIVE"
 	hint.anchor_left = 0.5
@@ -542,6 +583,19 @@ func _build_hud() -> void:
 	_create_touch_button(overlay, "GAS", "gas", 1.0, -124.0, -12.0)
 	_create_touch_button(overlay, "HANDBRAKE", "handbrake", 0.5, -216.0, -76.0)
 	_create_touch_button(overlay, "CLUTCH", "clutch", 0.5, 76.0, 216.0)
+
+func _on_debug_toggle_pressed() -> void:
+	_set_debug_panel_visible(debug_toggle_button.button_pressed)
+
+
+func _set_debug_panel_visible(visible: bool) -> void:
+	_debug_visible = visible
+	if is_instance_valid(debug_panel):
+		debug_panel.visible = visible
+	if is_instance_valid(debug_toggle_button):
+		debug_toggle_button.button_pressed = visible
+		debug_toggle_button.text = "DEBUG  -" if visible else "DEBUG  +"
+
 
 func _create_touch_button(parent: Control, button_text: String, action: String, anchor_x: float, left_offset: float, right_offset: float) -> void:
 	var button := Button.new()

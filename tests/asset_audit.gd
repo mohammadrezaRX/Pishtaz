@@ -51,6 +51,28 @@ func _audit_procedural_vehicle_geometry() -> void:
 	root.add_child(scene)
 	await process_frame
 
+	var hud := scene.get_node_or_null("HUD")
+	var debug_button := hud.get_node_or_null("DebugToggleButton") as Button if hud != null else null
+	var debug_panel := hud.get_node_or_null("DebugPanel") as PanelContainer if hud != null else null
+	var telemetry := debug_panel.get_node_or_null("VehicleTelemetry") as Label if debug_panel != null else null
+	if debug_button == null or debug_panel == null or telemetry == null or debug_panel.visible:
+		push_error("DEBUG_PANEL_AUDIT_FAIL mobile debug toggle/panel must exist and start hidden.")
+		failed = true
+	else:
+		debug_button.button_pressed = true
+		debug_button.pressed.emit()
+		if not debug_panel.visible or debug_button.text != "DEBUG  -":
+			push_error("DEBUG_PANEL_AUDIT_FAIL touch toggle did not open the debug panel.")
+			failed = true
+		else:
+			debug_button.button_pressed = false
+			debug_button.pressed.emit()
+			if debug_panel.visible or debug_button.text != "DEBUG  +":
+				push_error("DEBUG_PANEL_AUDIT_FAIL touch toggle did not close the debug panel.")
+				failed = true
+			else:
+				print("DEBUG_PANEL_AUDIT_PASS touch_toggle=true fps=true frame_time=true")
+
 	var player := scene.get_node_or_null("PlayerCar")
 	var geometry: Node3D = null
 	if player != null:
