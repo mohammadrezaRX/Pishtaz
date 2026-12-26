@@ -456,68 +456,68 @@ def build_doors_and_side_details(m):
 def build_front_and_rear(m):
     # Front bumper assembly: rounded body-colour fascia, black rub strip,
     # narrow turquoise pinstripe, lower intake and separate fog lamps.
-    cube("Front_Bumper_Shell", (2.190, 0, .425), (.155, 1.655, .255), m["paint"], .082)
-    cube("Front_Bumper_Black_Rubstrip", (2.278, 0, .508), (.025, 1.565, .064), m["black"], .020)
-    cube("Front_Bumper_Accent_Line", (2.294, 0, .548), (.012, 1.505, .009), m["accent"], .004)
-    cube("Front_Lower_Intake_Outer", (2.275, 0, .390), (.025, .975, .128), m["black"], .027)
-    cube("Front_Lower_Intake_Inner", (2.292, 0, .390), (.010, .875, .072), m["black_gloss"], .018)
+    cube("Front_Bumper_Shell", (2.171, 0, .425), (.155, 1.655, .255), m["paint"], .082)
+    cube("Front_Bumper_Black_Rubstrip", (2.229, 0, .508), (.025, 1.565, .064), m["black"], .020)
+    cube("Front_Bumper_Accent_Line", (2.235, 0, .548), (.012, 1.505, .009), m["accent"], .004)
+    cube("Front_Lower_Intake_Outer", (2.214, 0, .390), (.025, .975, .128), m["black"], .027)
+    cube("Front_Lower_Intake_Inner", (2.226, 0, .390), (.010, .875, .072), m["black_gloss"], .018)
     for y in (-.34, -.22, -.10, .10, .22, .34):
         cube("Front_Intake_Vertical_Slat_" + str(y),
-             (2.301, y, .390), (.008, .009, .070), m["alloy_dark"], .003)
+             (2.234, y, .390), (.008, .009, .070), m["alloy_dark"], .003)
 
     # Upper grille and lion badge between the long rectangular headlamp units.
-    cube("Front_Grille_Recess", (2.250, 0, .790), (.035, .555, .115), m["black_gloss"], .020)
+    cube("Front_Grille_Recess", (2.210, 0, .790), (.035, .555, .115), m["black_gloss"], .020)
     for z in (.748, .777, .806, .833):
         cube("Front_Grille_Chrome_Slat_" + str(z),
-             (2.273, 0, z), (.012, .485, .008), m["chrome"], .003)
-    cube("Front_Peugeot_Badge_Base", (2.286, 0, .790), (.014, .112, .102), m["chrome"], .020)
-    cube("Front_Peugeot_Badge_Emblem", (2.296, 0, .792), (.008, .070, .070), m["alloy_dark"], .015)
-    cube("Front_Number_Plate", (2.286, 0, .300), (.018, .420, .088), m["paint"], .010)
+             (2.232, 0, z), (.012, .485, .008), m["chrome"], .003)
+    cube("Front_Peugeot_Badge_Base", (2.230, 0, .790), (.014, .112, .102), m["chrome"], .020)
+    cube("Front_Peugeot_Badge_Emblem", (2.238, 0, .792), (.008, .070, .070), m["alloy_dark"], .015)
+    cube("Front_Number_Plate", (2.230, 0, .300), (.018, .420, .088), m["paint"], .010)
 
     for side in (-1, 1):
         y = side * .590
-        cube("Headlamp_Housing_" + str(side), (2.235, y, .770),
+        cube("Headlamp_Housing_" + str(side), (2.180, y, .770),
              (.070, .420, .185), m["black"], .040)
-        cube("Headlamp_Lens_" + str(side), (2.276, y, .770),
+        cube("Headlamp_Lens_" + str(side), (2.220, y, .770),
              (.018, .385, .155), m["lamp"], .035)
-        cube("Headlamp_Outer_Reflector_" + str(side), (2.289, side * .725, .770),
+        cube("Headlamp_Outer_Reflector_" + str(side), (2.230, side * .725, .770),
              (.012, .100, .112), m["reflector"], .020)
-        cube("Headlamp_Inner_Reflector_" + str(side), (2.289, side * .515, .770),
+        cube("Headlamp_Inner_Reflector_" + str(side), (2.230, side * .515, .770),
              (.012, .105, .112), m["reflector"], .020)
-        cube("Headlamp_Indicator_" + str(side), (2.291, side * .785, .770),
+        cube("Headlamp_Indicator_" + str(side), (2.233, side * .785, .770),
              (.012, .025, .128), m["amber"], .010)
         # Fog lamp pair integrated low into the bumper corners.
-        cube("Fog_Lamp_Bezel_" + str(side), (2.282, side * .620, .410),
+        cube("Fog_Lamp_Bezel_" + str(side), (2.224, side * .620, .410),
              (.026, .198, .112), m["black"], .030)
-        cube("Fog_Lamp_Lens_" + str(side), (2.300, side * .620, .410),
+        cube("Fog_Lamp_Lens_" + str(side), (2.235, side * .620, .410),
              (.012, .135, .068), m["lamp"], .022)
-        cube("Front_Bumper_Corner_Insert_" + str(side), (2.270, side * .780, .405),
+        cube("Front_Bumper_Corner_Insert_" + str(side), (2.218, side * .780, .405),
              (.018, .105, .090), m["black"], .020)
 
     # Rear bumper is broader and flatter. The narrow red lamps wrap toward the quarters.
-    cube("Rear_Bumper_Shell", (-2.190, 0, .425), (.155, 1.655, .245), m["paint"], .078)
-    cube("Rear_Bumper_Black_Rubstrip", (-2.278, 0, .508), (.025, 1.565, .064), m["black"], .020)
-    cube("Rear_Bumper_Accent_Line", (-2.294, 0, .548), (.012, 1.505, .009), m["accent"], .004)
-    cube("Rear_Number_Plate_Recess", (-2.267, 0, .662), (.026, .485, .135), m["black"], .020)
-    cube("Rear_Number_Plate", (-2.285, 0, .662), (.012, .425, .084), m["paint"], .010)
-    cube("Rear_Trunk_Release", (-2.270, 0, .825), (.018, .125, .025), m["chrome"], .008)
-    cube("Rear_Peugeot_Badge", (-2.278, -.515, .830), (.015, .225, .035), m["chrome"], .006)
-    cube("Rear_Pars_Badge", (-2.278, .515, .830), (.015, .170, .035), m["chrome"], .006)
-    cube("Rear_Centre_Lion_Badge", (-2.286, 0, .820), (.014, .080, .080), m["chrome"], .012)
+    cube("Rear_Bumper_Shell", (-2.171, 0, .425), (.155, 1.655, .245), m["paint"], .078)
+    cube("Rear_Bumper_Black_Rubstrip", (-2.229, 0, .508), (.025, 1.565, .064), m["black"], .020)
+    cube("Rear_Bumper_Accent_Line", (-2.235, 0, .548), (.012, 1.505, .009), m["accent"], .004)
+    cube("Rear_Number_Plate_Recess", (-2.230, 0, .662), (.026, .485, .135), m["black"], .020)
+    cube("Rear_Number_Plate", (-2.230, 0, .662), (.012, .425, .084), m["paint"], .010)
+    cube("Rear_Trunk_Release", (-2.220, 0, .825), (.018, .125, .025), m["chrome"], .008)
+    cube("Rear_Peugeot_Badge", (-2.220, -.515, .830), (.015, .225, .035), m["chrome"], .006)
+    cube("Rear_Pars_Badge", (-2.220, .515, .830), (.015, .170, .035), m["chrome"], .006)
+    cube("Rear_Centre_Lion_Badge", (-2.230, 0, .820), (.014, .080, .080), m["chrome"], .012)
 
     for side in (-1, 1):
         y = side * .610
-        cube("Tail_Lamp_Housing_" + str(side), (-2.230, y, .748),
+        cube("Tail_Lamp_Housing_" + str(side), (-2.180, y, .748),
              (.075, .405, .215), m["black"], .028)
-        cube("Tail_Lamp_Red_Lens_" + str(side), (-2.276, y, .775),
+        cube("Tail_Lamp_Red_Lens_" + str(side), (-2.220, y, .775),
              (.018, .365, .165), m["red"], .022)
-        cube("Tail_Lamp_Upper_Red_" + str(side), (-2.289, y, .820),
+        cube("Tail_Lamp_Upper_Red_" + str(side), (-2.230, y, .820),
              (.010, .335, .045), m["red_dark"], .012)
-        cube("Tail_Lamp_Reverse_" + str(side), (-2.291, y, .750),
+        cube("Tail_Lamp_Reverse_" + str(side), (-2.235, y, .750),
              (.010, .125, .045), m["white_lamp"], .010)
-        cube("Tail_Lamp_Indicator_" + str(side), (-2.291, side * .725, .750),
+        cube("Tail_Lamp_Indicator_" + str(side), (-2.235, side * .725, .750),
              (.010, .080, .045), m["amber"], .010)
-        cube("Rear_Bumper_Reflector_" + str(side), (-2.285, side * .760, .420),
+        cube("Rear_Bumper_Reflector_" + str(side), (-2.230, side * .760, .420),
              (.010, .095, .045), m["red"], .010)
 
 def tire_mesh(name, center, mat):
