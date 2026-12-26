@@ -1016,7 +1016,7 @@ def validate():
         "Panel_Hood_Main", "Panel_Trunk_Main", "Body_Front_End_Panel",
         "Body_Rear_End_Panel", "Front_Bumper_Shell", "Rear_Bumper_Shell",
         "Front_Upper_Grille_Recess", "Headlamp_Clear_Lens_1",
-        "Tail_Lamp_Red_Lens_1", "Rear_Plate_BodyColour_Bezel",
+        "Rear_Lamp_Red_Lens_1", "Rear_Plate_BodyColour_Bezel",
         "Rear_Plate_Blue_Field", "Rear_Lamp_Amber_1",
         "Front_Seat_Back_Driver", "Engine_Block"
     )
