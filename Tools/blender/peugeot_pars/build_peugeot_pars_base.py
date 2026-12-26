@@ -918,7 +918,7 @@ def build_front_and_rear(m):
 
     # The front fascia follows the Pars facelift: two long headlamp units,
     # narrow upper grille, central lion badge, black bumper strip and lower intake.
-    front_bumper=rounded_panel_x("Front_Bumper_Shell", 2.162, 0, .438, 1.645, .252, .150,
+    front_bumper=rounded_panel_x("Front_Bumper_Shell", 2.1638, 0, .438, 1.645, .252, .150,
                     m["paint"], front_sign=1, corner=.085, crown=.012)
     cut_panel_opening(front_bumper,"Lower_Intake",(2.162,0,.390),(.34,.955,.151))
     for side in (-1,1):
@@ -994,7 +994,7 @@ def build_front_and_rear(m):
 
     # Rear fascia: boot-lid plate between separate left/right horizontal tail lamps.
     # This layout follows the real Pars rear, where the rear bumper is not the plate carrier.
-    rear_bumper=rounded_panel_x("Rear_Bumper_Shell", -2.162, 0, .432, 1.650, .242, .150,
+    rear_bumper=rounded_panel_x("Rear_Bumper_Shell", -2.1638, 0, .432, 1.650, .242, .150,
                     m["paint"], front_sign=-1, corner=.082, crown=.011)
     for side in (-1,1):
         cut_panel_opening(rear_bumper,"Corner_Reflector_"+str(side),
