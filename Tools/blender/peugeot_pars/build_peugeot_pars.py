@@ -89,14 +89,16 @@ def add_solidify(o, thickness=0.003):
     return o
 
 def glazing(name, verts, material, thickness=0.003):
-    o = mesh(name, verts, [(i, (i + 1) % len(verts), (i + 2) % len(verts), (i + 3) % len(verts))
-                           for i in []], material)
     # A single polygon avoids triangulation seams in the transparent surface.
-    me = o.data
-    me.clear_geometry()
+    me = bpy.data.meshes.new(name + "_Mesh")
     me.from_pydata(verts, [], [tuple(range(len(verts)))])
     me.validate()
     me.update()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    assign(o, material)
+    smooth(o)
+    parent(o)
     add_solidify(o, thickness)
     o["component"] = "glazing"
     return o
@@ -386,9 +388,9 @@ def create_wheel(name,x,side,m,front):
       bx=math.sin(a)*WHEEL_R*.22
       bz=math.cos(a)*WHEEL_R*.22
       bolt=cylinder_y(name+"_LUG_"+str(bolt_i),
-        (x+bx,fy+side*.048,z+bz),.014,.012,m["chrome"],16)
+        (x+bx,fy+side*.027,z+bz),.014,.012,m["chrome"],16)
       bolt.parent=pivot
-      bolt.location=(bx,side*(WHEEL_W*.39+.048),bz)
+      bolt.location=(bx,side*(WHEEL_W*.39+.027),bz)
     # Molded sidewall bead: subtle ring, separate from the tire body.
     bpy.ops.mesh.primitive_torus_add(major_segments=64,minor_segments=8,
         major_radius=WHEEL_R*.84,minor_radius=.004,
@@ -462,7 +464,7 @@ def preview_setup():
 
 def export_glb(path):
     r=bpy.data.objects[ROOT]
-    r["asset_version"]="0.2.0"
+    r["asset_version"]="0.2.1"
     r["asset_scale"]="meters"
     r["forward_axis"]="+X"
     r["material_profile"]="automotive_PBR_glTF"
