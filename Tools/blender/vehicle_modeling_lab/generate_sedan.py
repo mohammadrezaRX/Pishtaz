@@ -29,7 +29,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "1.0.0"
+GENERATOR_VERSION = "1.1.0"
 
 CFG = {
     "length": 4.498,
@@ -407,7 +407,7 @@ def grid_surface(name, rows, collection, mat, thickness=0.012):
     bevel = obj.modifiers.new("Rounded exterior perimeter", "BEVEL")
     bevel.limit_method = "ANGLE"
     bevel.angle_limit = math.radians(32)
-    bevel.width = 0.018
+    bevel.width = 0.010
     bevel.segments = 4
     for poly in mesh.polygons:
         poly.use_smooth = True
@@ -834,15 +834,15 @@ def build_vehicle():
     for y, width_factor, z_factor, crown in [
         (roof_front_y - 0.07, 0.82, 0.945, 0.006),
         (roof_front_y - 0.015, 0.91, 0.972, 0.014),
-        (roof_front_y + 0.12, 0.985, 0.992, 0.026),
-        (-0.25, 1.00, 1.000, 0.038),
-        (0.25, 1.00, 1.000, 0.038),
-        (roof_rear_y - 0.12, 0.985, 0.992, 0.026),
+        (roof_front_y + 0.12, 0.985, 0.992, 0.030),
+        (-0.25, 1.00, 1.000, 0.046),
+        (0.25, 1.00, 1.000, 0.046),
+        (roof_rear_y - 0.12, 0.985, 0.992, 0.030),
         (roof_rear_y + 0.015, 0.91, 0.972, 0.014),
         (roof_rear_y + 0.07, 0.82, 0.945, 0.006),
     ]:
         roof_rows.append((y, roof_x * width_factor, roof_z * z_factor, crown))
-    grid_surface("ROOF | Crowned roof skin", roof_rows, cabin_col, paint, 0.028)
+    grid_surface("ROOF | Crowned roof skin", roof_rows, cabin_col, paint, 0.012)
 
     for side in (-1, 1):
         # Lower glazing edges, pillars and trim are sampled from the actual evaluated
@@ -882,28 +882,28 @@ def build_vehicle():
                           [rear_points[0], rear_points[3], rear_points[2], rear_points[1]],
                           cabin_col, glass, 0.012, 0, side * 0.018)
         curve_line("WINDOW_GASKET | Front " + str(side),
-                   front_points + [front_points[0]], cabin_col, black, 0.007)
+                   front_points + [front_points[0]], cabin_col, black, 0.004)
         curve_line("WINDOW_GASKET | Rear " + str(side),
-                   rear_points + [rear_points[0]], cabin_col, black, 0.007)
+                   rear_points + [rear_points[0]], cabin_col, black, 0.004)
 
         # Structural pillars land directly on the body and roof.
         curve_line("PILLAR | A " + str(side), [
             front_lower_front,
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
-        ], cabin_col, paint, 0.016)
+        ], cabin_col, paint, 0.011)
         curve_line("PILLAR | B " + str(side), [
             b_pillar_lower,
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
-        ], cabin_col, paint, 0.018)
+        ], cabin_col, paint, 0.012)
         curve_line("PILLAR | C " + str(side), [
             rear_lower_rear,
             (side * roof_x * 0.98, roof_rear_y, roof_z * 0.985),
-        ], cabin_col, paint, 0.020)
+        ], cabin_col, paint, 0.013)
         curve_line("TRIM | Upper window surround " + str(side), [
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
             (side * roof_x * 0.98, roof_rear_y, roof_z * 0.985),
-        ], cabin_col, black, 0.010)
+        ], cabin_col, black, 0.007)
         beltline_points = [
             side_surface_point(body_side_bvh, side, y, window_bottom_z + 0.008, 0.004)
             for y in (cabin_base_front, -0.02, 0.55, cabin_base_rear)
@@ -995,7 +995,7 @@ def build_vehicle():
     cylinder_part("BADGE | Front emblem", (0, front_y - 0.055, 0.755),
                   0.035, 0.014, detail_col, alloy, "Y", 32)
     # Fascia inserts overlap the front cap slightly so no lamp/grille floats away from the shell.
-    grille_x = W * 0.17
+    grille_x = W * 0.145
     grille_corners = [
         front_surface_point(body_side_bvh, -grille_x, 0.690, 0.012),
         front_surface_point(body_side_bvh,  grille_x, 0.690, 0.012),
@@ -1014,7 +1014,7 @@ def build_vehicle():
         curve_line("GRILLE | Horizontal fitted slat " + str(i),
                    slat_points, detail_col, alloy, 0.006)
     for side in (-1, 1):
-        lamp_inner, lamp_outer = sorted((side * W * 0.12, side * W * 0.39))
+        lamp_inner, lamp_outer = sorted((side * W * 0.22, side * W * 0.415))
         headlamp_corners = [
             front_surface_point(body_side_bvh, lamp_inner, 0.735, 0.010),
             front_surface_point(body_side_bvh, lamp_outer, 0.735, 0.010),
@@ -1023,15 +1023,16 @@ def build_vehicle():
         ]
         curved_quad_panel("HEADLAMP | Fitted sculpted lens " + str(side),
                           headlamp_corners, detail_col, lamp, 0.014, 1, -0.012)
-        for projector_x in (lamp_inner + (lamp_outer-lamp_inner)*0.28,
-                            lamp_inner + (lamp_outer-lamp_inner)*0.72):
-            projector_points = [
-                front_surface_point(body_side_bvh, projector_x - 0.026, 0.775, 0.026),
-                front_surface_point(body_side_bvh, projector_x, 0.790, 0.026),
-                front_surface_point(body_side_bvh, projector_x + 0.026, 0.775, 0.026),
-            ]
-            curve_line("HEADLAMP | Internal projector " + str(side) + "_" + str(projector_x),
-                       projector_points, detail_col, black, 0.012)
+        curve_line("HEADLAMP | Fine perimeter gasket " + str(side),
+                   headlamp_corners + [headlamp_corners[0]],
+                   detail_col, black, 0.0045)
+        lamp_bar = [
+            front_surface_point(body_side_bvh, lamp_inner + 0.035, 0.795, 0.022),
+            front_surface_point(body_side_bvh, (lamp_inner + lamp_outer) * 0.5, 0.800, 0.022),
+            front_surface_point(body_side_bvh, lamp_outer - 0.035, 0.795, 0.022),
+        ]
+        curve_line("HEADLAMP | Horizontal light guide " + str(side),
+                   lamp_bar, detail_col, plate_mat, 0.006)
         cube_part("FOG_LAMP | " + str(side),
                   (side * W * 0.30, front_y - 0.022, 0.55),
                   (0.105, 0.05, 0.05), detail_col, lamp, 0.022)
@@ -1044,10 +1045,10 @@ def build_vehicle():
     for side in (-1, 1):
         tail_inner, tail_outer = sorted((side * W * 0.15, side * W * 0.38))
         tail_corners = [
-            rear_surface_point(body_side_bvh, tail_inner, 0.625, 0.010),
             rear_surface_point(body_side_bvh, tail_outer, 0.625, 0.010),
-            rear_surface_point(body_side_bvh, tail_outer, 0.775, 0.010),
+            rear_surface_point(body_side_bvh, tail_inner, 0.625, 0.010),
             rear_surface_point(body_side_bvh, tail_inner, 0.775, 0.010),
+            rear_surface_point(body_side_bvh, tail_outer, 0.775, 0.010),
         ]
         curved_quad_panel("TAIL_LAMP | Wraparound fitted lens " + str(side),
                           tail_corners, detail_col, red, 0.014, 1, 0.012)
@@ -1058,9 +1059,10 @@ def build_vehicle():
         ]
         curve_line("TAIL_LAMP | Clear upper strip " + str(side), tail_strip,
                    detail_col, lamp, 0.010)
-        cylinder_part("EXHAUST | Tail pipe " + str(side),
-                      (side * W * 0.28, rear_y + 0.055, 0.34),
-                      0.040, 0.10, detail_col, alloy, "Y", 32)
+        if side < 0:
+            cylinder_part("EXHAUST | Tail pipe",
+                          (-W * 0.28, rear_y + 0.055, 0.34),
+                          0.040, 0.10, detail_col, alloy, "Y", 32)
         mirror_y = cabin_base_front + 0.02
         mirror_base = side_surface_point(body_side_bvh, side, mirror_y, window_bottom_z + 0.015, 0.006)
         mirror_center = (mirror_base[0] + side * 0.045, mirror_y, window_bottom_z + 0.115)
@@ -1096,11 +1098,11 @@ def build_vehicle():
                 side_surface_point(body_side_bvh, side, y1, window_bottom_z - 0.025, 0.006),
             ]
             curve_line("PANEL_GAP | Door " + str(door_idx) + " front edge " + str(side),
-                       front_seam, detail_col, black, 0.0045)
+                       front_seam, detail_col, black, 0.0025)
             curve_line("PANEL_GAP | Door " + str(door_idx) + " lower edge " + str(side),
-                       lower_seam, detail_col, black, 0.0045)
+                       lower_seam, detail_col, black, 0.0025)
             curve_line("PANEL_GAP | Door " + str(door_idx) + " rear edge " + str(side),
-                       rear_seam, detail_col, black, 0.0045)
+                       rear_seam, detail_col, black, 0.0025)
         for door_y in (-0.42, 0.57):
             handle_pos = side_surface_point(body_side_bvh, side, door_y, 0.875, 0.014)
             cube_part("HANDLE | " + str(side) + "_" + str(door_y),
@@ -1118,11 +1120,11 @@ def build_vehicle():
         curve_line("ROCKER | Side sill " + str(side),
                    rocker_points, detail_col, black, 0.024)
         side_molding = [
-            side_surface_point(body_side_bvh, side, y, 0.675, 0.014)
+            side_surface_point(body_side_bvh, side, y, 0.665, 0.008)
             for y in (-1.12, -0.82, -0.42, 0.00, 0.42, 0.82, 1.12)
         ]
         curve_line("TRIM | Pars continuous black side molding " + str(side),
-                   side_molding, detail_col, black, 0.018)
+                   side_molding, detail_col, black, 0.009)
 
     # Interior components are placed below the glass line, not hidden inside a solid cabin.
     cube_part("INTERIOR | Floor pan", (0, 0.02, floor_z + 0.025),
