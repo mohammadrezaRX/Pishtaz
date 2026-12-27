@@ -137,6 +137,28 @@ def loft_mesh(name, sections, collection, mat, subdivision=0):
     mesh.from_pydata(verts, [], faces)
     mesh.materials.append(mat)
     mesh.update()
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    side_face_count = (len(sections) - 1) * ring_size
+    x_min = min(v[0] for v in verts)
+    x_max = max(v[0] for v in verts)
+    z_min = min(v[2] for v in verts)
+    z_max = max(v[2] for v in verts)
+    for poly in mesh.polygons:
+        for loop_index in poly.loop_indices:
+            vertex_index = mesh.loops[loop_index].vertex_index
+            if poly.index < side_face_count:
+                ring = vertex_index // ring_size
+                cross = vertex_index % ring_size
+                uv_layer.data[loop_index].uv = (
+                    ring / max(1, len(sections) - 1),
+                    cross / ring_size
+                )
+            else:
+                vertex = mesh.vertices[vertex_index].co
+                uv_layer.data[loop_index].uv = (
+                    (vertex.x - x_min) / max(1e-6, x_max - x_min),
+                    (vertex.z - z_min) / max(1e-6, z_max - z_min)
+                )
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)
     set_smooth(mesh)
@@ -246,6 +268,7 @@ def cube_part(name, location, dimensions, collection, mat, bevel=0.035):
     bpy.ops.mesh.primitive_cube_add(size=1, location=location)
     obj = bpy.context.object
     obj.name = name
+    obj.data.name = name + "_Mesh"
     obj.dimensions = dimensions
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     move_to_collection(obj, collection)
@@ -266,6 +289,7 @@ def cylinder_part(name, location, radius, depth, collection, mat,
     )
     obj = bpy.context.object
     obj.name = name
+    obj.data.name = name + "_Mesh"
     if axis == "X":
         obj.rotation_euler[1] = math.radians(90)
     elif axis == "Y":
@@ -289,6 +313,7 @@ def torus_part(name, location, major, minor, collection, mat, axis="X"):
     )
     obj = bpy.context.object
     obj.name = name
+    obj.data.name = name + "_Mesh"
     if axis == "X":
         obj.rotation_euler[1] = math.radians(90)
     elif axis == "Y":
@@ -322,6 +347,18 @@ def panel(name, points, collection, mat, thickness=0.012, bevel=0.006):
     mesh.from_pydata(points, [], [tuple(range(len(points)))])
     mesh.materials.append(mat)
     mesh.update()
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    xs = [p[0] for p in points]
+    zs = [p[2] for p in points]
+    xmin, xmax = min(xs), max(xs)
+    zmin, zmax = min(zs), max(zs)
+    for loop_index in mesh.polygons[0].loop_indices:
+        vertex_index = mesh.loops[loop_index].vertex_index
+        co = mesh.vertices[vertex_index].co
+        uv_layer.data[loop_index].uv = (
+            (co.x - xmin) / max(1e-6, xmax - xmin),
+            (co.z - zmin) / max(1e-6, zmax - zmin)
+        )
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)
     solid = obj.modifiers.new("Panel thickness", "SOLIDIFY")
@@ -352,6 +389,16 @@ def grid_surface(name, rows, collection, mat, thickness=0.012):
     mesh.from_pydata(verts, [], faces)
     mesh.materials.append(mat)
     mesh.update()
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        for loop_index in poly.loop_indices:
+            vertex_index = mesh.loops[loop_index].vertex_index
+            row = vertex_index // (x_steps + 1)
+            col = vertex_index % (x_steps + 1)
+            uv_layer.data[loop_index].uv = (
+                col / x_steps,
+                row / max(1, len(rows) - 1)
+            )
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)
     if thickness:
@@ -388,6 +435,13 @@ def curved_quad_panel(name, corners, collection, mat, thickness=0.012,
     mesh.from_pydata(verts, [], faces)
     mesh.materials.append(mat)
     mesh.update()
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        for loop_index in poly.loop_indices:
+            vertex_index = mesh.loops[loop_index].vertex_index
+            row = vertex_index // (u_steps + 1)
+            col = vertex_index % (u_steps + 1)
+            uv_layer.data[loop_index].uv = (col / u_steps, row / v_steps)
     obj = bpy.data.objects.new(name, mesh)
     collection.objects.link(obj)
     if thickness:
@@ -503,6 +557,13 @@ def add_wheel_well_liner(side, axle_y, center_z, radius, bvh, collection, mat):
     mesh.from_pydata(verts, [], faces)
     mesh.materials.append(mat)
     mesh.update()
+    uv_layer = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        for loop_index in poly.loop_indices:
+            vertex_index = mesh.loops[loop_index].vertex_index
+            sample = vertex_index // 2
+            inner_outer = vertex_index % 2
+            uv_layer.data[loop_index].uv = (sample / 40.0, float(inner_outer))
     obj = bpy.data.objects.new(
         "WHEEL_WELL_LINER | " + str(side) + "_" + str(axle_y), mesh
     )
