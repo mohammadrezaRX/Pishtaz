@@ -523,41 +523,47 @@ def build_roof_surface(m):
 
 def x_panel(name, x, center_y, center_z, width, height, shape, sign,
             mat, thickness=.006):
-    # Rounded closed outline, arched front surface and real panel sidewalls.
+    # Scanline-filled rounded polygon. A regular quad grid gives continuous
+    # curved highlights instead of radial/fan shading across lamp and plate faces.
     outline=rounded_polygon(shape,radius=.085,steps=5)
-    area=sum(outline[i][0]*outline[(i+1)%len(outline)][1]-
-             outline[(i+1)%len(outline)][0]*outline[i][1]
-             for i in range(len(outline)))
-    if area*sign<0:
-        outline=list(reversed(outline))
-    count=len(outline)
+    v_min=min(v for u,v in outline)
+    v_max=max(v for u,v in outline)
+    nu,nv=40,24
+    rows=[]
+    for j in range(nv+1):
+        v=v_min+1e-4+(v_max-v_min-2e-4)*j/nv
+        hits=[]
+        for i,p0 in enumerate(outline):
+            p1=outline[(i+1)%len(outline)]
+            u0,v0=p0
+            u1,v1=p1
+            if (v0<=v<v1) or (v1<=v<v0):
+                t=(v-v0)/(v1-v0)
+                hits.append(lerp(u0,u1,t))
+        if len(hits)>=2:
+            rows.append((v,min(hits),max(hits)))
+    assert len(rows)>=nv-1, "Rounded fascia outline could not be scanline-filled: "+name
     verts=[]
-    back_start=count
-    for u,v in outline:
-        verts.append((x+sign*(.018*(1-u*u)*(0.75+0.25*(1-v*v))+thickness*.5),
-                      center_y+u*width*.5,center_z+v*height*.5))
-    for u,v in outline:
-        verts.append((x-sign*thickness*.5,
-                      center_y+u*width*.5,center_z+v*height*.5))
-    center_index=len(verts)
-    verts.append((x+sign*(.022+thickness*.5),center_y,center_z))
+    for v,u_left,u_right in rows:
+        for i in range(nu+1):
+            u=lerp(u_left,u_right,i/nu)
+            crown=.018*(1-u*u)*(0.75+0.25*(1-v*v))
+            x_front=x+sign*(crown+thickness*.5)
+            verts.append((x_front,center_y+u*width*.5,center_z+v*height*.5))
     faces=[]
-    for i in range(count):
-        j=(i+1)%count
-        faces.append((i,j,center_index))
-        faces.append((back_start+j,back_start+i,i,j))
-    back_face=tuple(back_start+i for i in range(count))
-    faces.append(back_face if sign<0 else tuple(reversed(back_face)))
+    stride=nu+1
+    for j in range(len(rows)-1):
+        for i in range(nu):
+            a=j*stride+i
+            face=(a,a+1,a+stride+1,a+stride)
+            faces.append(face if sign>0 else tuple(reversed(face)))
     obj=mesh_object(name,verts,faces,mat,True)
-    bm=bmesh.new()
-    bm.from_mesh(obj.data)
-    bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
-    bm.to_mesh(obj.data)
-    bm.free()
-    obj.location.x+=sign*.002
+    solid=obj.modifiers.new("Fascia panel gauge","SOLIDIFY")
+    solid.thickness=thickness
     bevel=obj.modifiers.new("Soft fascia panel edge","BEVEL")
     bevel.width=min(.004,thickness*.22)
     bevel.segments=3
+    obj.location.x+=sign*.002
     return obj
 
 
@@ -721,6 +727,18 @@ def build_side_details(m):
         curve_object("Shoulder_Character_Line_"+str(sign),shoulder,.0035,m["paint_dark"])
         curve_object("Lower_Door_Character_Line_"+str(sign),lower,.0025,m["paint_dark"])
 
+        # Front and rear bumper shells return around the fender corners.
+        front_return=[]
+        rear_return=[]
+        for i in range(25):
+            t=i/24
+            xf=lerp(1.93,2.205,t)
+            xr=lerp(-1.93,-2.205,t)
+            front_return.append((xf,side_surface_y(xf,.445,sign,.020),.445))
+            rear_return.append((xr,side_surface_y(xr,.440,sign,.020),.440))
+        curve_object("Front_Bumper_Side_Return_"+str(sign),front_return,.026,m["black"])
+        curve_object("Rear_Bumper_Side_Return_"+str(sign),rear_return,.026,m["black"])
+
         # Continuous black body-side moulding follows the curved door surface.
         moulding = []
         for i in range(61):
@@ -773,9 +791,9 @@ def build_front_rear(m):
     rear_shape = [(-1,-.70),(-.88,-1),(.88,-1),(1,-.68),(.95,.75),(.78,1),(-.80,1),(-1,.70)]
 
     # Front bumper upper band and lower lip wrap across the nose.
-    x_panel("Front_Bumper_Black_Band",2.265,0,.445,1.42,.145,front_shape,1,m["black"],.050)
-    x_panel("Front_Bumper_White_Valance",2.263,0,.310,1.42,.125,front_shape,1,m["paint"],.055)
-    x_panel("Front_Lower_Intake",2.285,0,.320,.93,.060,
+    x_panel("Front_Bumper_Black_Band",2.204,0,.445,1.58,.145,front_shape,1,m["black"],.050)
+    x_panel("Front_Bumper_White_Valance",2.201,0,.310,1.56,.125,front_shape,1,m["paint"],.055)
+    x_panel("Front_Lower_Intake",2.223,0,.320,.93,.060,
         [(-1,-1),(-.94,-.65),(.94,-.65),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
 
     # Upper grille and chrome bars; simple, correctly placed, recognisable fascia.
@@ -791,7 +809,7 @@ def build_front_rear(m):
     lens_shape=[(-1,-.78),(-.86,-1),(.72,-1),(1,-.68),(.93,.68),(.76,1),(-.82,.94),(-1,.68)]
     for sign,side in ((-1,"Left"),(1,"Right")):
         x_panel("Headlamp_Black_Bezel_"+side,2.200,sign*.515,.748,.445,.182,
-                lens_shape,1,m["black"],.012)
+                lens_shape,1,m["paint_dark"],.012)
         x_panel("Headlamp_Outer_Lens_"+side,2.225,sign*.515,.748,.425,.158,
                 lens_shape,1,m["lens"],.004)
         # Faceted reflector cups and a narrow amber indicator cell inside each lens.
@@ -800,32 +818,32 @@ def build_front_rear(m):
                 (2.213,sign*.515+dy,.750),(.009,.050,.043),m["headlamp"])
         cube_object("Front_Indicator_"+side,
             (2.213,sign*.675,.748),(.010,.030,.078),m["amber"],.012)
-        x_panel("Front_Fog_Lamp_"+side,2.285,sign*.535,.315,.155,.066,
+        x_panel("Front_Fog_Lamp_"+side,2.223,sign*.535,.315,.155,.066,
             [(-1,-.7),(-.8,-1),(.8,-1),(1,-.7),(1,.7),(.8,1),(-.8,1),(-1,.7)],
             1,m["lens"],.012)
         # Front plate block retained as a blank placeholder for the game.
-    x_panel("Front_Registration_Plate",2.295,0,.505,.390,.080,
+    x_panel("Front_Registration_Plate",2.223,0,.505,.390,.080,
         [(-1,-1),(1,-1),(1,1),(-1,1)],1,m["black"],.012)
 
     # Rear fascia follows the same broad shoulders and black bumper band.
-    x_panel("Rear_Bumper_Black_Band",-2.265,0,.440,1.42,.145,rear_shape,-1,m["black"],.050)
-    x_panel("Rear_Bumper_White_Valance",-2.263,0,.305,1.42,.125,rear_shape,-1,m["paint"],.050)
-    x_panel("Rear_Plate_Recess",-2.235,0,.685,.468,.145,
+    x_panel("Rear_Bumper_Black_Band",-2.204,0,.440,1.58,.145,rear_shape,-1,m["black"],.050)
+    x_panel("Rear_Bumper_White_Valance",-2.201,0,.305,1.56,.125,rear_shape,-1,m["paint"],.050)
+    x_panel("Rear_Plate_Recess",-2.208,0,.685,.468,.145,
         [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["paint_dark"],.009)
-    x_panel("Rear_Registration_Plate",-2.255,0,.685,.440,.125,
+    x_panel("Rear_Registration_Plate",-2.210,0,.685,.440,.125,
         [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["plate"],.012)
 
     for sign,side in ((-1,"Left"),(1,"Right")):
         rear_lamp_shape=[(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)]
         x_panel("Rear_Lamp_Black_Bezel_"+side,-2.200,sign*.525,.735,.378,.190,
             rear_lamp_shape,-1,m["black"],.012)
-        x_panel("Rear_Lamp_Red_"+side,-2.223,sign*.525,.735,.340,.165,
+        x_panel("Rear_Lamp_Red_"+side,-2.221,sign*.525,.735,.340,.165,
             [(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)],
             -1,m["red"],.016)
         # Separate lower reverse/indicator regions; do not make a single flat red slab.
-        x_panel("Rear_Lamp_Amber_"+side,-2.240,sign*.525,.695,.140,.048,
+        x_panel("Rear_Lamp_Amber_"+side,-2.210,sign*.525,.695,.140,.048,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["amber"],.008)
-        x_panel("Rear_Lamp_Reverse_"+side,-2.240,sign*.525,.755,.140,.042,
+        x_panel("Rear_Lamp_Reverse_"+side,-2.210,sign*.525,.755,.140,.042,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["white_lens"],.008)
 
     # Rear lettering and central badge.
@@ -842,15 +860,15 @@ def build_front_rear(m):
         obj.rotation_euler=(math.pi/2,0,-math.pi/2)
         data.materials.append(m["black"])
         parent_root(obj)
-    rear_text("Rear_Peugeot_Lettering","PEUGEOT",-.205,.825,.032)
-    rear_text("Rear_Pars_Lettering","PARS",.205,.825,.036)
+    rear_text("Rear_Peugeot_Lettering","PEUGEOT",.205,.825,.032)
+    rear_text("Rear_Pars_Lettering","PARS",-.205,.825,.036)
     sphere_object("Rear_Lion_Badge",(-2.245,0,.824),(.012,.043,.043),m["chrome"])
 
     # Front/rear fog/reflector inserts and exhaust outlet.
     for sign in (-1,1):
-        x_panel("Rear_Bumper_Reflector_"+str(sign),-2.290,sign*.635,.405,.145,.045,
+        x_panel("Rear_Bumper_Reflector_"+str(sign),-2.221,sign*.635,.405,.145,.045,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["red"],.008)
-    cylinder_y("Exhaust_Outlet",(-2.245,-.44,.205),.040,.085,m["chrome"],32)
+    cylinder_y("Exhaust_Outlet",(-2.210,-.44,.205),.040,.085,m["chrome"],32)
 
 
 def build_mirrors_and_cabin(m):
@@ -989,6 +1007,8 @@ def build_scene():
     bpy.context.collection.objects.link(root)
     root.empty_display_type="PLAIN_AXES"
     root.empty_display_size=.15
+    root["source_reference_library_path"]="/Project References/Pishtaz/Peugeot Pars/multi-angle-reference.png"
+    root["source_reference_views"]="front,rear,left side,right side,front three-quarter,rear three-quarter"
     mats=create_materials()
     body=build_lower_body(mats)
     build_greenhouse(mats)
