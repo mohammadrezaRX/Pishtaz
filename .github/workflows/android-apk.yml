@@ -9,6 +9,7 @@ on:
       - fix/mobile-camera-controls-visuals-2026-12-25
       - engineering/overhaul-foundation-2026-12-25
       - fix/asphalt-texture-tiling-2026-12-27
+      - fix/vehicle-handling-grass-2026-12-27
     paths:
       - "project.godot"
       - "scenes/**"
