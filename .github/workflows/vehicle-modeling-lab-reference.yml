@@ -1,0 +1,62 @@
+name: Pishtaz Vehicle Modeling Lab - Install Reference
+
+on:
+  push:
+    branches:
+      - work/vehicle-modeling-lab-2026-12-27
+    paths:
+      - "Tools/blender/vehicle_modeling_lab/**"
+      - ".github/workflows/vehicle-modeling-lab-reference.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pishtaz-vehicle-modeling-lab-reference
+  cancel-in-progress: false
+
+jobs:
+  install-reference:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the dedicated modeling branch
+        uses: actions/checkout@v4
+        with:
+          ref: work/vehicle-modeling-lab-2026-12-27
+
+      - name: Download and validate the CC0 reference model
+        shell: pwsh
+        run: ./Tools/blender/vehicle_modeling_lab/install_reference_model.ps1
+
+      - name: Commit the model and its source manifest to this branch
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- Workspace/VehicleModeling/Reference
+          git diff --cached --quiet
+          $diffExit = $LASTEXITCODE
+          if ($diffExit -eq 0) {
+            Write-Host 'Reference model is already installed on this branch.'
+          }
+          elseif ($diffExit -eq 1) {
+            git commit -m 'Install CC0 saloon reference for vehicle modeling lab'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not commit the reference model.' }
+            git push origin "HEAD:$env:GITHUB_REF_NAME"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not push the reference model to the modeling branch.' }
+          }
+          else {
+            throw "git diff failed with exit code $diffExit."
+          }
+
+      - name: Upload the installed reference and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pishtaz-Vehicle-Modeling-Reference
+          path: |
+            Workspace/VehicleModeling/Reference/four-door-saloon-car-silver-with-interior.glb
+            Workspace/VehicleModeling/Reference/reference_manifest.json
+          if-no-files-found: error
+          retention-days: 30
