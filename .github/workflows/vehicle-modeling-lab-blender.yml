@@ -54,14 +54,22 @@ jobs:
           from pathlib import Path
           import struct
           out = Path("Workspace/VehicleModeling/Output")
-          png = out / "Pishtaz_Sedan_Procedural_Prototype.png"
+          pngs = [
+              out / "Pishtaz_Sedan_Procedural_Prototype.png",
+              out / "Pishtaz_Sedan_Procedural_Prototype_Side.png",
+              out / "Pishtaz_Sedan_Procedural_Prototype_Front.png",
+              out / "Pishtaz_Sedan_Procedural_Prototype_RearThreeQuarter.png",
+          ]
           glb = out / "Pishtaz_Sedan_Procedural_Prototype.glb"
           blend = out / "Pishtaz_Sedan_Procedural_Prototype.blend"
-          assert all(p.is_file() and p.stat().st_size > 50000 for p in (png, glb, blend))
-          png_data = png.read_bytes()
-          assert png_data[:8] == b"\x89PNG\r\n\x1a\n"
-          width, height = struct.unpack(">II", png_data[16:24])
-          assert width >= 1600 and height >= 900, (width, height)
+          assert blend.is_file() and blend.stat().st_size > 50000
+          assert glb.is_file() and glb.stat().st_size > 50000
+          for png in pngs:
+              assert png.is_file() and png.stat().st_size > 50000, png
+              png_data = png.read_bytes()
+              assert png_data[:8] == b"\x89PNG\r\n\x1a\n"
+              width, height = struct.unpack(">II", png_data[16:24])
+              assert width >= 1600 and height >= 900, (png, width, height)
           glb_data = glb.read_bytes()
           assert glb_data[:4] == b"glTF"
           assert int.from_bytes(glb_data[4:8], "little") == 2
@@ -75,13 +83,20 @@ jobs:
         run: |
           xvfb-run -a blender --background Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend --python-expr "import bpy, math; c=bpy.data.collections.get('PISHTAZ | Original Procedural Sedan'); assert c is not None; o=list(c.all_objects); n=[x.name for x in o]; assert any(x.startswith('BODY |') for x in n); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert sum(x.startswith('PILLAR |') for x in n)>=6; assert any(x.startswith('ROOF |') for x in n); assert any(x.startswith('INTERIOR | Steering wheel') for x in n); assert not any('TEMP_WheelArchCutter' in x for x in n); assert len(o)>=100, len(o); body=next(x for x in o if x.name.startswith('BODY |')); assert len(body.data.vertices)>100; assert all(math.isfinite(v) for vert in body.data.vertices for v in vert.co); print('SEDAN SCENE REOPEN VALIDATION PASSED:',len(o),'objects')"
 
+      - name: Reimport and validate exported GLB geometry
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
+        run: |
+          xvfb-run -a blender --background --python-expr "import bpy; from mathutils import Vector; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath='Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb'); bpy.context.view_layer.update(); o=list(bpy.context.scene.objects); n=[x.name for x in o]; meshes=[x for x in o if x.type=='MESH']; assert len(meshes)>=80, len(meshes); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert any(x.startswith('BODY |') for x in n); points=[x.matrix_world @ Vector(c) for x in meshes for c in x.bound_box]; dims=[max(p[i] for p in points)-min(p[i] for p in points) for i in range(3)]; assert max(dims)>4.0 and min(dims)>1.0, dims; print('GLB REIMPORT VALIDATION PASSED:',len(meshes),'meshes; dimensions',dims)"
+
       - name: Upload editable scene, GLB and review render
         uses: actions/upload-artifact@v4
         with:
-          name: Pishtaz-Sedan-Generator-Outputs
+          name: Pishtaz-Sedan-Generator-v0.3-Outputs
           path: |
             Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend
-            Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.png
+            Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype*.png
+            Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend
             Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb
           if-no-files-found: error
           retention-days: 30
