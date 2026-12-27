@@ -297,6 +297,8 @@ def build_vehicle():
         boolean.object = cutter
         bpy.context.view_layer.objects.active = body
         body.modifiers.move(body.modifiers.find(boolean.name), 0)
+        bpy.ops.object.select_all(action="DESELECT")
+        body.select_set(True)
         bpy.context.view_layer.objects.active = body
         bpy.ops.object.modifier_apply({"object": body}, modifier=boolean.name)
         bpy.data.objects.remove(cutter, do_unlink=True)
