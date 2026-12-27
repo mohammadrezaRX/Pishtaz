@@ -77,6 +77,10 @@ def material(name, color, metallic=0.0, roughness=0.4):
             shader.inputs["Coat Weight"].default_value = 0.28 if metallic > 0.4 else 0.05
         if "Coat Roughness" in shader.inputs:
             shader.inputs["Coat Roughness"].default_value = 0.22
+        if "Specular IOR Level" in shader.inputs:
+            shader.inputs["Specular IOR Level"].default_value = 0.22
+        elif "Specular" in shader.inputs:
+            shader.inputs["Specular"].default_value = 0.22
     return mat
 
 
@@ -426,7 +430,17 @@ def build_vehicle():
         root.children.link(col)
 
     paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.72, roughness=0.24)
-    glass = material("Glass | deep blue tint", (0.012, 0.045, 0.072, 1), metallic=0.38, roughness=0.13)
+    glass = material("Glass | deep blue tint", (0.006, 0.018, 0.030, 1), metallic=0.0, roughness=0.30)
+    glass_shader = glass.node_tree.nodes.get("Principled BSDF")
+    if glass_shader:
+        if "Specular IOR Level" in glass_shader.inputs:
+            glass_shader.inputs["Specular IOR Level"].default_value = 0.14
+        elif "Specular" in glass_shader.inputs:
+            glass_shader.inputs["Specular"].default_value = 0.14
+        if "Transmission Weight" in glass_shader.inputs:
+            glass_shader.inputs["Transmission Weight"].default_value = 0.12
+        elif "Transmission" in glass_shader.inputs:
+            glass_shader.inputs["Transmission"].default_value = 0.12
     rubber = material("Rubber | satin black", (0.010, 0.012, 0.015, 1), roughness=0.88)
     alloy = material("Alloy | machined silver", (0.48, 0.54, 0.60, 1), metallic=0.88, roughness=0.22)
     black = material("Trim | piano black", (0.018, 0.022, 0.027, 1), metallic=0.22, roughness=0.30)
@@ -601,22 +615,24 @@ def build_vehicle():
               (W * 0.84, 0.17, 0.22), detail_col, paint, 0.075)
     cube_part("FASCIA | Front lower air dam", (0, front_y - 0.045, 0.405),
               (W * 0.78, 0.07, 0.075), detail_col, black, 0.028)
-    cube_part("GRILLE | Main intake surround", (0, front_y - 0.094, 0.755),
-              (W * 0.40, 0.035, 0.20), detail_col, black, 0.045)
+    # Fascia inserts overlap the front cap slightly so no lamp/grille floats away from the shell.
+    cube_part("GRILLE | Main intake surround", (0, front_y - 0.020, 0.755),
+              (W * 0.36, 0.045, 0.18), detail_col, black, 0.050)
     for i in range(5):
         cube_part("GRILLE | Horizontal slat " + str(i),
-                  (0, front_y - 0.118, 0.69 + i * 0.032),
-                  (W * 0.34, 0.014, 0.009), detail_col, alloy, 0.004)
+                  (0, front_y - 0.047, 0.69 + i * 0.029),
+                  (W * 0.31, 0.014, 0.008), detail_col, alloy, 0.004)
     for side in (-1, 1):
+        lamp_x = side * W * 0.245
         cube_part("HEADLAMP | Main lens " + str(side),
-                  (side * W * 0.335, front_y - 0.105, 0.84),
-                  (W * 0.235, 0.055, 0.13), detail_col, lamp, 0.055)
+                  (lamp_x, front_y - 0.018, 0.84),
+                  (W * 0.17, 0.060, 0.125), detail_col, lamp, 0.058)
         cube_part("HEADLAMP | Inner projector " + str(side),
-                  (side * W * 0.335, front_y - 0.138, 0.84),
-                  (0.055, 0.012, 0.065), detail_col, black, 0.026)
+                  (lamp_x, front_y - 0.052, 0.84),
+                  (0.055, 0.014, 0.065), detail_col, black, 0.026)
         cube_part("FOG_LAMP | " + str(side),
-                  (side * W * 0.33, front_y - 0.09, 0.55),
-                  (0.105, 0.04, 0.05), detail_col, lamp, 0.022)
+                  (side * W * 0.30, front_y - 0.022, 0.55),
+                  (0.105, 0.05, 0.05), detail_col, lamp, 0.022)
         cube_part("FENDER_INDICATOR | " + str(side),
                   (side * W * 0.493, -0.92, 0.89),
                   (0.025, 0.105, 0.035), detail_col, amber, 0.012)
@@ -626,47 +642,54 @@ def build_vehicle():
     cube_part("FASCIA | Rear lower diffuser", (0, rear_y + 0.05, 0.405),
               (W * 0.70, 0.08, 0.08), detail_col, black, 0.025)
     for side in (-1, 1):
+        tail_x = side * W * 0.255
         cube_part("TAIL_LAMP | Outer housing " + str(side),
-                  (side * W * 0.35, rear_y + 0.09, 0.86),
-                  (W * 0.20, 0.045, 0.14), detail_col, red, 0.045)
+                  (tail_x, rear_y + 0.018, 0.83),
+                  (W * 0.155, 0.060, 0.125), detail_col, red, 0.050)
         cube_part("TAIL_LAMP | Clear strip " + str(side),
-                  (side * W * 0.35, rear_y + 0.116, 0.86),
-                  (W * 0.12, 0.014, 0.025), detail_col, lamp, 0.010)
+                  (tail_x, rear_y + 0.052, 0.83),
+                  (W * 0.105, 0.014, 0.024), detail_col, lamp, 0.010)
         cylinder_part("EXHAUST | Tail pipe " + str(side),
                       (side * W * 0.28, rear_y + 0.12, 0.34),
                       0.045, 0.13, detail_col, alloy, "Y", 32)
+        mirror_x = side * W * 0.455
+        mirror_y = -1.18
+        curve_line("MIRROR | Mount arm " + str(side), [
+            (side * W * 0.425, mirror_y, 1.035),
+            (side * W * 0.455, mirror_y, 1.105),
+        ], detail_col, black, 0.018)
         cube_part("MIRROR | Housing " + str(side),
-                  (side * W * 0.505, -0.96, 1.14),
-                  (0.16, 0.20, 0.11), detail_col, paint, 0.05)
+                  (mirror_x, mirror_y, 1.14),
+                  (0.14, 0.18, 0.105), detail_col, paint, 0.052)
         cube_part("MIRROR | Glass " + str(side),
-                  (side * W * 0.512, -0.96, 1.145),
-                  (0.012, 0.13, 0.064), detail_col, glass, 0.018)
+                  (side * (W * 0.455 + 0.008), mirror_y, 1.145),
+                  (0.012, 0.12, 0.060), detail_col, glass, 0.018)
 
         # Door seams and lower rocker trim are visible, shallow and deliberately restrained.
         for door_idx, y0, y1 in ((1, -1.04, 0.06), (2, 0.14, 1.18)):
             curve_line("PANEL_GAP | Door " + str(door_idx) + " front edge " + str(side), [
-                (side * W * 0.502, y0, 0.94),
-                (side * W * 0.505, y0, 0.68),
-                (side * W * 0.49, y0 + 0.04, 0.43),
+                (side * W * 0.475, y0, 0.94),
+                (side * W * 0.482, y0, 0.68),
+                (side * W * 0.470, y0 + 0.04, 0.43),
             ], detail_col, black, 0.006)
             curve_line("PANEL_GAP | Door " + str(door_idx) + " lower edge " + str(side), [
-                (side * W * 0.49, y0 + 0.04, 0.43),
-                (side * W * 0.48, (y0 + y1) * 0.5, 0.415),
-                (side * W * 0.49, y1 - 0.04, 0.43),
+                (side * W * 0.470, y0 + 0.04, 0.43),
+                (side * W * 0.465, (y0 + y1) * 0.5, 0.415),
+                (side * W * 0.470, y1 - 0.04, 0.43),
             ], detail_col, black, 0.006)
             curve_line("PANEL_GAP | Door " + str(door_idx) + " rear edge " + str(side), [
-                (side * W * 0.49, y1 - 0.04, 0.43),
-                (side * W * 0.505, y1, 0.68),
-                (side * W * 0.502, y1, 0.94),
+                (side * W * 0.470, y1 - 0.04, 0.43),
+                (side * W * 0.482, y1, 0.68),
+                (side * W * 0.475, y1, 0.94),
             ], detail_col, black, 0.006)
         for door_y in (-0.48, 0.67):
             cube_part("HANDLE | " + str(side) + "_" + str(door_y),
-                      (side * W * 0.503, door_y, 0.94),
+                      (side * W * 0.465, door_y, 0.94),
                       (0.025, 0.15, 0.032), detail_col, alloy, 0.012)
         curve_line("ROCKER | Side sill " + str(side), [
-            (side * W * 0.48, -1.20, 0.37),
-            (side * W * 0.49, 0.00, 0.35),
-            (side * W * 0.48, 1.23, 0.37),
+            (side * W * 0.46, -1.20, 0.37),
+            (side * W * 0.47, 0.00, 0.35),
+            (side * W * 0.46, 1.23, 0.37),
         ], detail_col, black, 0.035)
 
     # Interior components are placed below the glass line, not hidden inside a solid cabin.
