@@ -11,7 +11,6 @@ const ENGINE_SCRIPT = preload("res://scripts/Vehicle/Physics/Engine.gd")
 const TRANSMISSION_SCRIPT = preload("res://scripts/Vehicle/Physics/Transmission.gd")
 const STABILITY_SCRIPT = preload("res://scripts/Vehicle/Physics/StabilityControl.gd")
 const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
-const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
 const PARS_TU5_CONFIG = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 
 func _initialize() -> void:
