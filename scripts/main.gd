@@ -15,6 +15,7 @@ var asphalt_tile_value: Label
 var grass_tile_value: Label
 var _debug_visible := false
 var _debug_key_was_pressed := false
+@export var grass_material_resource: StandardMaterial3D
 var grass_material: StandardMaterial3D
 var asphalt_material: StandardMaterial3D
 var concrete_material: StandardMaterial3D
@@ -218,7 +219,7 @@ func _build_environment() -> void:
 
 func _prepare_materials() -> void:
 	# Reduce high-frequency ground detail while preserving the original PBR maps.
-	var grass_base := load("res://Assets/Materials/Grass001.tres") as StandardMaterial3D
+	var grass_base := grass_material_resource
 	assert(grass_base != null, "Missing mipmapped Grass001 PBR material.")
 	grass_material = grass_base.duplicate() as StandardMaterial3D
 	grass_material.uv1_scale = Vector3(500.0 / 8.0, 500.0 / 8.0, 1.0)
