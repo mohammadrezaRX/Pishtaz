@@ -29,7 +29,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "0.8.0"
+GENERATOR_VERSION = "0.9.0"
 
 CFG = {
     "length": 4.65,
@@ -148,9 +148,41 @@ def loft_mesh(name, sections, collection, mat, subdivision=0):
     return obj
 
 
-def body_profile(half_width, z_bottom, z_belt, z_shoulder, z_top):
-    """Sculpted rocker, lower door volume and shoulder flare; glazing is separate."""
+def body_profile(half_width, z_bottom, z_belt, z_shoulder, z_top,
+                 floor_z=0.58, cabin_open=0.0):
+    """Build the lower tub; when open, its section returns inward to a low cabin floor.
+
+    This removes the old solid cross-car upper deck that obstructed the side glass and
+    hid the seats. The same 25-point perimeter is retained at every loft station so
+    the longitudinal skin remains topologically consistent.
+    """
     w = half_width
+    opening = max(0.0, min(1.0, cabin_open))
+    closed_center = [
+        (-w * 0.84, z_top - 0.045),
+        (-w * 0.62, z_top - 0.018),
+        (-w * 0.50, z_top),
+        (0.0, z_top + 0.014),
+        (w * 0.50, z_top),
+        (w * 0.62, z_top - 0.018),
+        (w * 0.84, z_top - 0.045),
+    ]
+    open_center = [
+        (-w * 0.84, floor_z + 0.15),
+        (-w * 0.72, floor_z + 0.055),
+        (-w * 0.50, floor_z + 0.012),
+        (0.0, floor_z),
+        (w * 0.50, floor_z + 0.012),
+        (w * 0.72, floor_z + 0.055),
+        (w * 0.84, floor_z + 0.15),
+    ]
+    center = [
+        (
+            closed[0] * (1.0 - opening) + opened[0] * opening,
+            closed[1] * (1.0 - opening) + opened[1] * opening
+        )
+        for closed, opened in zip(closed_center, open_center)
+    ]
     return [
         (-w * 0.84, z_bottom),
         (-w * 0.94, z_bottom + 0.035),
@@ -161,11 +193,7 @@ def body_profile(half_width, z_bottom, z_belt, z_shoulder, z_top):
         (-w * 1.035, z_shoulder - 0.035),
         (-w * 1.010, z_shoulder + 0.010),
         (-w * 0.930, z_shoulder + 0.055),
-        (-w * 0.790, z_top - 0.045),
-        (-w * 0.440, z_top),
-        (0.0, z_top + 0.014),
-        (w * 0.440, z_top),
-        (w * 0.790, z_top - 0.045),
+        *center,
         (w * 0.930, z_shoulder + 0.055),
         (w * 1.010, z_shoulder + 0.010),
         (w * 1.035, z_shoulder - 0.035),
@@ -562,6 +590,7 @@ def build_vehicle():
     WB, TRACK = CFG["wheelbase"], CFG["track"]
     R = CFG["wheel_radius"]
     body_bottom = max(0.27, R * 0.90)
+    floor_z = body_bottom + 0.27
     belt_z = H * 0.66
     hood_z = H * 0.64
     roof_z = H * 0.965
@@ -618,30 +647,53 @@ def build_vehicle():
     # The lower shell has realistic front/rear taper and a lower roofline beneath the cabin.
     front_axle, rear_axle = -WB / 2, WB / 2
     station_data = [
-        (-L * 0.500, 0.70, body_bottom + 0.07, belt_z * 0.77, belt_z * 0.90, hood_z * 0.99),
-        (-L * 0.465, 0.80, body_bottom + 0.02, belt_z * 0.79, belt_z * 0.94, hood_z * 1.01),
-        (-L * 0.405, 0.91, body_bottom, belt_z * 0.80, belt_z * 0.97, hood_z * 1.025),
-        (front_axle - 0.21, 0.93, body_bottom, belt_z * 0.80, belt_z * 0.98, belt_z * 1.005),
-        (front_axle + 0.08, 0.94, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01),
-        (0.0, 0.945, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01),
-        (rear_axle - 0.08, 0.935, body_bottom, belt_z * 0.80, belt_z * 0.98, belt_z * 1.00),
-        (rear_axle + 0.21, 0.91, body_bottom + 0.01, belt_z * 0.79, belt_z * 0.96, belt_z * 0.99),
-        (L * 0.405, 0.86, body_bottom + 0.04, belt_z * 0.77, belt_z * 0.92, belt_z * 0.97),
-        (L * 0.465, 0.77, body_bottom + 0.07, belt_z * 0.75, belt_z * 0.88, belt_z * 0.93),
-        (L * 0.500, 0.66, body_bottom + 0.11, belt_z * 0.73, belt_z * 0.84, belt_z * 0.89),
+        (-L * 0.500, 0.70, body_bottom + 0.07, belt_z * 0.77, belt_z * 0.90, hood_z * 0.93, 0.0),
+        (-L * 0.465, 0.80, body_bottom + 0.02, belt_z * 0.79, belt_z * 0.94, hood_z * 0.97, 0.0),
+        (-L * 0.405, 0.91, body_bottom, belt_z * 0.80, belt_z * 0.97, hood_z * 1.00, 0.0),
+        (front_axle - 0.21, 0.93, body_bottom, belt_z * 0.80, belt_z * 0.98, belt_z * 1.005, 0.0),
+        (front_axle + 0.08, 0.94, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 0.0),
+        (-0.78, 0.945, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 0.55),
+        (-0.65, 0.945, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 1.0),
+        (0.0, 0.945, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 1.0),
+        (0.65, 0.935, body_bottom, belt_z * 0.80, belt_z * 0.98, belt_z * 1.00, 1.0),
+        (0.78, 0.92, body_bottom + 0.01, belt_z * 0.79, belt_z * 0.96, belt_z * 0.99, 0.55),
+        (rear_axle + 0.21, 0.91, body_bottom + 0.01, belt_z * 0.79, belt_z * 0.96, belt_z * 0.99, 0.0),
+        (L * 0.405, 0.86, body_bottom + 0.04, belt_z * 0.77, belt_z * 0.92, belt_z * 0.97, 0.0),
+        (L * 0.465, 0.77, body_bottom + 0.07, belt_z * 0.75, belt_z * 0.88, belt_z * 0.93, 0.0),
+        (L * 0.500, 0.66, body_bottom + 0.11, belt_z * 0.73, belt_z * 0.84, hood_z * 0.89, 0.0),
     ]
+    station_data.sort(key=lambda entry: entry[0])
     sections = []
-    for y, width_factor, bottom_z, belt, shoulder, top in station_data:
+    for y, width_factor, bottom_z, belt, shoulder, top, opening in station_data:
         sections.append({
             "y": y,
-            "profile": body_profile(W * 0.5 * width_factor, bottom_z, belt, shoulder, top)
+            "profile": body_profile(
+                W * 0.5 * width_factor, bottom_z, belt, shoulder, top,
+                floor_z=floor_z, cabin_open=opening
+            )
         })
     sections = densify_sections(sections, subdivisions=4)
     body = loft_mesh("BODY | Sculpted lower outer shell", sections, body_col, paint, 0)
     body["generator"] = GENERATOR_VERSION
     body["design_note"] = "Original metric procedural geometry; no copied reference mesh."
 
-    # Boolean wheel openings are cut into the body before surface refinement.
+    # Apply subdivision to the continuous loft BEFORE Boolean wheel openings.
+    # Subdividing after the Boolean causes pinched/ngon artifacts around the arch.
+    if int(CFG["subdivision"]) > 0:
+        sub = body.modifiers.new("Continuous outer panel smoothing", "SUBSURF")
+        sub.subdivision_type = "CATMULL_CLARK"
+        sub.levels = min(2, int(CFG["subdivision"]))
+        sub.render_levels = min(2, int(CFG["subdivision"]) + 1)
+        bpy.context.view_layer.objects.active = body
+        bpy.ops.object.select_all(action="DESELECT")
+        body.select_set(True)
+        with bpy.context.temp_override(
+            object=body, active_object=body,
+            selected_objects=[body], selected_editable_objects=[body]
+        ):
+            bpy.ops.object.modifier_apply(modifier=sub.name)
+
+    # Boolean wheel openings are cut into the smoothed body shell.
     for axle_name, axle_y in (("Front", front_axle), ("Rear", rear_axle)):
         bpy.ops.mesh.primitive_cylinder_add(
             vertices=128, radius=R + 0.045, depth=W * 2.2,
@@ -667,15 +719,16 @@ def build_vehicle():
             bpy.ops.object.modifier_apply(modifier=boolean.name)
         bpy.data.objects.remove(cutter, do_unlink=True)
 
-    # Subdivision occurs after the Boolean cut, preserving the wheel arch outline.
-    if int(CFG["subdivision"]) > 0:
-        sub = body.modifiers.new("Continuous outer panel smoothing", "SUBSURF")
-        sub.subdivision_type = "CATMULL_CLARK"
-        sub.levels = min(2, int(CFG["subdivision"]))
-        sub.render_levels = min(2, int(CFG["subdivision"]) + 1)
+    arch_bevel = body.modifiers.new("Soft radiused wheel opening edges", "BEVEL")
+    arch_bevel.limit_method = "ANGLE"
+    arch_bevel.angle_limit = math.radians(35)
+    arch_bevel.width = 0.008
+    arch_bevel.segments = 3
+    arch_bevel.harden_normals = True
     for poly in body.data.polygons:
         poly.use_smooth = True
-    body["wheel_arches"] = "Boolean cut, not painted decal"
+    add_weighted_normals(body)
+    body["wheel_arches"] = "Boolean cut after smooth body surface, with bevelled arch edge"
     bpy.context.view_layer.update()
     body_depsgraph = bpy.context.evaluated_depsgraph_get()
     body_side_bvh = BVHTree.FromObject(body, body_depsgraph)
@@ -956,36 +1009,36 @@ def build_vehicle():
                    rocker_points, detail_col, black, 0.024)
 
     # Interior components are placed below the glass line, not hidden inside a solid cabin.
-    cube_part("INTERIOR | Floor pan", (0, 0.02, 0.78),
-              (W * 0.70, WB * 0.91, 0.10), interior_col, interior_mat, 0.025)
+    cube_part("INTERIOR | Floor pan", (0, 0.02, floor_z + 0.025),
+              (W * 0.72, WB * 0.90, 0.045), interior_col, interior_mat, 0.018)
     cube_part("INTERIOR | Dashboard", (0, -0.96, 0.99),
               (W * 0.77, 0.22, 0.19), interior_col, interior_mat, 0.055)
     cube_part("INTERIOR | Instrument binnacle", (-W * 0.17, -0.90, 1.105),
               (0.28, 0.13, 0.09), interior_col, black, 0.035)
-    cube_part("INTERIOR | Center console", (0, -0.18, 0.92),
-              (0.24, 0.82, 0.13), interior_col, black, 0.045)
+    cube_part("INTERIOR | Center console", (0, -0.18, floor_z + 0.225),
+              (0.22, 0.78, 0.12), interior_col, black, 0.040)
 
     # Four cushioned seats; each has a separate backrest and base.
     for row_y, row_name in ((-0.48, "Front"), (0.40, "Rear")):
         for side in (-1, 1):
             seat_x = side * W * 0.19
             cube_part("SEAT | " + row_name + " cushion " + str(side),
-                      (seat_x, row_y, 0.91), (0.43, 0.48, 0.16),
-                      interior_col, seat_mat, 0.075)
+                      (seat_x, row_y, floor_z + 0.155), (0.43, 0.46, 0.14),
+                      interior_col, seat_mat, 0.065)
             cube_part("SEAT | " + row_name + " backrest " + str(side),
-                      (seat_x, row_y + (0.18 if row_name == "Front" else 0.16), 1.075),
-                      (0.43, 0.17, 0.36), interior_col, seat_mat, 0.075)
+                      (seat_x, row_y + (0.17 if row_name == "Front" else 0.14), floor_z + 0.395),
+                      (0.43, 0.16, 0.34), interior_col, seat_mat, 0.070)
             cube_part("SEAT | " + row_name + " headrest " + str(side),
-                      (seat_x, row_y + 0.25, 1.245),
-                      (0.22, 0.12, 0.12), interior_col, seat_mat, 0.045)
+                      (seat_x, row_y + 0.23, floor_z + 0.605),
+                      (0.21, 0.11, 0.11), interior_col, seat_mat, 0.040)
 
     # Steering wheel, column and pedals on the left-hand driver side.
     torus_part("INTERIOR | Steering wheel",
-               (-W * 0.20, -0.79, 1.13), 0.15, 0.018, interior_col, black, "Y")
+               (-W * 0.20, -0.79, floor_z + 0.55), 0.15, 0.018, interior_col, black, "Y")
     cylinder_part("INTERIOR | Steering hub",
-                  (-W * 0.20, -0.79, 1.13), 0.045, 0.055, interior_col, alloy, "Y", 32)
+                  (-W * 0.20, -0.79, floor_z + 0.55), 0.045, 0.055, interior_col, alloy, "Y", 32)
     curve_line("INTERIOR | Steering column", [
-        (-W * 0.20, -0.80, 1.13), (-W * 0.20, -0.88, 1.00)
+        (-W * 0.20, -0.80, floor_z + 0.55), (-W * 0.20, -0.88, floor_z + 0.40)
     ], interior_col, black, 0.025)
     cube_part("INTERIOR | Pedal box", (-W * 0.20, -1.00, 0.82),
               (0.34, 0.10, 0.08), interior_col, black, 0.018)
