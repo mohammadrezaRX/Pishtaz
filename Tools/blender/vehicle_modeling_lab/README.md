@@ -43,4 +43,18 @@ Set PISHTAZ_RENDER_REVIEW=1 before running to also generate a PNG inspection ren
 4. Keep source/reference assets separate from original Pishtaz production assets.
 5. Do not merge this branch into main until the user explicitly approves the generated vehicle and its game integration.
 
-The next development step is a separate, original procedural vehicle generator. This setup does not claim that a production-ready car generator has already been implemented.
+## Original procedural sedan generator (v0.1)
+
+The first original generator is now available:
+
+    blender --background --python Tools/blender/vehicle_modeling_lab/generate_sedan.py
+
+It reads the editable profile from sedan_profile.json and creates a separate Blender scene containing a lofted/subdivision body shell, boolean wheel openings, a cabin shell, glazing, four wheel assemblies, bumpers, lamps, mirrors, basic trim, and a simple interior blockout. The studio collection is explicitly marked preview-only.
+
+Outputs:
+
+- Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend
+- Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.png
+- Optional GLB export: set PISHTAZ_EXPORT_GLB=1 before running.
+
+This is a first structural prototype, not a finished production vehicle. The next iterations must improve body topology and proportions, door/panel gaps, wheel-arch transitions, glazing fit, detailed interior, UVs, and material quality. The reference GLB remains untouched and is not copied into the generated asset.
