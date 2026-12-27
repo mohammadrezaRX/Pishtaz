@@ -214,7 +214,9 @@ func _build_environment() -> void:
 
 func _prepare_materials() -> void:
 	grass_material = _load_pbr_material("Grass001", "Grass001", Vector2(125.0, 125.0))
-	asphalt_material = _load_pbr_material("Asphalt033", "Asphalt033", Vector2(22.0, ROAD_LENGTH))
+	# Keep asphalt texel density consistent: one 1K tile per 4m in both axes.
+	# The previous 22 x 380 tiling made the asphalt grain unnecessarily tiny at driving distance.
+	asphalt_material = _load_pbr_material("Asphalt033", "Asphalt033", Vector2(ROAD_WIDTH / 4.0, ROAD_LENGTH / 4.0))
 	concrete_material = _load_pbr_material("Concrete034", "Concrete034", Vector2(3.0, ROAD_LENGTH))
 
 func _load_pbr_material(folder_name: String, texture_prefix: String, tiling: Vector2) -> StandardMaterial3D:
