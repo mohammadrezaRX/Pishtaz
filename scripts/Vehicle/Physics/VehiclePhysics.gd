@@ -273,12 +273,13 @@ func _simulate_vehicle(delta: float) -> void:
 			_vehicle_speed
 		)
 		var net_lateral_force := tire_force.y * low_speed_lateral_blend
-		# Rolling resistance must act on the chassis as well as the wheel; applying
-		# it only as a wheel torque lets the car coast indefinitely at walking speed.
-		var rolling_resistance_force := 0.0
-		if absf(vx) > 0.05:
-			rolling_resistance_force = config.rolling_resistance * wheel.normal_load * signf(vx)
-		var net_longitudinal_force := tire_force.x - rolling_resistance_force
+		# Model tyre rolling resistance as a resisting wheel torque. Applying a
+		# separate chassis force as well creates a false positive tyre reaction
+		# that can spin the wheel back up and partially cancel the intended drag.
+		var rolling_resistance_torque := 0.0
+		if wheel.is_grounded and absf(vx) > 0.05:
+			rolling_resistance_torque = config.rolling_resistance * wheel.normal_load * config.wheel_radius
+		var net_longitudinal_force := tire_force.x
 		wheel.longitudinal_force = net_longitudinal_force
 		wheel.lateral_force = net_lateral_force
 		var force := wheel_forward * net_longitudinal_force + wheel_right * net_lateral_force
@@ -288,7 +289,7 @@ func _simulate_vehicle(delta: float) -> void:
 			applied_drive,
 			wheel.brake_torque,
 			net_longitudinal_force * config.wheel_radius,
-			0.0,
+			rolling_resistance_torque,
 			delta,
 			vx
 		)
