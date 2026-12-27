@@ -21,7 +21,7 @@ FRONT_TRACK_Y = 0.725
 REAR_TRACK_Y = 0.7215
 TIRE_RADIUS = 0.31075
 TIRE_WIDTH = 0.185
-ARCH_RADIUS = 0.342
+ARCH_RADIUS = 0.333
 
 # x, half-width, upper deck height, shoulder height
 STATIONS = [
@@ -332,7 +332,8 @@ def side_panel(name, points_xz, sign, mat, offset=.010, thickness=.002):
     for j in range(ny):
         for i in range(nx):
             a = j*(nx+1)+i
-            faces.append((a,a+1,a+nx+2,a+nx+1))
+            face=(a,a+1,a+nx+2,a+nx+1)
+            faces.append(face if sign > 0 else tuple(reversed(face)))
     obj = mesh_object(name, verts, faces, mat, True)
     solid = obj.modifiers.new("Curved safety glass thickness", "SOLIDIFY")
     solid.thickness = thickness
@@ -356,12 +357,19 @@ def x_panel(name, x, center_y, center_z, width, height, shape, sign,
             mat, thickness=.006):
     # Convex transverse fascia surface; the middle projects forward/rearward
     # while the corners roll back into the fenders.
-    verts = [(x + sign*.024*(1-u*u)*(0.75+0.25*(1-v*v)),
+    verts = [(x + sign*.018*(1-u*u)*(0.75+0.25*(1-v*v)),
               center_y + u * width * .5,
               center_z + v * height * .5)
              for u, v in shape]
-    obj = polygon_panel(name, verts, mat, thickness, False)
+    face=tuple(range(len(verts))) if sign > 0 else tuple(reversed(range(len(verts))))
+    obj = mesh_object(name, verts, [face], mat, False)
     obj.location.x += sign * .002
+    if thickness:
+        solid=obj.modifiers.new("Fascia panel thickness","SOLIDIFY")
+        solid.thickness=thickness
+    bevel=obj.modifiers.new("Soft fascia panel edge","BEVEL")
+    bevel.width=min(.004,thickness*.25)
+    bevel.segments=2
     return obj
 
 
@@ -615,6 +623,9 @@ def build_front_rear(m):
         [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["plate"],.012)
 
     for sign,side in ((-1,"Left"),(1,"Right")):
+        rear_lamp_shape=[(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)]
+        x_panel("Rear_Lamp_Black_Bezel_"+side,-2.252,sign*.525,.735,.378,.190,
+            rear_lamp_shape,-1,m["black"],.012)
         x_panel("Rear_Lamp_Red_"+side,-2.275,sign*.525,.735,.340,.165,
             [(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)],
             -1,m["red"],.016)
