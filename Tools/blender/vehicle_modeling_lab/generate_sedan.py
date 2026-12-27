@@ -18,6 +18,7 @@ import os
 
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT_DIR = ROOT / "Workspace" / "VehicleModeling" / "Output"
@@ -28,7 +29,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "0.5.0"
+GENERATOR_VERSION = "0.6.0"
 
 CFG = {
     "length": 4.65,
@@ -327,6 +328,21 @@ def curved_quad_panel(name, corners, collection, mat, thickness=0.012,
     return obj
 
 
+def side_surface_point(bvh, side, y, z, offset=0.004):
+    """Return a point just outside the evaluated body shell at a side-view location."""
+    origin = Vector((side * 2.0, y, z))
+    direction = Vector((-side, 0.0, 0.0))
+    location, normal, face_index, distance = bvh.ray_cast(origin, direction, 4.0)
+    if location is None:
+        raise RuntimeError(
+            f"Body surface ray missed at side={side}, y={y:.3f}, z={z:.3f}. "
+            "A trim or glazing attachment would float; adjust the body profile."
+        )
+    point = Vector(location)
+    point.x += side * offset
+    return tuple(point)
+
+
 def add_wheel(side, axle_name, y, center_x, center_z, cfg, wheel_col,
               rubber, alloy, dark, brake):
     label = axle_name + ("_L" if side < 0 else "_R")
@@ -460,10 +476,10 @@ def build_vehicle():
     belt_z = H * 0.66
     hood_z = H * 0.64
     roof_z = H * 0.965
-    roof_front_y, roof_rear_y = -WB * 0.27, WB * 0.27
-    cabin_base_front, cabin_base_rear = -WB * 0.51, WB * 0.51
-    side_x = W * 0.425
+    roof_front_y, roof_rear_y = -WB * 0.24, WB * 0.24
+    cabin_base_front, cabin_base_rear = -WB * 0.43, WB * 0.43
     roof_x = W * 0.315
+    window_bottom_z = belt_z * 0.975
 
     root = bpy.data.collections.new("PISHTAZ | Original Procedural Sedan")
     scene.collection.children.link(root)
@@ -570,6 +586,11 @@ def build_vehicle():
     for poly in body.data.polygons:
         poly.use_smooth = True
     body["wheel_arches"] = "Boolean cut, not painted decal"
+    bpy.context.view_layer.update()
+    body_depsgraph = bpy.context.evaluated_depsgraph_get()
+    body_side_bvh = BVHTree.FromObject(body, body_depsgraph)
+    if body_side_bvh is None:
+        raise RuntimeError("Could not build a BVH from the evaluated vehicle body.")
 
     # Hood, roof and trunk remain part of the continuous lofted shell. Duplicate flat
     # skins are deliberately avoided: all body panels share one connected base surface.
@@ -597,21 +618,37 @@ def build_vehicle():
         roof_rows.append((y, roof_x * width_factor, roof_z * z_factor, 0.022))
     grid_surface("ROOF | Crowned roof skin", roof_rows, cabin_col, paint, 0.028)
 
-    side_window_front = [
-        (side_x, cabin_base_front, belt_z * 1.015),
-        (roof_x * 0.98, roof_front_y, roof_z * 0.985),
-        (roof_x * 0.99, -0.035, roof_z * 0.995),
-        (side_x, -0.015, belt_z * 1.015),
-    ]
-    side_window_rear = [
-        (side_x, 0.055, belt_z * 1.015),
-        (roof_x * 0.99, 0.045, roof_z * 0.995),
-        (roof_x * 0.98, roof_rear_y, roof_z * 0.985),
-        (side_x * 0.98, cabin_base_rear, belt_z * 1.015),
-    ]
     for side in (-1, 1):
-        front_points = [(side * x, y, z) for x, y, z in side_window_front]
-        rear_points = [(side * x, y, z) for x, y, z in side_window_rear]
+        # Lower glazing edges, pillars and trim are sampled from the actual evaluated
+        # body surface. This avoids guessed X values that make details float.
+        front_lower_front = side_surface_point(
+            body_side_bvh, side, cabin_base_front, window_bottom_z, 0.003
+        )
+        front_lower_rear = side_surface_point(
+            body_side_bvh, side, -0.015, window_bottom_z, 0.003
+        )
+        rear_lower_front = side_surface_point(
+            body_side_bvh, side, 0.055, window_bottom_z, 0.003
+        )
+        rear_lower_rear = side_surface_point(
+            body_side_bvh, side, cabin_base_rear, window_bottom_z, 0.003
+        )
+        b_pillar_lower = side_surface_point(
+            body_side_bvh, side, 0.020, window_bottom_z, 0.003
+        )
+
+        front_points = [
+            front_lower_front,
+            (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
+            (side * roof_x * 0.99, -0.035, roof_z * 0.995),
+            front_lower_rear,
+        ]
+        rear_points = [
+            rear_lower_front,
+            (side * roof_x * 0.99, 0.045, roof_z * 0.995),
+            (side * roof_x * 0.98, roof_rear_y, roof_z * 0.985),
+            rear_lower_rear,
+        ]
         curved_quad_panel("GLASS | Front door window " + str(side),
                           [front_points[0], front_points[3], front_points[2], front_points[1]],
                           cabin_col, glass, 0.012, 0, side * 0.018)
@@ -619,42 +656,55 @@ def build_vehicle():
                           [rear_points[0], rear_points[3], rear_points[2], rear_points[1]],
                           cabin_col, glass, 0.012, 0, side * 0.018)
 
-        # Painted window pillars are narrow beams rather than opaque cabin walls.
+        # Structural pillars land directly on the body and roof.
         curve_line("PILLAR | A " + str(side), [
-            (side * side_x, cabin_base_front, belt_z * 1.01),
+            front_lower_front,
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
-        ], cabin_col, paint, 0.026)
+        ], cabin_col, paint, 0.024)
         curve_line("PILLAR | B " + str(side), [
-            (side * side_x, -0.015, belt_z * 1.01),
+            b_pillar_lower,
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
-        ], cabin_col, paint, 0.028)
+        ], cabin_col, paint, 0.026)
         curve_line("PILLAR | C " + str(side), [
-            (side * side_x * 0.98, cabin_base_rear, belt_z * 1.01),
+            rear_lower_rear,
             (side * roof_x * 0.98, roof_rear_y, roof_z * 0.985),
-        ], cabin_col, paint, 0.032)
+        ], cabin_col, paint, 0.029)
         curve_line("TRIM | Upper window surround " + str(side), [
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
             (side * roof_x * 0.98, roof_rear_y, roof_z * 0.985),
-        ], cabin_col, black, 0.012)
-        curve_line("TRIM | Beltline " + str(side), [
-            (side * side_x, cabin_base_front, belt_z * 1.005),
-            (side * side_x, -0.02, belt_z * 1.005),
-            (side * side_x, cabin_base_rear, belt_z * 1.005),
-        ], cabin_col, black, 0.012)
+        ], cabin_col, black, 0.010)
+        beltline_points = [
+            side_surface_point(body_side_bvh, side, y, window_bottom_z + 0.008, 0.004)
+            for y in (cabin_base_front, -0.02, 0.55, cabin_base_rear)
+        ]
+        curve_line("TRIM | Beltline " + str(side), beltline_points,
+                   cabin_col, black, 0.009)
 
     # Front and rear glass are separate fitted surfaces with body-coloured surrounds.
+    front_left = side_surface_point(
+        body_side_bvh, -1, cabin_base_front - 0.02, window_bottom_z, 0.004
+    )
+    front_right = side_surface_point(
+        body_side_bvh, 1, cabin_base_front - 0.02, window_bottom_z, 0.004
+    )
+    rear_left = side_surface_point(
+        body_side_bvh, -1, cabin_base_rear + 0.02, window_bottom_z, 0.004
+    )
+    rear_right = side_surface_point(
+        body_side_bvh, 1, cabin_base_rear + 0.02, window_bottom_z, 0.004
+    )
     front_windshield = [
-        (-side_x * 0.90, cabin_base_front - 0.02, belt_z * 1.005),
-        (side_x * 0.90, cabin_base_front - 0.02, belt_z * 1.005),
+        front_left,
+        front_right,
         (roof_x * 0.96, roof_front_y - 0.025, roof_z * 0.98),
         (-roof_x * 0.96, roof_front_y - 0.025, roof_z * 0.98),
     ]
     rear_windshield = [
         (-roof_x * 0.96, roof_rear_y + 0.025, roof_z * 0.98),
         (roof_x * 0.96, roof_rear_y + 0.025, roof_z * 0.98),
-        (side_x * 0.90, cabin_base_rear + 0.02, belt_z * 1.005),
-        (-side_x * 0.90, cabin_base_rear + 0.02, belt_z * 1.005),
+        rear_right,
+        rear_left,
     ]
     curved_quad_panel("GLASS | Front windshield", front_windshield,
                       cabin_col, windshield_glass, 0.014, 1, -0.025)
@@ -717,9 +767,9 @@ def build_vehicle():
         cube_part("FOG_LAMP | " + str(side),
                   (side * W * 0.30, front_y - 0.022, 0.55),
                   (0.105, 0.05, 0.05), detail_col, lamp, 0.022)
+        indicator_pos = side_surface_point(body_side_bvh, side, -0.92, 0.875, 0.010)
         cube_part("FENDER_INDICATOR | " + str(side),
-                  (side * (side_x + 0.018), -0.92, 0.89),
-                  (0.018, 0.105, 0.032), detail_col, amber, 0.010)
+                  indicator_pos, (0.018, 0.105, 0.032), detail_col, amber, 0.010)
 
     cube_part("PLATE | Rear registration", (0, rear_y + 0.093, 0.55),
               (0.34, 0.022, 0.09), detail_col, plate_mat, 0.012)
@@ -734,55 +784,61 @@ def build_vehicle():
         cylinder_part("EXHAUST | Tail pipe " + str(side),
                       (side * W * 0.28, rear_y + 0.055, 0.34),
                       0.040, 0.10, detail_col, alloy, "Y", 32)
-        mirror_y = -1.18
-        mirror_inner_x = side_x + 0.010
-        mirror_outer_x = side_x + 0.082
-        mirror_x = side * (side_x + 0.046)
-        curve_line("MIRROR | Mount arm " + str(side), [
-            (side * mirror_inner_x, mirror_y, 1.015),
-            (side * (side_x + 0.036), mirror_y, 1.085),
-            (mirror_x, mirror_y, 1.115),
-        ], detail_col, black, 0.016)
+        mirror_y = cabin_base_front + 0.02
+        mirror_base = side_surface_point(body_side_bvh, side, mirror_y, window_bottom_z + 0.015, 0.006)
+        mirror_center = (mirror_base[0] + side * 0.070, mirror_y, window_bottom_z + 0.205)
+        mirror_mount = [
+            mirror_base,
+            (mirror_base[0] + side * 0.035, mirror_y, window_bottom_z + 0.105),
+            (mirror_center[0], mirror_y, mirror_center[2] - 0.035),
+        ]
+        curve_line("MIRROR | Mount arm " + str(side), mirror_mount,
+                   detail_col, black, 0.014)
         cube_part("MIRROR | Housing " + str(side),
-                  (mirror_x, mirror_y, 1.14),
-                  (0.105, 0.15, 0.090), detail_col, paint, 0.045)
+                  mirror_center, (0.11, 0.15, 0.085), detail_col, paint, 0.042)
         cube_part("MIRROR | Glass " + str(side),
-                  (side * (mirror_outer_x + 0.002), mirror_y, 1.145),
-                  (0.010, 0.105, 0.052), detail_col, windshield_glass, 0.015)
+                  (mirror_center[0] + side * 0.058, mirror_y, mirror_center[2]),
+                  (0.010, 0.112, 0.052), detail_col, windshield_glass, 0.014)
 
         # Door seams and lower rocker trim are visible, shallow and deliberately restrained.
-        door_x = side * side_x
-        for door_idx, y0, y1 in ((1, -1.04, 0.06), (2, 0.14, 1.18)):
-            curve_line("PANEL_GAP | Door " + str(door_idx) + " front edge " + str(side), [
-                (door_x, y0, 0.94),
-                (door_x, y0, 0.68),
-                (door_x, y0 + 0.04, 0.43),
-            ], detail_col, black, 0.005)
-            curve_line("PANEL_GAP | Door " + str(door_idx) + " lower edge " + str(side), [
-                (door_x, y0 + 0.04, 0.43),
-                (door_x, (y0 + y1) * 0.5, 0.415),
-                (door_x, y1 - 0.04, 0.43),
-            ], detail_col, black, 0.005)
-            curve_line("PANEL_GAP | Door " + str(door_idx) + " rear edge " + str(side), [
-                (door_x, y1 - 0.04, 0.43),
-                (door_x, y1, 0.68),
-                (door_x, y1, 0.94),
-            ], detail_col, black, 0.005)
-        for door_y in (-0.48, 0.58):
+        for door_idx, y0, y1 in ((1, -0.92, 0.06), (2, 0.14, 0.96)):
+            front_seam = [
+                side_surface_point(body_side_bvh, side, y0, 0.925, 0.006),
+                side_surface_point(body_side_bvh, side, y0, 0.66, 0.006),
+                side_surface_point(body_side_bvh, side, y0 + 0.04, 0.43, 0.006),
+            ]
+            lower_seam = [
+                side_surface_point(body_side_bvh, side, y0 + 0.04, 0.43, 0.006),
+                side_surface_point(body_side_bvh, side, (y0 + y1) * 0.5, 0.415, 0.006),
+                side_surface_point(body_side_bvh, side, y1 - 0.04, 0.43, 0.006),
+            ]
+            rear_seam = [
+                side_surface_point(body_side_bvh, side, y1 - 0.04, 0.43, 0.006),
+                side_surface_point(body_side_bvh, side, y1, 0.66, 0.006),
+                side_surface_point(body_side_bvh, side, y1, 0.925, 0.006),
+            ]
+            curve_line("PANEL_GAP | Door " + str(door_idx) + " front edge " + str(side),
+                       front_seam, detail_col, black, 0.0045)
+            curve_line("PANEL_GAP | Door " + str(door_idx) + " lower edge " + str(side),
+                       lower_seam, detail_col, black, 0.0045)
+            curve_line("PANEL_GAP | Door " + str(door_idx) + " rear edge " + str(side),
+                       rear_seam, detail_col, black, 0.0045)
+        for door_y in (-0.42, 0.57):
+            handle_pos = side_surface_point(body_side_bvh, side, door_y, 0.875, 0.014)
             cube_part("HANDLE | " + str(side) + "_" + str(door_y),
-                      (side * (side_x + 0.010), door_y, 0.94),
-                      (0.018, 0.15, 0.030), detail_col, alloy, 0.010)
-        curve_line("BODY_LINE | Side shoulder " + str(side), [
-            (side * (side_x + 0.008), -1.02, 0.805),
-            (side * (side_x + 0.008), -0.35, 0.815),
-            (side * (side_x + 0.008), 0.45, 0.815),
-            (side * (side_x + 0.008), 1.10, 0.800),
-        ], detail_col, paint, 0.006)
-        curve_line("ROCKER | Side sill " + str(side), [
-            (side * (side_x + 0.014), -1.20, 0.37),
-            (side * (side_x + 0.014), 0.00, 0.35),
-            (side * (side_x + 0.014), 1.23, 0.37),
-        ], detail_col, black, 0.026)
+                      handle_pos, (0.018, 0.14, 0.028), detail_col, alloy, 0.010)
+        shoulder_points = [
+            side_surface_point(body_side_bvh, side, y, z, 0.005)
+            for y, z in ((-0.98, 0.805), (-0.35, 0.815), (0.45, 0.815), (1.02, 0.800))
+        ]
+        curve_line("BODY_LINE | Side shoulder " + str(side),
+                   shoulder_points, detail_col, paint, 0.006)
+        rocker_points = [
+            side_surface_point(body_side_bvh, side, y, z, 0.010)
+            for y, z in ((-1.10, 0.37), (0.00, 0.35), (1.10, 0.37))
+        ]
+        curve_line("ROCKER | Side sill " + str(side),
+                   rocker_points, detail_col, black, 0.024)
 
     # Interior components are placed below the glass line, not hidden inside a solid cabin.
     cube_part("INTERIOR | Floor pan", (0, 0.02, 0.78),
