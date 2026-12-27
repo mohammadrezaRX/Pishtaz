@@ -11,6 +11,7 @@ const ENGINE_SCRIPT = preload("res://scripts/Vehicle/Physics/Engine.gd")
 const TRANSMISSION_SCRIPT = preload("res://scripts/Vehicle/Physics/Transmission.gd")
 const STABILITY_SCRIPT = preload("res://scripts/Vehicle/Physics/StabilityControl.gd")
 const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
+const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
 const PARS_TU5_CONFIG = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 
 func _initialize() -> void:
@@ -26,6 +27,7 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	var engine = ENGINE_SCRIPT.new()
 	var transmission = TRANSMISSION_SCRIPT.new()
 	var stability = STABILITY_SCRIPT.new()
+	var steering = STEERING_SCRIPT.new()
 	var steering = STEERING_SCRIPT.new()
 
 	if differential.get_driven_wheel_indices(config) != [0, 1]:
@@ -44,6 +46,15 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 
 	if config.automatic_transmission or config.gear_ratios.size() != 5:
 		push_error("Vehicle test failed: Peugeot Pars TU5 profile must be five-speed manual.")
+		return false
+	var parking_steer: float = steering.get_max_steering_angle(0.0, config)
+	var highway_steer: float = steering.get_max_steering_angle(25.0, config)
+	var highway_lateral_g := 25.0 * 25.0 * tan(highway_steer) / config.wheelbase / 9.81
+	if parking_steer < config.max_steering_angle - 0.001 or highway_steer >= parking_steer * 0.1:
+		push_error("Vehicle test failed: steering lock is not reduced enough with speed.")
+		return false
+	if highway_lateral_g > config.max_lateral_acceleration_g + 0.001:
+		push_error("Vehicle test failed: maximum steering request exceeds the configured lateral-g envelope.")
 		return false
 	var parking_steer: float = steering.get_max_steering_angle(0.0, config)
 	var highway_steer: float = steering.get_max_steering_angle(25.0, config)
@@ -175,6 +186,16 @@ func _run_vehicle_test() -> void:
 		return
 	var static_front := float(resting.get("front_normal_load", 0.0))
 	var static_rear := float(resting.get("rear_normal_load", 0.0))
+	var idle_speed_kmh := float(vehicle.call("get_speed_kmh"))
+	if idle_speed_kmh > 0.20 or not bool(resting.get("idle_clutch_assist", false)):
+		push_error("Vehicle test failed: an uncommanded idle creep remains (%.3f km/h)." % idle_speed_kmh)
+		quit(1)
+		return
+	for wheel_data in resting.get("wheels", []):
+		if absf(float(wheel_data.get("angular_velocity", 0.0))) > 0.5:
+			push_error("Vehicle test failed: a wheel is still spinning while the vehicle is stationary.")
+			quit(1)
+			return
 	var idle_speed_kmh := float(vehicle.call("get_speed_kmh"))
 	if idle_speed_kmh > 0.20 or not bool(resting.get("idle_clutch_assist", false)):
 		push_error("Vehicle test failed: an uncommanded idle creep remains (%.3f km/h)." % idle_speed_kmh)
