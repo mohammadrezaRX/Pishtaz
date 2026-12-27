@@ -22,6 +22,7 @@ var _last_displayed_speed := -1
 
 func _ready() -> void:
 	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
+	get_viewport().use_debanding = true
 	_apply_mobile_runtime_profile()
 	_prepare_materials()
 	_build_environment()
@@ -157,6 +158,7 @@ func _build_environment() -> void:
 	sky_material.sky_horizon_color = Color(0.72, 0.82, 0.91)
 	sky_material.ground_bottom_color = Color(0.075, 0.095, 0.075)
 	sky_material.ground_horizon_color = Color(0.38, 0.48, 0.37)
+	sky_material.use_debanding = true
 	sky.sky_material = sky_material
 	environment.sky = sky
 
