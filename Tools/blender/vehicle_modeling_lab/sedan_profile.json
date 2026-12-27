@@ -1,23 +1,30 @@
 {
-  "profile": "original_parameterized_sedan_v0.2",
+  "profile": "peugeot_pars_parameterized_sedan_v1.0",
   "units": "metres",
   "dimensions": {
-    "length": 4.65,
-    "width": 1.82,
-    "height": 1.48,
-    "wheelbase": 2.72,
-    "track": 1.54,
-    "wheel_radius": 0.345,
-    "wheel_width": 0.225
+    "length": 4.498,
+    "width": 1.704,
+    "height": 1.41,
+    "wheelbase": 2.669,
+    "track": 1.45,
+    "wheel_radius": 0.298,
+    "wheel_width": 0.185
   },
   "subdivision": 1,
   "render_samples": 64,
-  "body_color_rgba": [0.055, 0.20, 0.34, 1.0],
+  "body_color_rgba": [
+    0.055,
+    0.2,
+    0.34,
+    1
+  ],
   "notes": [
-    "Original parameter-driven four-door sedan geometry, not traced from a production vehicle.",
-    "Cabin is assembled from separate roof skin, fitted glass panels and structural pillars; no opaque window-block mesh.",
-    "Wheel openings are Boolean-cut into the body shell; tyres, rims, spokes and brakes are separate assemblies.",
-    "Reference GLB remains untouched and is not included in the generated asset.",
-    "The imported reference currently resolves to one very small text-like object, so it is not used as vehicle geometry."
-  ]
+    "Metric envelope follows the Peugeot Pars dimensions in the manufacturer's owner's manual.",
+    "Original procedural 3D geometry; external photos and dimensions are visual/measurement references only.",
+    "Four-door 405-derived saloon proportions, open cabin glazing, crowned roof and separate fitted glazing.",
+    "Wheel openings are Boolean-cut into the body shell; tyre and brake assemblies are separate.",
+    "Front and rear lighting are sampled from the evaluated body surface and fitted as curved panels.",
+    "The reference asset remains provenance-only and is never imported as model geometry."
+  ],
+  "vehicle": "Peugeot Pars (405-derived four-door sedan)"
 }
