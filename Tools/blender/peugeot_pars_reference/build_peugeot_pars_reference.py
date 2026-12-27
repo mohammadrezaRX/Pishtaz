@@ -977,8 +977,16 @@ def render_review_views():
 
 
 def validate_scene(body):
-    assert bpy.data.objects.get(ROOT_NAME), "Root collection object missing"
+    root=bpy.data.objects.get(ROOT_NAME)
+    assert root, "Root collection object missing"
+    assert root.get("source_reference_library_path")=="/Project References/Pishtaz/Peugeot Pars/multi-angle-reference.png", "Six-view library reference is not recorded on the vehicle root"
     assert abs(body.dimensions.x-LENGTH) < .03, "Lower body length is outside tolerance"
+    front_bumper=bpy.data.objects["Front_Bumper_Black_Band"]
+    rear_bumper=bpy.data.objects["Rear_Bumper_Black_Band"]
+    front_extent=max(v.co.x for v in front_bumper.data.vertices)+front_bumper.location.x
+    rear_extent=min(v.co.x for v in rear_bumper.data.vertices)+rear_bumper.location.x
+    bumper_length=front_extent-rear_extent
+    assert abs(bumper_length-LENGTH)<.002, "Bumper-to-bumper length %.4f m does not match %.3f m" % (bumper_length,LENGTH)
     assert len([o for o in bpy.data.objects if o.name.startswith("Tire_")]) == 4, "Expected four tyres"
     assert len([o for o in bpy.data.objects if "SpinPivot" in o.name]) == 4, "Expected four spin pivots"
     assert len([o for o in bpy.data.objects if "SteerPivot" in o.name]) == 4, "Expected four steer pivots"
@@ -997,8 +1005,8 @@ def validate_scene(body):
                            (min(v.z for v in bounds)+max(v.z for v in bounds))*.5))
             assert abs(center.x-x)<.015 and abs(center.y-sign*track)<.015 and abs(center.z-TIRE_RADIUS)<.015, "Tyre mesh is displaced from hub"
     print("PARS_REFERENCE_VALIDATION_PASS",
-          {"length_m":round(body.dimensions.x,3),"objects":len(bpy.data.objects),
-           "tyres":4,"wheel_arch_radius_m":ARCH_RADIUS})
+          {"length_m":round(body.dimensions.x,3),"bumper_length_m":round(bumper_length,3),
+           "objects":len(bpy.data.objects),"tyres":4,"wheel_arch_radius_m":ARCH_RADIUS})
 
 
 def build_scene():
