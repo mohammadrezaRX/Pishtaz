@@ -88,6 +88,7 @@ def create_materials():
         "headlamp": make_material("Headlamp reflector", (.83, .86, .86), .9, .16),
         "lens": make_material("Clear headlamp cover", (.60, .69, .73), .045, .075, .78),
         "red": make_material("Rear lamp red lens", (.55, .012, .022), .16, .20, .04),
+        "red_dark": make_material("Deep red tail lamp cavity", (.16, .006, .012), .12, .24, .04),
         "amber": make_material("Rear indicator amber lens", (.95, .25, .018), .10, .22, .02),
         "white_lens": make_material("Reverse light lens", (.72, .78, .78), .08, .20, .02),
         "seat": make_material("Dark cabin upholstery", (.075, .085, .088), 0, .83),
