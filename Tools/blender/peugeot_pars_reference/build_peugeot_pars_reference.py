@@ -194,7 +194,7 @@ def side_surface_y(x, z, sign, offset=0.0):
         (.18, .70 * width), (.28, .91 * width), (.47, .965 * width),
         (.65, .990 * width), (shoulder_z, width),
         (max(shoulder_z + .001, top_z - .02), .91 * width),
-        (top_z, .60 * width)
+        (top_z, .91 * width)
     ]
     if z > top_z:
         t = min(1.0, max(0.0, (z - top_z) / max(1.305 - top_z, 1e-6)))
@@ -539,9 +539,9 @@ def build_front_rear(m):
         # Multiple internal reflector regions behind the transparent outer cover.
         for j,dy in enumerate((-.115,0,.112)):
             sphere_object("Headlamp_Reflector_%s_%d"%(side,j),
-                (2.287,sign*.565+dy,.750),(.012,.065,.060),m["headlamp"])
+                (2.255,sign*.565+dy,.750),(.012,.065,.060),m["headlamp"])
         cube_object("Front_Indicator_"+side,
-            (2.288,sign*.755,.748),(.020,.065,.105),m["amber"],.014)
+            (2.255,sign*.755,.748),(.020,.065,.105),m["amber"],.014)
         x_panel("Front_Fog_Lamp_"+side,2.285,sign*.565,.315,.175,.070,
             [(-1,-.7),(-.8,-1),(.8,-1),(1,-.7),(1,.7),(.8,1),(-.8,1),(-1,.7)],
             1,m["lens"],.012)
@@ -558,13 +558,13 @@ def build_front_rear(m):
         [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["plate"],.012)
 
     for sign,side in ((-1,"Left"),(1,"Right")):
-        x_panel("Rear_Lamp_Red_"+side,-2.275,sign*.585,.735,.420,.165,
+        x_panel("Rear_Lamp_Red_"+side,-2.275,sign*.525,.735,.340,.165,
             [(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)],
             -1,m["red"],.016)
         # Separate lower reverse/indicator regions; do not make a single flat red slab.
-        x_panel("Rear_Lamp_Amber_"+side,-2.292,sign*.585,.695,.155,.048,
+        x_panel("Rear_Lamp_Amber_"+side,-2.292,sign*.525,.695,.140,.048,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["amber"],.008)
-        x_panel("Rear_Lamp_Reverse_"+side,-2.294,sign*.585,.755,.155,.042,
+        x_panel("Rear_Lamp_Reverse_"+side,-2.294,sign*.525,.755,.140,.042,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["white_lens"],.008)
 
     # Rear lettering and central badge.
