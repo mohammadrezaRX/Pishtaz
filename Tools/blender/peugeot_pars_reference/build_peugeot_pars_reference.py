@@ -321,7 +321,7 @@ def make_body_section(x):
     sign=1.0 if x>=0 else -1.0
     result=[]
     for y,z in right:
-        upper=max(0.0,min(1.0,(z-.49)/.34))
+        upper=max(0.0,min(1.0,(z-.25)/.56))
         upper=upper*upper*(3-2*upper)
         lateral=.72+.28*abs(y)/max(width,1e-6)
         local_x=x-sign*.058*end_t*upper*lateral
@@ -736,8 +736,8 @@ def build_side_details(m):
             xr=lerp(-1.93,-2.205,t)
             front_return.append((xf,side_surface_y(xf,.445,sign,.020),.445))
             rear_return.append((xr,side_surface_y(xr,.440,sign,.020),.440))
-        curve_object("Front_Bumper_Side_Return_"+str(sign),front_return,.026,m["black"])
-        curve_object("Rear_Bumper_Side_Return_"+str(sign),rear_return,.026,m["black"])
+        curve_object("Front_Bumper_Side_Return_"+str(sign),front_return,.018,m["black"])
+        curve_object("Rear_Bumper_Side_Return_"+str(sign),rear_return,.018,m["black"])
 
         # Continuous black body-side moulding follows the curved door surface.
         moulding = []
@@ -809,15 +809,15 @@ def build_front_rear(m):
     lens_shape=[(-1,-.78),(-.86,-1),(.72,-1),(1,-.68),(.93,.68),(.76,1),(-.82,.94),(-1,.68)]
     for sign,side in ((-1,"Left"),(1,"Right")):
         x_panel("Headlamp_Black_Bezel_"+side,2.200,sign*.515,.748,.445,.182,
-                lens_shape,1,m["paint_dark"],.012)
+                lens_shape,1,m["chrome"],.012)
         x_panel("Headlamp_Outer_Lens_"+side,2.225,sign*.515,.748,.425,.158,
                 lens_shape,1,m["lens"],.004)
         # Faceted reflector cups and a narrow amber indicator cell inside each lens.
         for j,dy in enumerate((-.105,0,.105)):
             sphere_object("Headlamp_Reflector_%s_%d"%(side,j),
-                (2.213,sign*.515+dy,.750),(.009,.050,.043),m["headlamp"])
+                (2.235,sign*.515+dy,.750),(.009,.050,.043),m["headlamp"])
         cube_object("Front_Indicator_"+side,
-            (2.213,sign*.675,.748),(.010,.030,.078),m["amber"],.012)
+            (2.235,sign*.675,.748),(.010,.030,.078),m["amber"],.012)
         x_panel("Front_Fog_Lamp_"+side,2.223,sign*.535,.315,.155,.066,
             [(-1,-.7),(-.8,-1),(.8,-1),(1,-.7),(1,.7),(.8,1),(-.8,1),(-1,.7)],
             1,m["lens"],.012)
@@ -835,16 +835,22 @@ def build_front_rear(m):
 
     for sign,side in ((-1,"Left"),(1,"Right")):
         rear_lamp_shape=[(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)]
-        x_panel("Rear_Lamp_Black_Bezel_"+side,-2.200,sign*.525,.735,.378,.190,
+        x_panel("Rear_Lamp_Black_Bezel_"+side,-2.215,sign*.525,.735,.378,.190,
             rear_lamp_shape,-1,m["black"],.012)
-        x_panel("Rear_Lamp_Red_"+side,-2.221,sign*.525,.735,.340,.165,
+        # Dark-red cavity behind individually moulded red, amber and reverse sections.
+        x_panel("Rear_Lamp_Cavity_"+side,-2.205,sign*.525,.735,.340,.165,
             [(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)],
-            -1,m["red"],.016)
-        # Separate lower reverse/indicator regions; do not make a single flat red slab.
-        x_panel("Rear_Lamp_Amber_"+side,-2.210,sign*.525,.695,.140,.048,
-            [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["amber"],.008)
-        x_panel("Rear_Lamp_Reverse_"+side,-2.210,sign*.525,.755,.140,.042,
-            [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["white_lens"],.008)
+            -1,m["red_dark"],.016)
+        x_panel("Rear_Lamp_Upper_Red_"+side,-2.223,sign*.525,.785,.305,.052,
+            [(-1,-.7),(-.85,-1),(.85,-1),(1,-.7),(1,.7),(.85,1),(-.85,1),(-1,.7)],
+            -1,m["red"],.006)
+        x_panel("Rear_Lamp_Lower_Red_"+side,-2.223,sign*.525,.681,.305,.040,
+            [(-1,-.7),(-.85,-1),(.85,-1),(1,-.7),(1,.7),(.85,1),(-.85,1),(-1,.7)],
+            -1,m["red"],.006)
+        x_panel("Rear_Lamp_Reverse_"+side,-2.223,sign*.525,.750,.285,.022,
+            [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["white_lens"],.004)
+        x_panel("Rear_Lamp_Amber_"+side,-2.223,sign*.525,.720,.285,.022,
+            [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["amber"],.004)
 
     # Rear lettering and central badge.
     def rear_text(name, body, y, z, size):
