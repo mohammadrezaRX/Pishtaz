@@ -362,7 +362,7 @@ def build_lower_body(mats):
     for i in range(len(xs)-1):
         for j in range(ring_size-1):
             a = i * ring_size + j
-            faces.append((a, a+1, a+ring_size+2, a+ring_size+1))
+            faces.append((a, a+1, a+ring_size+1, a+ring_size))
 
     body = mesh_object("Body_Lower_Shell", verts, faces, mats["paint"], True)
     bm = bmesh.new()
@@ -1069,7 +1069,9 @@ def export_deliverables():
         raise RuntimeError("Vehicle root is missing; build_scene() must run first.")
     output_dir = os.environ.get("PISHTAZ_OUTPUT_DIR")
     if not output_dir:
-        output_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "output")
+        script_file = globals().get("__file__")
+        script_dir = os.path.dirname(os.path.abspath(script_file)) if script_file else bpy.path.abspath("//")
+        output_dir = os.path.join(script_dir, "output")
     os.makedirs(output_dir, exist_ok=True)
     blend_path = os.path.join(output_dir, "Peugeot_Pars_Subdivision.blend")
     glb_path = os.path.join(output_dir, "Peugeot_Pars_Subdivision.glb")
