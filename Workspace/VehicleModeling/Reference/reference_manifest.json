@@ -1,0 +1,19 @@
+{
+  "name": "Four-door saloon car, silver, with interior",
+  "filename": "four-door-saloon-car-silver-with-interior.glb",
+  "source_page": "https://www.innerscene.com/tools/library/3d-parts/four-door-saloon-car-silver-with-interior-0ee4e4ad",
+  "source_download": "https://www.innerscene.com/api/library/four-door-saloon-car-silver-with-interior-0ee4e4ad/download",
+  "publisher": "Innerscene",
+  "license": "CC0 1.0 Universal (public-domain dedication; source page declaration)",
+  "intended_use": "Reference-only asset in the isolated Pishtaz vehicle modeling workspace",
+  "format": "GLB 2.0",
+  "dimensions_mm": {
+    "width": 2130,
+    "depth": 4727,
+    "height": 1460
+  },
+  "file_size_bytes": 235072,
+  "sha256": "faf3b5698397091e435b840b0a4b09b30bc5a1d16d3372b203830cb15175cec3",
+  "mesh_count": 1,
+  "downloaded_utc": "2026-12-27T18:44:46Z"
+}
