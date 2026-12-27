@@ -1,0 +1,20 @@
+{
+  "profile": "original_generic_sedan_v0.1",
+  "units": "metres",
+  "dimensions": {
+    "length": 4.65,
+    "width": 1.82,
+    "height": 1.48,
+    "wheelbase": 2.72,
+    "track": 1.54,
+    "wheel_radius": 0.345,
+    "wheel_width": 0.225
+  },
+  "subdivision": 2,
+  "body_color_rgba": [0.32, 0.42, 0.52, 1.0],
+  "notes": [
+    "Original generic sedan proportions, not traced from a production vehicle.",
+    "Reference GLB remains untouched and is not included in this generated asset.",
+    "v0.1 is a structural prototype; body refinement, arch integration, UVs and detailed interior are later passes."
+  ]
+}
