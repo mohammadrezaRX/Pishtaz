@@ -26,16 +26,18 @@ RENDER_OUT = BLEND_OUT.with_suffix(".png")
 # All dimensions are metres. This is an original generic sedan baseline,
 # not a traced or copied production vehicle.
 CFG = {
-    "length": 4.65,
-    "width": 1.82,
-    "height": 1.48,
-    "wheelbase": 2.72,
-    "track": 1.54,
-    "wheel_radius": 0.345,
-    "wheel_width": 0.225,
-    "subdivision": 2,
-    "body_color": (0.32, 0.42, 0.52, 1.0),
+    "length": 4.65, "width": 1.82, "height": 1.48,
+    "wheelbase": 2.72, "track": 1.54,
+    "wheel_radius": 0.345, "wheel_width": 0.225,
+    "subdivision": 2, "body_color": (0.32, 0.42, 0.52, 1.0),
 }
+PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
+if PROFILE_PATH.is_file():
+    profile = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
+    CFG.update(profile.get("dimensions", {}))
+    CFG["subdivision"] = profile.get("subdivision", CFG["subdivision"])
+    if "body_color_rgba" in profile:
+        CFG["body_color"] = tuple(profile["body_color_rgba"])
 
 
 def material(name, color, metallic=0.0, roughness=0.4):
@@ -275,6 +277,26 @@ def build_vehicle():
     body = loft_mesh("BODY | Main outer shell", body_sections, body_col, paint, CFG["subdivision"])
     body["generator"] = "Pishtaz procedural sedan v0.1"
     body["design_note"] = "Original generic sedan proportions; not traced from the reference."
+
+    # Cut wheel wells before subdivision so the body shell has real arch openings.
+    for axle_y in (-CFG["wheelbase"]/2, CFG["wheelbase"]/2):
+        bpy.ops.mesh.primitive_cylinder_add(
+            vertices=64, radius=CFG["wheel_radius"] + 0.105, depth=3.0,
+            location=(0, axle_y, CFG["wheel_radius"] + 0.035)
+        )
+        cutter = bpy.context.object
+        cutter.name = "TEMP_WheelArchCutter"
+        cutter.rotation_euler[1] = math.radians(90)
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        boolean = body.modifiers.new("Wheel arch opening", "BOOLEAN")
+        boolean.operation = "DIFFERENCE"
+        boolean.solver = "EXACT"
+        boolean.object = cutter
+        bpy.context.view_layer.objects.active = body
+        while body.modifiers.find(boolean.name) > 0:
+            bpy.ops.object.modifier_move_up({"object": body}, modifier=boolean.name)
+        bpy.ops.object.modifier_apply({"object": body}, modifier=boolean.name)
+        bpy.data.objects.remove(cutter, do_unlink=True)
 
     # Cabin shell: a tapered fastback-like greenhouse, separate from the body shell.
     cabin_stations = [
