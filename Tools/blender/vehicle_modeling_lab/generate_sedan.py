@@ -562,12 +562,12 @@ def build_vehicle():
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
             (side * roof_x * 0.98, roof_rear_y, roof_z * 0.985),
-        ], black, 0.012)
+        ], cabin_col, black, 0.012)
         curve_line("TRIM | Beltline " + str(side), [
             (side * side_x, cabin_base_front, belt_z * 1.005),
             (side * side_x, -0.02, belt_z * 1.005),
             (side * side_x, cabin_base_rear, belt_z * 1.005),
-        ], black, 0.012)
+        ], cabin_col, black, 0.012)
 
     # Front and rear glass are separate fitted surfaces with body-coloured surrounds.
     front_windshield = [
