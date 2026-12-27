@@ -28,7 +28,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "0.4.0"
+GENERATOR_VERSION = "0.5.0"
 
 CFG = {
     "length": 4.65,
@@ -290,6 +290,43 @@ def grid_surface(name, rows, collection, mat, thickness=0.012):
     return obj
 
 
+def curved_quad_panel(name, corners, collection, mat, thickness=0.012,
+                      bulge_axis=None, bulge=0.0, u_steps=12, v_steps=6):
+    """Build a gently crowned panel from [bottom-left, bottom-right, top-right, top-left]."""
+    if len(corners) != 4:
+        raise ValueError(f"{name}: exactly four corners are required")
+    p0, p1, p2, p3 = [Vector(p) for p in corners]
+    verts, faces = [], []
+    for j in range(v_steps + 1):
+        v = j / v_steps
+        for i in range(u_steps + 1):
+            u = i / u_steps
+            point = (p0 * (1-u) * (1-v) + p1 * u * (1-v)
+                     + p2 * u * v + p3 * (1-u) * v)
+            crown = math.sin(math.pi * u) * math.sin(math.pi * v)
+            if bulge_axis is not None:
+                point[bulge_axis] += bulge * crown
+            verts.append(tuple(point))
+    for j in range(v_steps):
+        for i in range(u_steps):
+            a = j * (u_steps + 1) + i
+            b = a + u_steps + 1
+            faces.append((a, a+1, b+1, b))
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(mat)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    collection.objects.link(obj)
+    if thickness:
+        solid = obj.modifiers.new("Glazing thickness", "SOLIDIFY")
+        solid.thickness = thickness
+        solid.offset = 0.0
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    return obj
+
+
 def add_wheel(side, axle_name, y, center_x, center_z, cfg, wheel_col,
               rubber, alloy, dark, brake):
     label = axle_name + ("_L" if side < 0 else "_R")
@@ -534,21 +571,18 @@ def build_vehicle():
         poly.use_smooth = True
     body["wheel_arches"] = "Boolean cut, not painted decal"
 
-    # Hood and trunk are softly crowned independent panels, with a precise center crease.
-    grid_surface("PANEL | Hood outer skin", [
-        (-L * 0.465, W * 0.385, hood_z * 0.98, 0.018),
-        (-L * 0.435, W * 0.420, hood_z * 0.99, 0.026),
-        (-L * 0.390, W * 0.425, hood_z * 1.00, 0.032),
-        (front_axle - 0.20, W * 0.425, hood_z * 1.00, 0.030),
-        (front_axle + 0.06, W * 0.420, hood_z * 1.00, 0.026),
-    ], body_col, paint, 0.018)
-    grid_surface("PANEL | Rear deck and trunk skin", [
-        (rear_axle + 0.10, W * 0.420, hood_z * 0.99, 0.022),
-        (rear_axle + 0.24, W * 0.420, hood_z * 0.99, 0.028),
-        (L * 0.390, W * 0.405, hood_z * 0.98, 0.028),
-        (L * 0.445, W * 0.375, hood_z * 0.96, 0.020),
-        (L * 0.475, W * 0.330, hood_z * 0.92, 0.012),
-    ], body_col, paint, 0.018)
+    # Hood, roof and trunk remain part of the continuous lofted shell. Duplicate flat
+    # skins are deliberately avoided: all body panels share one connected base surface.
+    hood_seam = []
+    trunk_seam = []
+    for i in range(13):
+        t = -1.0 + 2.0 * i / 12
+        x = t * W * 0.31
+        z = belt_z * (0.982 + 0.010 * (1.0 - t*t))
+        hood_seam.append((x, -1.48 + 0.015*t*t, z))
+        trunk_seam.append((x, 1.48 - 0.015*t*t, z))
+    curve_line("PANEL_GAP | Hood rear shut line", hood_seam, detail_col, black, 0.004)
+    curve_line("PANEL_GAP | Trunk front shut line", trunk_seam, detail_col, black, 0.004)
 
     # Open cabin: no solid window-block mesh. Only roof, glass and structural pillars.
     roof_rows = []
@@ -578,22 +612,26 @@ def build_vehicle():
     for side in (-1, 1):
         front_points = [(side * x, y, z) for x, y, z in side_window_front]
         rear_points = [(side * x, y, z) for x, y, z in side_window_rear]
-        panel("GLASS | Front door window " + str(side), front_points, cabin_col, glass, 0.014)
-        panel("GLASS | Rear door window " + str(side), rear_points, cabin_col, glass, 0.014)
+        curved_quad_panel("GLASS | Front door window " + str(side),
+                          [front_points[0], front_points[3], front_points[2], front_points[1]],
+                          cabin_col, glass, 0.012, 0, side * 0.018)
+        curved_quad_panel("GLASS | Rear door window " + str(side),
+                          [rear_points[0], rear_points[3], rear_points[2], rear_points[1]],
+                          cabin_col, glass, 0.012, 0, side * 0.018)
 
         # Painted window pillars are narrow beams rather than opaque cabin walls.
         curve_line("PILLAR | A " + str(side), [
             (side * side_x, cabin_base_front, belt_z * 1.01),
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
-        ], cabin_col, paint, 0.035)
+        ], cabin_col, paint, 0.026)
         curve_line("PILLAR | B " + str(side), [
             (side * side_x, -0.015, belt_z * 1.01),
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
-        ], cabin_col, paint, 0.038)
+        ], cabin_col, paint, 0.028)
         curve_line("PILLAR | C " + str(side), [
             (side * side_x * 0.98, cabin_base_rear, belt_z * 1.01),
             (side * roof_x * 0.98, roof_rear_y, roof_z * 0.985),
-        ], cabin_col, paint, 0.043)
+        ], cabin_col, paint, 0.032)
         curve_line("TRIM | Upper window surround " + str(side), [
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
@@ -618,8 +656,12 @@ def build_vehicle():
         (side_x * 0.90, cabin_base_rear + 0.02, belt_z * 1.005),
         (-side_x * 0.90, cabin_base_rear + 0.02, belt_z * 1.005),
     ]
-    panel("GLASS | Front windshield", front_windshield, cabin_col, windshield_glass, 0.016)
-    panel("GLASS | Rear windshield", rear_windshield, cabin_col, windshield_glass, 0.016)
+    curved_quad_panel("GLASS | Front windshield", front_windshield,
+                      cabin_col, windshield_glass, 0.014, 1, -0.025)
+    curved_quad_panel("GLASS | Rear windshield",
+                      [rear_windshield[3], rear_windshield[2],
+                       rear_windshield[1], rear_windshield[0]],
+                      cabin_col, windshield_glass, 0.014, 1, 0.020)
     # Twin low-profile wipers follow the inclined plane of the front glass.
     curve_line("WIPER | Front driver", [
         (-0.48, -1.265, 1.075), (-0.25, -1.255, 1.082), (0.02, -1.245, 1.090)
@@ -635,15 +677,24 @@ def build_vehicle():
             add_wheel(side, axle_name, axle_y, TRACK / 2, wheel_z, CFG,
                       wheel_col, rubber, alloy, black, brake_mat)
             add_arch_trim(side, axle_y, wheel_z, R + 0.085,
-                          side * (W * 0.5 * 0.94), detail_col, black)
+                          side * (W * 0.46), detail_col, black)
 
-    # Front and rear fascias are shaped with layered painted and dark inserts.
+    # Curved bumper bands follow the tapered ends instead of floating as box blocks.
     front_y = -L * 0.497
     rear_y = L * 0.497
-    cube_part("FASCIA | Front painted bumper", (0, front_y, 0.54),
-              (W * 0.84, 0.17, 0.22), detail_col, paint, 0.075)
-    cube_part("FASCIA | Front lower air dam", (0, front_y - 0.045, 0.405),
-              (W * 0.78, 0.07, 0.075), detail_col, black, 0.028)
+    front_bumper, front_lip, rear_bumper, rear_diffuser = [], [], [], []
+    for i in range(17):
+        t = -1.0 + 2.0 * i / 16
+        x = t * W * 0.315
+        wrap = 0.050 * t*t
+        front_bumper.append((x, front_y - 0.014 + wrap, 0.535 + 0.018*(1-t*t)))
+        front_lip.append((x, front_y - 0.028 + wrap, 0.425 + 0.010*(1-t*t)))
+        rear_bumper.append((x, rear_y + 0.014 - wrap, 0.535 + 0.016*(1-t*t)))
+        rear_diffuser.append((x, rear_y + 0.028 - wrap, 0.425 + 0.009*(1-t*t)))
+    curve_line("FASCIA | Front painted bumper band", front_bumper, detail_col, paint, 0.045)
+    curve_line("FASCIA | Front lower dark lip", front_lip, detail_col, black, 0.023)
+    curve_line("FASCIA | Rear painted bumper band", rear_bumper, detail_col, paint, 0.043)
+    curve_line("FASCIA | Rear lower diffuser edge", rear_diffuser, detail_col, black, 0.024)
     cube_part("PLATE | Front registration", (0, front_y - 0.030, 0.475),
               (0.34, 0.024, 0.085), detail_col, plate_mat, 0.012)
     cylinder_part("BADGE | Front emblem", (0, front_y - 0.055, 0.755),
@@ -667,13 +718,9 @@ def build_vehicle():
                   (side * W * 0.30, front_y - 0.022, 0.55),
                   (0.105, 0.05, 0.05), detail_col, lamp, 0.022)
         cube_part("FENDER_INDICATOR | " + str(side),
-                  (side * W * 0.493, -0.92, 0.89),
-                  (0.025, 0.105, 0.035), detail_col, amber, 0.012)
+                  (side * (side_x + 0.018), -0.92, 0.89),
+                  (0.018, 0.105, 0.032), detail_col, amber, 0.010)
 
-    cube_part("FASCIA | Rear painted bumper", (0, rear_y, 0.55),
-              (W * 0.83, 0.16, 0.20), detail_col, paint, 0.07)
-    cube_part("FASCIA | Rear lower diffuser", (0, rear_y + 0.05, 0.405),
-              (W * 0.70, 0.08, 0.08), detail_col, black, 0.025)
     cube_part("PLATE | Rear registration", (0, rear_y + 0.093, 0.55),
               (0.34, 0.022, 0.09), detail_col, plate_mat, 0.012)
     for side in (-1, 1):
@@ -685,55 +732,57 @@ def build_vehicle():
                   (tail_x, rear_y + 0.052, 0.72),
                   (W * 0.105, 0.014, 0.020), detail_col, lamp, 0.008)
         cylinder_part("EXHAUST | Tail pipe " + str(side),
-                      (side * W * 0.28, rear_y + 0.12, 0.34),
-                      0.045, 0.13, detail_col, alloy, "Y", 32)
+                      (side * W * 0.28, rear_y + 0.055, 0.34),
+                      0.040, 0.10, detail_col, alloy, "Y", 32)
         mirror_y = -1.18
-        mirror_x = side * (W * 0.535)
+        mirror_inner_x = side_x + 0.010
+        mirror_outer_x = side_x + 0.082
+        mirror_x = side * (side_x + 0.046)
         curve_line("MIRROR | Mount arm " + str(side), [
-            (side * W * 0.475, mirror_y, 1.035),
-            (side * W * 0.515, mirror_y, 1.095),
-            (side * W * 0.535, mirror_y, 1.115),
-        ], detail_col, black, 0.020)
+            (side * mirror_inner_x, mirror_y, 1.015),
+            (side * (side_x + 0.036), mirror_y, 1.085),
+            (mirror_x, mirror_y, 1.115),
+        ], detail_col, black, 0.016)
         cube_part("MIRROR | Housing " + str(side),
                   (mirror_x, mirror_y, 1.14),
-                  (0.15, 0.18, 0.105), detail_col, paint, 0.052)
+                  (0.105, 0.15, 0.090), detail_col, paint, 0.045)
         cube_part("MIRROR | Glass " + str(side),
-                  (side * (W * 0.535 + 0.072), mirror_y, 1.145),
-                  (0.012, 0.12, 0.060), detail_col, windshield_glass, 0.018)
+                  (side * (mirror_outer_x + 0.002), mirror_y, 1.145),
+                  (0.010, 0.105, 0.052), detail_col, windshield_glass, 0.015)
 
         # Door seams and lower rocker trim are visible, shallow and deliberately restrained.
+        door_x = side * side_x
         for door_idx, y0, y1 in ((1, -1.04, 0.06), (2, 0.14, 1.18)):
             curve_line("PANEL_GAP | Door " + str(door_idx) + " front edge " + str(side), [
-                (side * W * 0.475, y0, 0.94),
-                (side * W * 0.482, y0, 0.68),
-                (side * W * 0.470, y0 + 0.04, 0.43),
-            ], detail_col, black, 0.006)
+                (door_x, y0, 0.94),
+                (door_x, y0, 0.68),
+                (door_x, y0 + 0.04, 0.43),
+            ], detail_col, black, 0.005)
             curve_line("PANEL_GAP | Door " + str(door_idx) + " lower edge " + str(side), [
-                (side * W * 0.470, y0 + 0.04, 0.43),
-                (side * W * 0.465, (y0 + y1) * 0.5, 0.415),
-                (side * W * 0.470, y1 - 0.04, 0.43),
-            ], detail_col, black, 0.006)
+                (door_x, y0 + 0.04, 0.43),
+                (door_x, (y0 + y1) * 0.5, 0.415),
+                (door_x, y1 - 0.04, 0.43),
+            ], detail_col, black, 0.005)
             curve_line("PANEL_GAP | Door " + str(door_idx) + " rear edge " + str(side), [
-                (side * W * 0.470, y1 - 0.04, 0.43),
-                (side * W * 0.482, y1, 0.68),
-                (side * W * 0.475, y1, 0.94),
-            ], detail_col, black, 0.006)
-        for door_y in (-0.48, 0.67):
+                (door_x, y1 - 0.04, 0.43),
+                (door_x, y1, 0.68),
+                (door_x, y1, 0.94),
+            ], detail_col, black, 0.005)
+        for door_y in (-0.48, 0.58):
             cube_part("HANDLE | " + str(side) + "_" + str(door_y),
-                      (side * W * 0.465, door_y, 0.94),
-                      (0.025, 0.15, 0.032), detail_col, alloy, 0.012)
-        # Subtle shoulder crease to break up the large door panels.
+                      (side * (side_x + 0.010), door_y, 0.94),
+                      (0.018, 0.15, 0.030), detail_col, alloy, 0.010)
         curve_line("BODY_LINE | Side shoulder " + str(side), [
-            (side * 0.865, -1.02, 0.805),
-            (side * 0.872, -0.35, 0.815),
-            (side * 0.872, 0.45, 0.815),
-            (side * 0.860, 1.10, 0.800),
-        ], detail_col, paint, 0.009)
+            (side * (side_x + 0.008), -1.02, 0.805),
+            (side * (side_x + 0.008), -0.35, 0.815),
+            (side * (side_x + 0.008), 0.45, 0.815),
+            (side * (side_x + 0.008), 1.10, 0.800),
+        ], detail_col, paint, 0.006)
         curve_line("ROCKER | Side sill " + str(side), [
-            (side * W * 0.46, -1.20, 0.37),
-            (side * W * 0.47, 0.00, 0.35),
-            (side * W * 0.46, 1.23, 0.37),
-        ], detail_col, black, 0.035)
+            (side * (side_x + 0.014), -1.20, 0.37),
+            (side * (side_x + 0.014), 0.00, 0.35),
+            (side * (side_x + 0.014), 1.23, 0.37),
+        ], detail_col, black, 0.026)
 
     # Interior components are placed below the glass line, not hidden inside a solid cabin.
     cube_part("INTERIOR | Floor pan", (0, 0.02, 0.78),
@@ -746,7 +795,7 @@ def build_vehicle():
               (0.24, 0.82, 0.13), interior_col, black, 0.045)
 
     # Four cushioned seats; each has a separate backrest and base.
-    for row_y, row_name in ((-0.48, "Front"), (0.60, "Rear")):
+    for row_y, row_name in ((-0.48, "Front"), (0.40, "Rear")):
         for side in (-1, 1):
             seat_x = side * W * 0.19
             cube_part("SEAT | " + row_name + " cushion " + str(side),
