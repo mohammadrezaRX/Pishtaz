@@ -29,7 +29,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "0.7.0"
+GENERATOR_VERSION = "0.8.0"
 
 CFG = {
     "length": 4.65,
@@ -65,23 +65,32 @@ def validate_config():
         raise ValueError("Wheel diameter must be smaller than vehicle height.")
 
 
-def material(name, color, metallic=0.0, roughness=0.4):
+def material(name, color, metallic=0.0, roughness=0.4, alpha=1.0):
     mat = bpy.data.materials.new(name)
-    mat.diffuse_color = color
+    mat.diffuse_color = (color[0], color[1], color[2], alpha)
     mat.use_nodes = True
     shader = mat.node_tree.nodes.get("Principled BSDF")
     if shader:
-        shader.inputs["Base Color"].default_value = color
+        shader.inputs["Base Color"].default_value = (color[0], color[1], color[2], 1.0)
         shader.inputs["Metallic"].default_value = metallic
         shader.inputs["Roughness"].default_value = roughness
+        if "Alpha" in shader.inputs:
+            shader.inputs["Alpha"].default_value = alpha
         if "Coat Weight" in shader.inputs:
-            shader.inputs["Coat Weight"].default_value = 0.14 if metallic > 0.4 else 0.035
+            shader.inputs["Coat Weight"].default_value = 0.12 if metallic > 0.4 else 0.025
         if "Coat Roughness" in shader.inputs:
-            shader.inputs["Coat Roughness"].default_value = 0.22
+            shader.inputs["Coat Roughness"].default_value = 0.26
         if "Specular IOR Level" in shader.inputs:
-            shader.inputs["Specular IOR Level"].default_value = 0.22
+            shader.inputs["Specular IOR Level"].default_value = 0.20
         elif "Specular" in shader.inputs:
-            shader.inputs["Specular"].default_value = 0.22
+            shader.inputs["Specular"].default_value = 0.20
+    if alpha < 0.999:
+        if hasattr(mat, "blend_method"):
+            mat.blend_method = "BLEND"
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = "BLENDED"
+        if hasattr(mat, "show_transparent_back"):
+            mat.show_transparent_back = True
     return mat
 
 
@@ -140,22 +149,32 @@ def loft_mesh(name, sections, collection, mat, subdivision=0):
 
 
 def body_profile(half_width, z_bottom, z_belt, z_shoulder, z_top):
-    """Rounded lower-body cross section; cabin glazing is built separately."""
+    """Sculpted rocker, lower door volume and shoulder flare; glazing is separate."""
     w = half_width
     return [
-        (-w * 0.88, z_bottom),
-        (-w * 0.99, z_bottom + 0.10),
-        (-w * 1.025, z_belt),
-        (-w * 0.99, z_shoulder),
-        (-w * 0.80, z_top - 0.045),
-        (-w * 0.46, z_top),
-        (0.0, z_top + 0.012),
-        (w * 0.46, z_top),
-        (w * 0.80, z_top - 0.045),
-        (w * 0.99, z_shoulder),
-        (w * 1.025, z_belt),
-        (w * 0.99, z_bottom + 0.10),
-        (w * 0.88, z_bottom),
+        (-w * 0.84, z_bottom),
+        (-w * 0.94, z_bottom + 0.035),
+        (-w * 0.985, z_bottom + 0.13),
+        (-w * 1.010, z_bottom + 0.23),
+        (-w * 1.035, z_belt * 0.80),
+        (-w * 1.050, z_belt),
+        (-w * 1.035, z_shoulder - 0.035),
+        (-w * 1.010, z_shoulder + 0.010),
+        (-w * 0.930, z_shoulder + 0.055),
+        (-w * 0.790, z_top - 0.045),
+        (-w * 0.440, z_top),
+        (0.0, z_top + 0.014),
+        (w * 0.440, z_top),
+        (w * 0.790, z_top - 0.045),
+        (w * 0.930, z_shoulder + 0.055),
+        (w * 1.010, z_shoulder + 0.010),
+        (w * 1.035, z_shoulder - 0.035),
+        (w * 1.050, z_belt),
+        (w * 1.035, z_belt * 0.80),
+        (w * 1.010, z_bottom + 0.23),
+        (w * 0.985, z_bottom + 0.13),
+        (w * 0.94, z_bottom + 0.035),
+        (w * 0.84, z_bottom),
     ]
 
 
@@ -352,19 +371,33 @@ def curved_quad_panel(name, corners, collection, mat, thickness=0.012,
     return obj
 
 
-def side_surface_point(bvh, side, y, z, offset=0.004):
-    """Return a point just outside the evaluated body shell at a side-view location."""
-    origin = Vector((side * 2.0, y, z))
-    direction = Vector((-side, 0.0, 0.0))
-    location, normal, face_index, distance = bvh.ray_cast(origin, direction, 4.0)
+def body_surface_hit(bvh, origin, direction, distance=6.0):
+    location, normal, face_index, hit_distance = bvh.ray_cast(
+        Vector(origin), Vector(direction).normalized(), distance
+    )
     if location is None:
         raise RuntimeError(
-            f"Body surface ray missed at side={side}, y={y:.3f}, z={z:.3f}. "
-            "A trim or glazing attachment would float; adjust the body profile."
+            f"Body surface ray missed from {tuple(origin)} in direction {tuple(direction)}."
         )
-    point = Vector(location)
-    point.x += side * offset
-    return tuple(point)
+    return Vector(location), Vector(normal).normalized()
+
+
+def body_surface_point(bvh, origin, direction, offset=0.004):
+    point, normal = body_surface_hit(bvh, origin, direction)
+    return tuple(point + normal * offset)
+
+
+def side_surface_hit(bvh, side, y, z):
+    """Return the body-shell hit and its outward normal at a side-view coordinate."""
+    return body_surface_hit(
+        bvh, (side * 2.0, y, z), (-side, 0.0, 0.0), 4.0
+    )
+
+
+def side_surface_point(bvh, side, y, z, offset=0.004):
+    """Return a point offset along the actual surface normal, not a world X guess."""
+    point, normal = side_surface_hit(bvh, side, y, z)
+    return tuple(point + normal * offset)
 
 
 def add_wheel(side, axle_name, y, center_x, center_z, cfg, wheel_col,
@@ -414,14 +447,43 @@ def add_wheel(side, axle_name, y, center_x, center_z, cfg, wheel_col,
 
 def add_arch_trim(side, axle_y, center_z, radius, bvh, collection, mat):
     points = []
-    # Run the lip just outside the Boolean cut, sampling the actual fender skin.
-    for i in range(33):
-        a = math.pi * i / 32
+    # The lip tracks the actual outer body surface just beyond the arch cut.
+    for i in range(41):
+        a = math.pi * i / 40
         y = axle_y + math.cos(a) * radius
         z = center_z + math.sin(a) * radius
-        points.append(side_surface_point(bvh, side, y, z, 0.008))
+        points.append(side_surface_point(bvh, side, y, z, 0.006))
     curve_line("WHEEL_ARCH_TRIM | " + str(side) + "_" + str(axle_y),
-               points, collection, mat, 0.010)
+               points, collection, mat, 0.008)
+
+
+def add_wheel_well_liner(side, axle_y, center_z, radius, bvh, collection, mat):
+    """A dark inner semi-circular wheel-house wall behind each cut fender."""
+    verts, faces = [], []
+    for i in range(41):
+        a = math.pi * i / 40
+        y = axle_y + math.cos(a) * radius
+        z = center_z + math.sin(a) * radius
+        surface, normal = side_surface_hit(bvh, side, y, z)
+        outer = surface - normal * 0.012
+        inner = outer - normal * 0.15
+        verts.extend((tuple(outer), tuple(inner)))
+    for i in range(40):
+        a = i * 2
+        faces.append((a, a + 1, a + 3, a + 2))
+    mesh = bpy.data.meshes.new("WheelWellLiner_Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(mat)
+    mesh.update()
+    obj = bpy.data.objects.new(
+        "WHEEL_WELL_LINER | " + str(side) + "_" + str(axle_y), mesh
+    )
+    collection.objects.link(obj)
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    solid = obj.modifiers.new("Wheel house liner thickness", "SOLIDIFY")
+    solid.thickness = 0.004
+    return obj
 
 
 def make_studio(scene, collection, target, span):
@@ -436,13 +498,13 @@ def make_studio(scene, collection, target, span):
     world = bpy.data.worlds.new("Pishtaz | soft studio world")
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.28, 0.31, 0.36, 1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.28
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.20
     scene.world = world
 
     for name, loc, power, size in [
-        ("Key", (4.5, -4.5, 6.0), 950, 4.5),
-        ("Fill", (-4.0, -1.0, 3.8), 620, 4.8),
-        ("Rim", (0.0, 5.0, 5.0), 850, 3.8),
+        ("Key", (4.5, -4.5, 6.0), 720, 4.8),
+        ("Fill", (-4.0, -1.0, 3.8), 450, 5.0),
+        ("Rim", (0.0, 5.0, 5.0), 650, 4.0),
     ]:
         data = bpy.data.lights.new("Studio_" + name, "AREA")
         data.energy = power
@@ -519,8 +581,8 @@ def build_vehicle():
     for col in (body_col, cabin_col, wheel_col, detail_col, interior_col, studio_col):
         root.children.link(col)
 
-    paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.52, roughness=0.31)
-    glass = material("Glass | deep blue tint", (0.018, 0.052, 0.070, 1), metallic=0.0, roughness=0.38)
+    paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.38, roughness=0.36)
+    glass = material("Glass | deep blue tint", (0.018, 0.052, 0.070, 1), metallic=0.0, roughness=0.36, alpha=0.48)
     glass_shader = glass.node_tree.nodes.get("Principled BSDF")
     if glass_shader:
         if "Specular IOR Level" in glass_shader.inputs:
@@ -531,7 +593,7 @@ def build_vehicle():
             glass_shader.inputs["Transmission Weight"].default_value = 0.12
         elif "Transmission" in glass_shader.inputs:
             glass_shader.inputs["Transmission"].default_value = 0.12
-    windshield_glass = material("Glass | smoked windshield", (0.003, 0.006, 0.010, 1), metallic=0.0, roughness=0.62)
+    windshield_glass = material("Glass | smoked windshield", (0.012, 0.028, 0.038, 1), metallic=0.0, roughness=0.42, alpha=0.40)
     windshield_shader = windshield_glass.node_tree.nodes.get("Principled BSDF")
     if windshield_shader:
         if "Specular IOR Level" in windshield_shader.inputs:
@@ -582,7 +644,7 @@ def build_vehicle():
     # Boolean wheel openings are cut into the body before surface refinement.
     for axle_name, axle_y in (("Front", front_axle), ("Rear", rear_axle)):
         bpy.ops.mesh.primitive_cylinder_add(
-            vertices=96, radius=R + 0.105, depth=W * 2.2,
+            vertices=128, radius=R + 0.045, depth=W * 2.2,
             location=(0, axle_y, R + 0.035)
         )
         cutter = bpy.context.object
@@ -624,12 +686,15 @@ def build_vehicle():
     # skins are deliberately avoided: all body panels share one connected base surface.
     hood_seam = []
     trunk_seam = []
-    for i in range(13):
-        t = -1.0 + 2.0 * i / 12
-        x = t * W * 0.31
-        z = belt_z * (0.982 + 0.010 * (1.0 - t*t))
-        hood_seam.append((x, -1.48 + 0.015*t*t, z))
-        trunk_seam.append((x, 1.48 - 0.015*t*t, z))
+    for i in range(21):
+        t = -1.0 + 2.0 * i / 20
+        x = t * W * 0.30
+        hood_seam.append(body_surface_point(
+            body_side_bvh, (x, -1.46 + 0.012*t*t, 2.5), (0, 0, -1), 0.004
+        ))
+        trunk_seam.append(body_surface_point(
+            body_side_bvh, (x, 1.46 - 0.012*t*t, 2.5), (0, 0, -1), 0.004
+        ))
     curve_line("PANEL_GAP | Hood rear shut line", hood_seam, detail_col, black, 0.004)
     curve_line("PANEL_GAP | Trunk front shut line", trunk_seam, detail_col, black, 0.004)
 
@@ -773,8 +838,10 @@ def build_vehicle():
         for axle_name, axle_y in (("Front", front_axle), ("Rear", rear_axle)):
             add_wheel(side, axle_name, axle_y, TRACK / 2, wheel_z, CFG,
                       wheel_col, rubber, alloy, black, brake_mat)
-            add_arch_trim(side, axle_y, wheel_z, R + 0.125,
+            add_arch_trim(side, axle_y, wheel_z, R + 0.062,
                           body_side_bvh, detail_col, black)
+            add_wheel_well_liner(side, axle_y, wheel_z, R + 0.050,
+                                 body_side_bvh, wheel_col, interior_mat)
 
     # Curved bumper bands follow the tapered ends instead of floating as box blocks.
     front_y = -L * 0.497
