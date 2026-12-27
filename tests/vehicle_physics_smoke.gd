@@ -27,7 +27,6 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	var transmission = TRANSMISSION_SCRIPT.new()
 	var stability = STABILITY_SCRIPT.new()
 	var steering = STEERING_SCRIPT.new()
-	var steering = STEERING_SCRIPT.new()
 
 	if differential.get_driven_wheel_indices(config) != [0, 1]:
 		push_error("Vehicle test failed: selected Peugeot Pars profile must be FWD.")
@@ -45,15 +44,6 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 
 	if config.automatic_transmission or config.gear_ratios.size() != 5:
 		push_error("Vehicle test failed: Peugeot Pars TU5 profile must be five-speed manual.")
-		return false
-	var parking_steer: float = steering.get_max_steering_angle(0.0, config)
-	var highway_steer: float = steering.get_max_steering_angle(25.0, config)
-	var highway_lateral_g := 25.0 * 25.0 * tan(highway_steer) / config.wheelbase / 9.81
-	if parking_steer < config.max_steering_angle - 0.001 or highway_steer >= parking_steer * 0.1:
-		push_error("Vehicle test failed: steering lock is not reduced enough with speed.")
-		return false
-	if highway_lateral_g > config.max_lateral_acceleration_g + 0.001:
-		push_error("Vehicle test failed: maximum steering request exceeds the configured lateral-g envelope.")
 		return false
 	var parking_steer: float = steering.get_max_steering_angle(0.0, config)
 	var highway_steer: float = steering.get_max_steering_angle(25.0, config)
@@ -195,16 +185,6 @@ func _run_vehicle_test() -> void:
 			push_error("Vehicle test failed: a wheel is still spinning while the vehicle is stationary.")
 			quit(1)
 			return
-	var idle_speed_kmh := float(vehicle.call("get_speed_kmh"))
-	if idle_speed_kmh > 0.20 or not bool(resting.get("idle_clutch_assist", false)):
-		push_error("Vehicle test failed: an uncommanded idle creep remains (%.3f km/h)." % idle_speed_kmh)
-		quit(1)
-		return
-	for wheel_data in resting.get("wheels", []):
-		if absf(float(wheel_data.get("angular_velocity", 0.0))) > 0.5:
-			push_error("Vehicle test failed: a wheel is still spinning while the vehicle is stationary.")
-			quit(1)
-			return
 	var expected_com_z := (0.5 - config.static_front_weight_fraction) * config.wheelbase
 	if absf(vehicle.center_of_mass.z - expected_com_z) > 0.001:
 		push_error("Vehicle test failed: longitudinal centre of mass was not derived from axle load distribution.")
@@ -227,6 +207,11 @@ func _run_vehicle_test() -> void:
 	var accelerating: Dictionary = vehicle.call("get_physics_debug_data")
 	var accel_front := float(accelerating.get("front_normal_load", 0.0))
 	var accel_rear := float(accelerating.get("rear_normal_load", 0.0))
+	var acceleration_speed_kmh := float(vehicle.call("get_speed_kmh"))
+	if acceleration_speed_kmh < 5.0:
+		push_error("Vehicle test failed: throttle did not build road speed (%.2f km/h)." % acceleration_speed_kmh)
+		quit(1)
+		return
 	if accel_front >= static_front - 10.0 or accel_rear <= static_rear + 10.0:
 		push_error("Vehicle test failed: acceleration did not transfer load rearward.")
 		quit(1)
@@ -246,8 +231,6 @@ func _run_vehicle_test() -> void:
 		return
 	if float(cornering.get("left_normal_load", 0.0)) <= float(cornering.get("right_normal_load", 0.0)):
 		push_error("Vehicle test failed: a right-hand turn did not load the outside left wheels.")
-		quit(1)
-		return
 		quit(1)
 		return
 
@@ -274,6 +257,32 @@ func _run_vehicle_test() -> void:
 	var handbrake_wheels: Array = handbrake_data.get("wheels", [])
 	if float(handbrake_wheels[0].get("handbrake_torque", 0.0)) > 0.01 or float(handbrake_wheels[2].get("handbrake_torque", 0.0)) <= 0.0:
 		push_error("Vehicle test failed: handbrake is not isolated to the rear axle.")
+		quit(1)
+		return
+
+	# At 1 km/h, full steering must produce a gentle arc, never a near-stationary pivot spin.
+	var low_speed_forward := -vehicle.global_transform.basis.z.normalized()
+	vehicle.linear_velocity = low_speed_forward * (1.0 / 3.6)
+	vehicle.angular_velocity = Vector3.ZERO
+	vehicle.call("set_touch_input", 1.0, 0.0, 0.0)
+	var low_speed_start_forward := -vehicle.global_transform.basis.z.normalized()
+	for i in range(90):
+		await physics_frame
+	var low_speed_end_forward := -vehicle.global_transform.basis.z.normalized()
+	var low_speed_heading_change := acos(clampf(
+		low_speed_start_forward.dot(low_speed_end_forward), -1.0, 1.0
+	))
+	var low_speed_yaw_rate := absf(vehicle.angular_velocity.dot(Vector3.UP))
+	if low_speed_heading_change > deg_to_rad(45.0) or low_speed_yaw_rate > 0.75:
+		push_error("Vehicle test failed: low-speed steering caused an excessive pivot spin (heading %.1f deg, yaw %.2f rad/s)." % [rad_to_deg(low_speed_heading_change), low_speed_yaw_rate])
+		quit(1)
+		return
+	vehicle.call("set_touch_input", 0.0, 0.0, 0.0)
+	for i in range(60):
+		await physics_frame
+	var crawl_coast_speed_kmh := float(vehicle.call("get_speed_kmh"))
+	if crawl_coast_speed_kmh > 0.25:
+		push_error("Vehicle test failed: rolling resistance did not settle a 1 km/h crawl (%.2f km/h)." % crawl_coast_speed_kmh)
 		quit(1)
 		return
 

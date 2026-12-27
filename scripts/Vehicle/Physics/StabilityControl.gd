@@ -14,7 +14,9 @@ func get_selective_brake_torques(
 	var result: Array[float] = [0.0, 0.0, 0.0, 0.0]
 	if not config.stability_control_enabled or not config.rear_slip_control_enabled or grounded_wheels < 3:
 		return result
-	if absf(expected_yaw_rate) < config.esc_yaw_rate_threshold:
+	# Do not disable yaw correction just because requested yaw is small: a low-speed
+	# spin can still produce excessive actual yaw while expected yaw is near zero.
+	if absf(expected_yaw_rate) < config.esc_yaw_rate_threshold and absf(actual_yaw_rate) < config.esc_yaw_rate_threshold:
 		return result
 	# Handbrake slip is intentional; ESC must not fight the driver's rear-axle input.
 	if handbrake_input >= config.esc_handbrake_override_threshold:
@@ -34,8 +36,11 @@ func get_selective_brake_torques(
 	)
 	var wheel_index := -1
 	if oversteer:
-		# Brake the outside front wheel to oppose excessive yaw.
-		wheel_index = 0 if expected_yaw_rate < 0.0 else 1
+		# Brake the outside front wheel relative to the actual spin direction.
+		var spin_direction := signf(actual_yaw_rate)
+		if spin_direction == 0.0:
+			spin_direction = signf(expected_yaw_rate)
+		wheel_index = 0 if spin_direction < 0.0 else 1
 	elif understeer:
 		# Brake the inside rear wheel to help the car rotate into the requested turn.
 		wheel_index = 3 if expected_yaw_rate < 0.0 else 2

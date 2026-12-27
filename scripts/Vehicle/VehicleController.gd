@@ -69,7 +69,9 @@ func set_touch_input(
 	_touch_clutch = clampf(clutch, 0.0, 1.0)
 
 func get_speed_kmh() -> float:
-	return linear_velocity.length() * 3.6
+	# Exclude chassis heave/bounce from the speedometer; only ground-plane motion is road speed.
+	var chassis_up := global_transform.basis.y.normalized()
+	return linear_velocity.slide(chassis_up).length() * 3.6
 
 func get_physics_debug_data() -> Dictionary:
 	return {} if _physics_system == null else _physics_system.get_debug_data()

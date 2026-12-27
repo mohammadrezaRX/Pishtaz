@@ -92,7 +92,7 @@ func _simulate_vehicle(delta: float) -> void:
 	var up := basis.y.normalized()
 	var right := forward.cross(up).normalized()
 	var forward_speed := chassis.linear_velocity.dot(forward)
-	_vehicle_speed = chassis.linear_velocity.length()
+	_vehicle_speed = chassis.linear_velocity.slide(up).length()
 	_grounded_count = 0
 	_abs_active = false
 	_tcs_active = false
@@ -264,16 +264,31 @@ func _simulate_vehicle(delta: float) -> void:
 			config,
 			wheel.surface_friction_scale
 		)
-		wheel.longitudinal_force = tire_force.x
-		wheel.lateral_force = tire_force.y
-		var force := wheel_forward * tire_force.x + wheel_right * tire_force.y
+		# At crawl speed, a full steady-state tyre force for a large slip angle can
+		# create an unrealistic pivot spin. Blend lateral response into the normal
+		# tyre model over a measured low-speed transition, based on chassis speed.
+		var low_speed_lateral_blend := smoothstep(
+			0.0,
+			maxf(config.tire_low_speed_lateral_transition_speed, 0.1),
+			_vehicle_speed
+		)
+		var net_lateral_force := tire_force.y * low_speed_lateral_blend
+		# Rolling resistance must act on the chassis as well as the wheel; applying
+		# it only as a wheel torque lets the car coast indefinitely at walking speed.
+		var rolling_resistance_force := 0.0
+		if absf(vx) > 0.05:
+			rolling_resistance_force = config.rolling_resistance * wheel.normal_load * signf(vx)
+		var net_longitudinal_force := tire_force.x - rolling_resistance_force
+		wheel.longitudinal_force = net_longitudinal_force
+		wheel.lateral_force = net_lateral_force
+		var force := wheel_forward * net_longitudinal_force + wheel_right * net_lateral_force
 		chassis.apply_force(force, wheel.contact_position - chassis.global_position)
 		_integrate_wheel_rotation(
 			wheel,
 			applied_drive,
 			wheel.brake_torque,
-			tire_force.x * config.wheel_radius,
-			config.rolling_resistance * wheel.normal_load * config.wheel_radius,
+			net_longitudinal_force * config.wheel_radius,
+			0.0,
 			delta,
 			vx
 		)
