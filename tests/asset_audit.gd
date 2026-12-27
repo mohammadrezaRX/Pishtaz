@@ -153,12 +153,28 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("CAMERA_QUERY_AUDIT_PASS reusable_query=true per_frame_allocation=false")
 
+	var scene_viewport := scene.get_viewport()
+	var debanding_setting := bool(ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_debanding", false))
+	if not debanding_setting or not scene_viewport.use_debanding:
+		push_error("DEBANDING_AUDIT_FAIL global project and root viewport debanding must both be enabled.")
+		failed = true
+	else:
+		print("DEBANDING_AUDIT_PASS project_setting=true root_viewport=true")
+
 	var world_environment := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_environment == null or world_environment.environment == null:
 		push_error("LIGHTING_AUDIT_FAIL WorldEnvironment is missing.")
 		failed = true
 	else:
 		var environment: Environment = world_environment.environment
+		var procedural_sky: ProceduralSkyMaterial = null
+		if environment.sky != null:
+			procedural_sky = environment.sky.sky_material as ProceduralSkyMaterial
+		if procedural_sky == null or not procedural_sky.use_debanding:
+			push_error("DEBANDING_AUDIT_FAIL procedural sky debanding is disabled.")
+			failed = true
+		else:
+			print("DEBANDING_AUDIT_PASS procedural_sky=true")
 		if not environment.glow_enabled or not environment.fog_enabled or not environment.adjustment_enabled:
 			push_error("LIGHTING_AUDIT_FAIL mobile-compatible glow/fog/color grading is incomplete.")
 			failed = true
