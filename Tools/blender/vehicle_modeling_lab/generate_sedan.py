@@ -29,7 +29,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "0.6.0"
+GENERATOR_VERSION = "0.7.0"
 
 CFG = {
     "length": 4.65,
@@ -157,6 +157,30 @@ def body_profile(half_width, z_bottom, z_belt, z_shoulder, z_top):
         (w * 0.99, z_bottom + 0.10),
         (w * 0.88, z_bottom),
     ]
+
+
+def densify_sections(sections, subdivisions=4):
+    """Add evenly spaced profile rings so longitudinal body transitions stay smooth."""
+    if len(sections) < 2:
+        return sections
+    dense = []
+    for index in range(len(sections) - 1):
+        a, b = sections[index], sections[index + 1]
+        for step in range(subdivisions):
+            t = step / subdivisions
+            profile = [
+                (
+                    pa[0] * (1.0 - t) + pb[0] * t,
+                    pa[1] * (1.0 - t) + pb[1] * t,
+                )
+                for pa, pb in zip(a["profile"], b["profile"])
+            ]
+            dense.append({
+                "y": a["y"] * (1.0 - t) + b["y"] * t,
+                "profile": profile,
+            })
+    dense.append(sections[-1])
+    return dense
 
 
 def cabin_roof_profile(half_width, z_roof, crown=0.025):
@@ -388,13 +412,16 @@ def add_wheel(side, axle_name, y, center_x, center_z, cfg, wheel_col,
               (0.08, 0.12, 0.22), wheel_col, brake, 0.025)
 
 
-def add_arch_trim(side, axle_y, center_z, radius, x, collection, mat):
+def add_arch_trim(side, axle_y, center_z, radius, bvh, collection, mat):
     points = []
-    for i in range(25):
-        a = math.pi * i / 24
-        points.append((x, axle_y + math.cos(a) * radius, center_z + math.sin(a) * radius))
+    # Run the lip just outside the Boolean cut, sampling the actual fender skin.
+    for i in range(33):
+        a = math.pi * i / 32
+        y = axle_y + math.cos(a) * radius
+        z = center_z + math.sin(a) * radius
+        points.append(side_surface_point(bvh, side, y, z, 0.008))
     curve_line("WHEEL_ARCH_TRIM | " + str(side) + "_" + str(axle_y),
-               points, collection, mat, 0.014)
+               points, collection, mat, 0.010)
 
 
 def make_studio(scene, collection, target, span):
@@ -493,7 +520,7 @@ def build_vehicle():
         root.children.link(col)
 
     paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.52, roughness=0.31)
-    glass = material("Glass | deep blue tint", (0.006, 0.018, 0.030, 1), metallic=0.0, roughness=0.30)
+    glass = material("Glass | deep blue tint", (0.018, 0.052, 0.070, 1), metallic=0.0, roughness=0.38)
     glass_shader = glass.node_tree.nodes.get("Principled BSDF")
     if glass_shader:
         if "Specular IOR Level" in glass_shader.inputs:
@@ -547,6 +574,7 @@ def build_vehicle():
             "y": y,
             "profile": body_profile(W * 0.5 * width_factor, bottom_z, belt, shoulder, top)
         })
+    sections = densify_sections(sections, subdivisions=4)
     body = loft_mesh("BODY | Sculpted lower outer shell", sections, body_col, paint, 0)
     body["generator"] = GENERATOR_VERSION
     body["design_note"] = "Original metric procedural geometry; no copied reference mesh."
@@ -607,15 +635,17 @@ def build_vehicle():
 
     # Open cabin: no solid window-block mesh. Only roof, glass and structural pillars.
     roof_rows = []
-    for y, width_factor, z_factor in [
-        (roof_front_y - 0.04, 0.94, 0.985),
-        (roof_front_y + 0.12, 1.00, 1.000),
-        (-0.20, 1.01, 1.006),
-        (0.20, 1.01, 1.006),
-        (roof_rear_y - 0.12, 1.00, 1.000),
-        (roof_rear_y + 0.04, 0.94, 0.985),
+    for y, width_factor, z_factor, crown in [
+        (roof_front_y - 0.07, 0.82, 0.945, 0.006),
+        (roof_front_y - 0.015, 0.91, 0.972, 0.014),
+        (roof_front_y + 0.12, 0.985, 0.992, 0.026),
+        (-0.25, 1.00, 1.000, 0.038),
+        (0.25, 1.00, 1.000, 0.038),
+        (roof_rear_y - 0.12, 0.985, 0.992, 0.026),
+        (roof_rear_y + 0.015, 0.91, 0.972, 0.014),
+        (roof_rear_y + 0.07, 0.82, 0.945, 0.006),
     ]:
-        roof_rows.append((y, roof_x * width_factor, roof_z * z_factor, 0.022))
+        roof_rows.append((y, roof_x * width_factor, roof_z * z_factor, crown))
     grid_surface("ROOF | Crowned roof skin", roof_rows, cabin_col, paint, 0.028)
 
     for side in (-1, 1):
@@ -655,20 +685,24 @@ def build_vehicle():
         curved_quad_panel("GLASS | Rear door window " + str(side),
                           [rear_points[0], rear_points[3], rear_points[2], rear_points[1]],
                           cabin_col, glass, 0.012, 0, side * 0.018)
+        curve_line("WINDOW_GASKET | Front " + str(side),
+                   front_points + [front_points[0]], cabin_col, black, 0.007)
+        curve_line("WINDOW_GASKET | Rear " + str(side),
+                   rear_points + [rear_points[0]], cabin_col, black, 0.007)
 
         # Structural pillars land directly on the body and roof.
         curve_line("PILLAR | A " + str(side), [
             front_lower_front,
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
-        ], cabin_col, paint, 0.024)
+        ], cabin_col, paint, 0.016)
         curve_line("PILLAR | B " + str(side), [
             b_pillar_lower,
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
-        ], cabin_col, paint, 0.026)
+        ], cabin_col, paint, 0.018)
         curve_line("PILLAR | C " + str(side), [
             rear_lower_rear,
             (side * roof_x * 0.98, roof_rear_y, roof_z * 0.985),
-        ], cabin_col, paint, 0.029)
+        ], cabin_col, paint, 0.020)
         curve_line("TRIM | Upper window surround " + str(side), [
             (side * roof_x * 0.98, roof_front_y, roof_z * 0.985),
             (side * roof_x * 0.99, 0.005, roof_z * 0.995),
@@ -712,13 +746,26 @@ def build_vehicle():
                       [rear_windshield[3], rear_windshield[2],
                        rear_windshield[1], rear_windshield[0]],
                       cabin_col, windshield_glass, 0.014, 1, 0.020)
-    # Twin low-profile wipers follow the inclined plane of the front glass.
+    # Wipers are interpolated on the actual curved windshield quad, avoiding
+    # floating bars caused by stale hard-coded positions.
+    def windshield_point(u, v):
+        p0, p1, p2, p3 = [Vector(p) for p in front_windshield]
+        point = (p0 * (1-u) * (1-v) + p1 * u * (1-v)
+                 + p2 * u * v + p3 * (1-u) * v)
+        point.y -= 0.025 * math.sin(math.pi * u) * math.sin(math.pi * v)
+        point.y -= 0.010
+        return tuple(point)
+
     curve_line("WIPER | Front driver", [
-        (-0.48, -1.265, 1.075), (-0.25, -1.255, 1.082), (0.02, -1.245, 1.090)
-    ], detail_col, black, 0.012)
+        windshield_point(0.10, 0.10),
+        windshield_point(0.25, 0.14),
+        windshield_point(0.43, 0.17),
+    ], detail_col, black, 0.010)
     curve_line("WIPER | Front passenger", [
-        (0.06, -1.235, 1.096), (0.28, -1.245, 1.090), (0.49, -1.255, 1.083)
-    ], detail_col, black, 0.012)
+        windshield_point(0.57, 0.17),
+        windshield_point(0.75, 0.14),
+        windshield_point(0.90, 0.10),
+    ], detail_col, black, 0.010)
 
     # Wheel assemblies, arch trim and brakes.
     wheel_z = R + 0.035
@@ -726,8 +773,8 @@ def build_vehicle():
         for axle_name, axle_y in (("Front", front_axle), ("Rear", rear_axle)):
             add_wheel(side, axle_name, axle_y, TRACK / 2, wheel_z, CFG,
                       wheel_col, rubber, alloy, black, brake_mat)
-            add_arch_trim(side, axle_y, wheel_z, R + 0.085,
-                          side * (W * 0.46), detail_col, black)
+            add_arch_trim(side, axle_y, wheel_z, R + 0.125,
+                          body_side_bvh, detail_col, black)
 
     # Curved bumper bands follow the tapered ends instead of floating as box blocks.
     front_y = -L * 0.497
