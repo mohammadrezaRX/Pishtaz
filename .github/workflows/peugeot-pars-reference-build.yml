@@ -1,0 +1,67 @@
+name: Peugeot Pars Reference-First Preview
+
+on:
+  push:
+    branches:
+      - assets/blender-peugeot-pars-2026-12-26
+    paths:
+      - "Tools/blender/peugeot_pars_reference/**"
+      - ".github/workflows/peugeot-pars-reference-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reference-first-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout reference-first builder
+        uses: actions/checkout@v4
+
+      - name: Compile the new builder
+        run: |
+          python -m py_compile Tools/blender/peugeot_pars_reference/build_peugeot_pars_reference.py
+
+      - name: Install Blender and headless rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes blender xvfb libegl1 libgl1 libxrender1 libxi6 libxkbcommon0 libxfixes3
+          blender --background --version
+
+      - name: Build from clean scene and render five reference views
+        env:
+          PISHTAZ_RENDER_REVIEW: "1"
+        run: |
+          xvfb-run -a blender --background -t 2 --python-exit-code 1 \
+            --python Tools/blender/peugeot_pars_reference/build_peugeot_pars_reference.py
+
+      - name: Verify the preview-only contract
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("Tools/blender/peugeot_pars_reference/build_peugeot_pars_reference.py").read_text(encoding="utf-8")
+          required = (
+              "def build_lower_body(", "def build_greenhouse(", "def build_wheels(",
+              "def build_front_rear(", "def render_review_views(",
+              "PEUGEOT_PARS_REFERENCE", "BOOLEAN", "Front_Windshield",
+              "Rear_Backlight", "Wheel_Arch_Lip_", "Side_Protective_Moulding_",
+              "PISHTAZ_RENDER_REVIEW"
+          )
+          for token in required:
+              assert token in source, f"Missing reference builder feature: {token}"
+          assert "build_peugeot_pars_base" not in source
+          assert "os.makedirs" not in source
+          assert "save_as_mainfile" not in source
+          assert "export_scene.gltf" not in source
+          print("REFERENCE-FIRST PREVIEW CONTRACT PASSED")
+          PY
+
+      - name: Upload review renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: Peugeot-Pars-Reference-First-Review
+          path: /tmp/pars-reference-*.png
+          if-no-files-found: error
+          retention-days: 7
