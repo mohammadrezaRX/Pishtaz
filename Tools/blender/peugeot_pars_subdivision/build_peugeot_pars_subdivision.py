@@ -935,14 +935,14 @@ def build_antenna_trim_and_wipers(m):
 def setup_render(m):
     scene=bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x=1280
-    scene.render.resolution_y=720
-    scene.render.resolution_percentage=65
+    scene.render.resolution_x=1920
+    scene.render.resolution_y=1080
+    scene.render.resolution_percentage=100
     scene.render.image_settings.file_format="PNG"
     scene.render.film_transparent=False
     scene.render.filepath="/tmp/peugeot-pars-reference-preview.png"
     try:
-        scene.eevee.taa_render_samples=16
+        scene.eevee.taa_render_samples=64
     except Exception:
         pass
     world=bpy.data.worlds.new("Pars neutral studio") if not bpy.data.worlds else bpy.data.worlds[0]
@@ -982,23 +982,57 @@ def setup_render(m):
 
 
 def render_review_views():
-    scene=bpy.context.scene
-    camera=scene.camera
-    views=(
-        ("front-three-quarter",(5.8,-7.2,3.0),(0,0,.72),55),
-        ("side-profile",(0,-9.0,1.95),(0,0,.72),55),
-        ("rear-three-quarter",(-5.7,-7.2,3.0),(0,0,.72),55),
-        ("front",(8.0,0,1.9),(0,0,.72),58),
-        ("rear",(-8.0,0,1.9),(0,0,.72),58),
-    )
-    for label, location, target, lens in views:
-        camera.location=location
-        camera.data.lens=lens
-        camera.rotation_euler=(Vector(target)-camera.location).to_track_quat("-Z","Y").to_euler()
-        scene.render.filepath="/tmp/pars-reference-"+label+".png"
-        bpy.ops.render.render(write_still=True)
-        print("PARS_REFERENCE_RENDER",label,scene.render.filepath)
+    """Render a six-view inspection set to the model's output/review folder."""
+    scene = bpy.context.scene
+    camera = scene.camera
+    output_dir = os.environ.get("PISHTAZ_OUTPUT_DIR")
+    if not output_dir:
+        script_file = globals().get("__file__")
+        script_dir = os.path.dirname(os.path.abspath(script_file)) if script_file else bpy.path.abspath("//")
+        output_dir = os.path.join(script_dir, "output")
+    review_dir = os.path.join(output_dir, "review")
+    os.makedirs(review_dir, exist_ok=True)
 
+    old_resolution = (scene.render.resolution_x, scene.render.resolution_y,
+                      scene.render.resolution_percentage)
+    old_filepath = scene.render.filepath
+    old_lens = camera.data.lens
+    old_type = camera.data.type
+    old_ortho = camera.data.ortho_scale
+
+    scene.render.resolution_x = 1920
+    scene.render.resolution_y = 1080
+    scene.render.resolution_percentage = 100
+    try:
+        scene.eevee.taa_render_samples = 64
+    except Exception:
+        pass
+
+    views = (
+        ("front-three-quarter", (5.8, -7.2, 3.0), (0, 0, .72), 58, "PERSP"),
+        ("left-side-profile", (0, -9.0, 1.95), (0, 0, .72), 58, "ORTHO"),
+        ("rear-three-quarter", (-5.7, -7.2, 3.0), (0, 0, .72), 58, "PERSP"),
+        ("front", (8.0, 0, 1.9), (0, 0, .72), 58, "ORTHO"),
+        ("rear", (-8.0, 0, 1.9), (0, 0, .72), 58, "ORTHO"),
+        ("right-side-profile", (0, 9.0, 1.95), (0, 0, .72), 58, "ORTHO"),
+    )
+    try:
+        for label, location, target, lens, camera_type in views:
+            camera.location = location
+            camera.data.lens = lens
+            camera.data.type = camera_type
+            if camera_type == "ORTHO":
+                camera.data.ortho_scale = 5.65 if "side-profile" in label else 5.15
+            camera.rotation_euler = (Vector(target)-camera.location).to_track_quat("-Z","Y").to_euler()
+            scene.render.filepath = os.path.join(review_dir, "Peugeot_Pars_" + label + ".png")
+            bpy.ops.render.render(write_still=True)
+            print("PISHTAZ_REVIEW_RENDER:", label, scene.render.filepath)
+    finally:
+        scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = old_resolution
+        scene.render.filepath = old_filepath
+        camera.data.lens = old_lens
+        camera.data.type = old_type
+        camera.data.ortho_scale = old_ortho
 
 def validate_scene(body):
     root=bpy.data.objects.get(ROOT_NAME)
