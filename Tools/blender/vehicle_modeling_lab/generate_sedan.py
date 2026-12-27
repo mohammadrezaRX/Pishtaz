@@ -801,7 +801,8 @@ def build_vehicle():
                   (0.010, 0.112, 0.052), detail_col, windshield_glass, 0.014)
 
         # Door seams and lower rocker trim are visible, shallow and deliberately restrained.
-        for door_idx, y0, y1 in ((1, -0.92, 0.06), (2, 0.14, 0.96)):
+        # Door lower corners stop before the swept wheel-arch cutouts.
+        for door_idx, y0, y1 in ((1, -0.92, 0.06), (2, 0.14, 0.84)):
             front_seam = [
                 side_surface_point(body_side_bvh, side, y0, 0.925, 0.006),
                 side_surface_point(body_side_bvh, side, y0, 0.66, 0.006),
@@ -835,7 +836,7 @@ def build_vehicle():
                    shoulder_points, detail_col, paint, 0.006)
         rocker_points = [
             side_surface_point(body_side_bvh, side, y, z, 0.010)
-            for y, z in ((-1.10, 0.37), (0.00, 0.35), (1.10, 0.37))
+            for y, z in ((-0.88, 0.37), (0.00, 0.35), (0.88, 0.37))
         ]
         curve_line("ROCKER | Side sill " + str(side),
                    rocker_points, detail_col, black, 0.024)
