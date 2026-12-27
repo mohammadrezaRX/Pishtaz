@@ -119,6 +119,17 @@ def main():
     minimum, maximum = world_bounds(imported)
     center = (minimum + maximum) * 0.5
     dimensions = maximum - minimum
+    actual = sorted((dimensions.x, dimensions.y, dimensions.z))
+    declared = metadata.get("dimensions_mm", {})
+    expected = sorted(float(declared[k]) / 1000.0 for k in ("width", "depth", "height"))
+    ratios = [a / e for a, e in zip(actual, expected)]
+    if not ratios or min(ratios) <= 0 or max(ratios) / min(ratios) > 2.0:
+        raise RuntimeError(
+            "The downloaded reference is not a usable car mesh. "
+            f"Imported world dimensions are {dimensions.x:.4f} × {dimensions.y:.4f} × {dimensions.z:.4f} m; "
+            f"the source declares {expected[0]:.3f} × {expected[1]:.3f} × {expected[2]:.3f} m. "
+            "Do not use this object as a vehicle shape reference."
+        )
     scale = max(dimensions.x, dimensions.y, dimensions.z, 1.0)
 
     lab_collection = bpy.data.collections.new("LAB | Review Studio (not vehicle geometry)")
