@@ -29,7 +29,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "1.1.0"
+GENERATOR_VERSION = "1.2.0"
 
 CFG = {
     "length": 4.498,
@@ -689,7 +689,7 @@ def build_vehicle():
         root.children.link(col)
 
     paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.38, roughness=0.36)
-    glass = material("Glass | deep blue tint", (0.018, 0.052, 0.070, 1), metallic=0.0, roughness=0.36, alpha=0.48)
+    glass = material("Glass | deep blue tint", (0.028, 0.075, 0.095, 1), metallic=0.0, roughness=0.32, alpha=0.34)
     glass_shader = glass.node_tree.nodes.get("Principled BSDF")
     if glass_shader:
         if "Specular IOR Level" in glass_shader.inputs:
@@ -700,7 +700,7 @@ def build_vehicle():
             glass_shader.inputs["Transmission Weight"].default_value = 0.12
         elif "Transmission" in glass_shader.inputs:
             glass_shader.inputs["Transmission"].default_value = 0.12
-    windshield_glass = material("Glass | smoked windshield", (0.012, 0.028, 0.038, 1), metallic=0.0, roughness=0.42, alpha=0.40)
+    windshield_glass = material("Glass | smoked windshield", (0.025, 0.060, 0.075, 1), metallic=0.0, roughness=0.34, alpha=0.32)
     windshield_shader = windshield_glass.node_tree.nodes.get("Principled BSDF")
     if windshield_shader:
         if "Specular IOR Level" in windshield_shader.inputs:
@@ -708,9 +708,9 @@ def build_vehicle():
         elif "Specular" in windshield_shader.inputs:
             windshield_shader.inputs["Specular"].default_value = 0.0
         if "Transmission Weight" in windshield_shader.inputs:
-            windshield_shader.inputs["Transmission Weight"].default_value = 0.0
+            windshield_shader.inputs["Transmission Weight"].default_value = 0.16
         elif "Transmission" in windshield_shader.inputs:
-            windshield_shader.inputs["Transmission"].default_value = 0.0
+            windshield_shader.inputs["Transmission"].default_value = 0.16
     rubber = material("Rubber | satin black", (0.010, 0.012, 0.015, 1), roughness=0.88)
     alloy = material("Alloy | machined silver", (0.48, 0.54, 0.60, 1), metallic=0.74, roughness=0.30)
     black = material("Trim | piano black", (0.010, 0.014, 0.019, 1), metallic=0.025, roughness=0.52)
@@ -982,18 +982,28 @@ def build_vehicle():
         t = -1.0 + 2.0 * i / 16
         x = t * W * 0.315
         wrap = 0.050 * t*t
-        front_bumper.append((x, front_y - 0.014 + wrap, 0.535 + 0.018*(1-t*t)))
-        front_lip.append((x, front_y - 0.028 + wrap, 0.425 + 0.010*(1-t*t)))
-        rear_bumper.append((x, rear_y + 0.014 - wrap, 0.535 + 0.016*(1-t*t)))
-        rear_diffuser.append((x, rear_y + 0.028 - wrap, 0.425 + 0.009*(1-t*t)))
+        front_bumper.append(front_surface_point(
+            body_side_bvh, x, 0.535 + 0.018*(1-t*t), 0.024
+        ))
+        front_lip.append(front_surface_point(
+            body_side_bvh, x, 0.425 + 0.010*(1-t*t), 0.018
+        ))
+        rear_bumper.append(rear_surface_point(
+            body_side_bvh, x, 0.535 + 0.016*(1-t*t), 0.022
+        ))
+        rear_diffuser.append(rear_surface_point(
+            body_side_bvh, x, 0.425 + 0.009*(1-t*t), 0.018
+        ))
     curve_line("FASCIA | Front painted bumper band", front_bumper, detail_col, paint, 0.045)
     curve_line("FASCIA | Front lower dark lip", front_lip, detail_col, black, 0.023)
     curve_line("FASCIA | Rear painted bumper band", rear_bumper, detail_col, paint, 0.043)
     curve_line("FASCIA | Rear lower diffuser edge", rear_diffuser, detail_col, black, 0.024)
-    cube_part("PLATE | Front registration", (0, front_y - 0.030, 0.475),
-              (0.34, 0.024, 0.085), detail_col, plate_mat, 0.012)
-    cylinder_part("BADGE | Front emblem", (0, front_y - 0.055, 0.755),
-                  0.035, 0.014, detail_col, alloy, "Y", 32)
+    front_plate_center = front_surface_point(body_side_bvh, 0.0, 0.475, 0.018)
+    cube_part("PLATE | Front registration", front_plate_center,
+              (0.34, 0.018, 0.082), detail_col, plate_mat, 0.010)
+    front_badge_center = front_surface_point(body_side_bvh, 0.0, 0.755, 0.020)
+    cylinder_part("BADGE | Front emblem", front_badge_center,
+                  0.032, 0.012, detail_col, alloy, "Y", 32)
     # Fascia inserts overlap the front cap slightly so no lamp/grille floats away from the shell.
     grille_x = W * 0.145
     grille_corners = [
@@ -1033,15 +1043,19 @@ def build_vehicle():
         ]
         curve_line("HEADLAMP | Horizontal light guide " + str(side),
                    lamp_bar, detail_col, plate_mat, 0.006)
+        fog_center = front_surface_point(
+            body_side_bvh, side * W * 0.305, 0.555, 0.014
+        )
         cube_part("FOG_LAMP | " + str(side),
-                  (side * W * 0.30, front_y - 0.022, 0.55),
-                  (0.105, 0.05, 0.05), detail_col, lamp, 0.022)
+                  fog_center, (0.105, 0.018, 0.048),
+                  detail_col, lamp, 0.018)
         indicator_pos = side_surface_point(body_side_bvh, side, -0.92, 0.875, 0.010)
         cube_part("FENDER_INDICATOR | " + str(side),
                   indicator_pos, (0.018, 0.105, 0.032), detail_col, amber, 0.010)
 
-    cube_part("PLATE | Rear registration", (0, rear_y + 0.093, 0.55),
-              (0.34, 0.022, 0.09), detail_col, plate_mat, 0.012)
+    rear_plate_center = rear_surface_point(body_side_bvh, 0.0, 0.555, 0.020)
+    cube_part("PLATE | Rear registration", rear_plate_center,
+              (0.34, 0.018, 0.085), detail_col, plate_mat, 0.010)
     for side in (-1, 1):
         tail_inner, tail_outer = sorted((side * W * 0.15, side * W * 0.38))
         tail_corners = [
@@ -1104,9 +1118,9 @@ def build_vehicle():
             curve_line("PANEL_GAP | Door " + str(door_idx) + " rear edge " + str(side),
                        rear_seam, detail_col, black, 0.0025)
         for door_y in (-0.42, 0.57):
-            handle_pos = side_surface_point(body_side_bvh, side, door_y, 0.875, 0.014)
+            handle_pos = side_surface_point(body_side_bvh, side, door_y, 0.875, 0.008)
             cube_part("HANDLE | " + str(side) + "_" + str(door_y),
-                      handle_pos, (0.018, 0.14, 0.028), detail_col, alloy, 0.010)
+                      handle_pos, (0.010, 0.115, 0.022), detail_col, alloy, 0.006)
         shoulder_points = [
             side_surface_point(body_side_bvh, side, y, z, 0.005)
             for y, z in ((-0.98, 0.805), (-0.35, 0.815), (0.45, 0.815), (1.02, 0.800))
@@ -1125,6 +1139,14 @@ def build_vehicle():
         ]
         curve_line("TRIM | Pars continuous black side molding " + str(side),
                    side_molding, detail_col, black, 0.009)
+        if side > 0:
+            fuel_cap_center = side_surface_point(
+                body_side_bvh, side, 1.63, 0.805, 0.006
+            )
+            cylinder_part("FUEL | Flush filler door", fuel_cap_center,
+                          0.047, 0.008, detail_col, black, "X", 48, False)
+            torus_part("FUEL | Filler door perimeter", fuel_cap_center,
+                       0.046, 0.0035, detail_col, alloy, "X")
 
     # Interior components are placed below the glass line, not hidden inside a solid cabin.
     cube_part("INTERIOR | Floor pan", (0, 0.02, floor_z + 0.025),
