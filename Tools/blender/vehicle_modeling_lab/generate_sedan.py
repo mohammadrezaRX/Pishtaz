@@ -1081,7 +1081,7 @@ def build_vehicle():
         # Door lower corners stop before the swept wheel-arch cutouts.
         for door_idx, y0, y1 in ((1, -0.92, 0.06), (2, 0.14, 0.84)):
             front_seam = [
-                side_surface_point(body_side_bvh, side, y0, 0.925, 0.006),
+                side_surface_point(body_side_bvh, side, y0, window_bottom_z - 0.025, 0.006),
                 side_surface_point(body_side_bvh, side, y0, 0.66, 0.006),
                 side_surface_point(body_side_bvh, side, y0 + 0.04, 0.43, 0.006),
             ]
@@ -1093,7 +1093,7 @@ def build_vehicle():
             rear_seam = [
                 side_surface_point(body_side_bvh, side, y1 - 0.04, 0.43, 0.006),
                 side_surface_point(body_side_bvh, side, y1, 0.66, 0.006),
-                side_surface_point(body_side_bvh, side, y1, 0.925, 0.006),
+                side_surface_point(body_side_bvh, side, y1, window_bottom_z - 0.025, 0.006),
             ]
             curve_line("PANEL_GAP | Door " + str(door_idx) + " front edge " + str(side),
                        front_seam, detail_col, black, 0.0045)
