@@ -1,0 +1,73 @@
+name: Pishtaz Vehicle Modeling Lab - Blender Setup
+
+on:
+  push:
+    branches:
+      - work/vehicle-modeling-lab-2026-12-27
+    paths:
+      - "Tools/blender/vehicle_modeling_lab/**"
+      - "Workspace/VehicleModeling/Reference/**"
+      - ".github/workflows/vehicle-modeling-lab-blender.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pishtaz-vehicle-modeling-lab-blender
+  cancel-in-progress: false
+
+jobs:
+  prepare-inspection-scene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the dedicated modeling branch and fetch the GLB LFS object
+        uses: actions/checkout@v4
+        with:
+          ref: work/vehicle-modeling-lab-2026-12-27
+          lfs: true
+
+      - name: Compile the Blender preparation script
+        run: python3 -m py_compile Tools/blender/vehicle_modeling_lab/prepare_reference_scene.py
+
+      - name: Install Blender and headless rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes blender xvfb libegl1 libgl1 libxrender1 libxi6 libxkbcommon0 libxfixes3
+          blender --background --version
+
+      - name: Verify the source GLB is present and non-empty
+        run: |
+          test -s Workspace/VehicleModeling/Reference/four-door-saloon-car-silver-with-interior.glb
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("Workspace/VehicleModeling/Reference/four-door-saloon-car-silver-with-interior.glb")
+          data = p.read_bytes()
+          assert data[:4] == b"glTF", "Reference file is not a GLB"
+          assert int.from_bytes(data[4:8], "little") == 2, "Expected GLB 2.0"
+          assert int.from_bytes(data[8:12], "little") == len(data), "GLB length mismatch"
+          print(f"Verified the actual LFS object: {len(data)} bytes")
+          PY
+
+      - name: Prepare the editable Blender inspection scene
+        env:
+          PISHTAZ_RENDER_REVIEW: "1"
+        run: |
+          xvfb-run -a blender --background -t 2 --python-exit-code 1 --python Tools/blender/vehicle_modeling_lab/prepare_reference_scene.py
+          test -s Workspace/VehicleModeling/Output/Saloon_Reference_Inspection.blend
+          test -s Workspace/VehicleModeling/Output/Saloon_Reference_ThreeQuarter.png
+
+      - name: Reopen the saved Blender file and validate the reference collection
+        run: |
+          xvfb-run -a blender --background Workspace/VehicleModeling/Output/Saloon_Reference_Inspection.blend --python-expr "import bpy; c=bpy.data.collections.get('REFERENCE | Untouched CC0 Saloon'); assert c is not None; assert any(o.type == 'MESH' for o in c.objects); assert bpy.data.collections.get('LAB | Review Studio (not vehicle geometry)') is not None; print('BLENDER REFERENCE SCENE REOPEN VALIDATION PASSED')"
+
+      - name: Upload the editable Blender scene and review render
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pishtaz-Vehicle-Modeling-Lab-Scene
+          path: |
+            Workspace/VehicleModeling/Output/Saloon_Reference_Inspection.blend
+            Workspace/VehicleModeling/Output/Saloon_Reference_ThreeQuarter.png
+          if-no-files-found: error
+          retention-days: 30
