@@ -34,7 +34,7 @@ jobs:
       - name: Install Blender and headless rendering dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes blender xvfb libegl1 libgl1 libxrender1 libxi6 libxkbcommon0 libxfixes3
+          sudo apt-get install --yes blender python3-numpy xvfb libegl1 libgl1 libxrender1 libxi6 libxkbcommon0 libxfixes3
           blender --background --version
 
       - name: Verify the source GLB is present and non-empty
@@ -53,12 +53,15 @@ jobs:
       - name: Prepare the editable Blender inspection scene
         env:
           PISHTAZ_RENDER_REVIEW: "1"
+          PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
           xvfb-run -a blender --background -t 2 --python-exit-code 1 --python Tools/blender/vehicle_modeling_lab/prepare_reference_scene.py
           test -s Workspace/VehicleModeling/Output/Saloon_Reference_Inspection.blend
           test -s Workspace/VehicleModeling/Output/Saloon_Reference_ThreeQuarter.png
 
       - name: Reopen the saved Blender file and validate the reference collection
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
           xvfb-run -a blender --background Workspace/VehicleModeling/Output/Saloon_Reference_Inspection.blend --python-expr "import bpy; c=bpy.data.collections.get('REFERENCE | Untouched CC0 Saloon'); assert c is not None; assert any(o.type == 'MESH' for o in c.objects); assert bpy.data.collections.get('LAB | Review Studio (not vehicle geometry)') is not None; print('BLENDER REFERENCE SCENE REOPEN VALIDATION PASSED')"
 
