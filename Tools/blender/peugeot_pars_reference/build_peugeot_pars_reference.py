@@ -21,7 +21,7 @@ FRONT_TRACK_Y = 0.725
 REAR_TRACK_Y = 0.7215
 TIRE_RADIUS = 0.31075
 TIRE_WIDTH = 0.185
-ARCH_RADIUS = 0.385
+ARCH_RADIUS = 0.342
 
 # x, half-width, upper deck height, shoulder height
 STATIONS = [
@@ -74,9 +74,9 @@ def make_material(name, color, metallic=0.0, roughness=.35,
 
 def create_materials():
     return {
-        "paint": make_material("Pars OEM solid white", (.91, .915, .92), .055, .21, 0, .38),
+        "paint": make_material("Pars OEM solid white", (.80, .815, .82), .035, .27, 0, .30),
         "paint_dark": make_material("Painted white shadow trim", (.70, .72, .73), .04, .30),
-        "glass": make_material("Smoked green-grey safety glass", (.006, .014, .017), .02, .34, 0),
+        "glass": make_material("Smoked green-grey safety glass", (.075, .105, .11), .035, .22, .015),
         "rubber": make_material("Tyre rubber", (.026, .030, .032), 0, .82),
         "rubber2": make_material("Raised tyre sidewall", (.055, .060, .062), 0, .72),
         "black": make_material("Black exterior polymer", (.012, .015, .016), .02, .44),
@@ -310,13 +310,54 @@ def polygon_panel(name, vertices, mat, thickness=.002, smooth=False):
 
 
 def side_panel(name, points_xz, sign, mat, offset=.010, thickness=.002):
-    verts = [(x, side_surface_y(x, z, sign, offset), z) for x, z in points_xz]
-    return polygon_panel(name, verts, mat, thickness, False)
+    # Curved 24x12 side-glass patch: its Y coordinate follows the body crown,
+    # so windows are not flat plates floating over the door skin.
+    front_bottom, front_top, rear_top, rear_bottom = points_xz
+    nx, ny = 24, 12
+    verts, faces = [], []
+    for j in range(ny + 1):
+        v = j / ny
+        for i in range(nx + 1):
+            u = i / nx
+            xb = lerp(front_bottom[0], rear_bottom[0], u)
+            zb = lerp(front_bottom[1], rear_bottom[1], u)
+            xt = lerp(front_top[0], rear_top[0], u)
+            zt = lerp(front_top[1], rear_top[1], u)
+            x = lerp(xb, xt, v)
+            z = lerp(zb, zt, v)
+            crown = .008 * math.sin(math.pi*u) * math.sin(math.pi*v)
+            y = side_surface_y(x, z, sign, offset) + sign*crown
+            verts.append((x, y, z))
+    for j in range(ny):
+        for i in range(nx):
+            a = j*(nx+1)+i
+            faces.append((a,a+1,a+nx+2,a+nx+1))
+    obj = mesh_object(name, verts, faces, mat, True)
+    solid = obj.modifiers.new("Curved safety glass thickness", "SOLIDIFY")
+    solid.thickness = thickness
+    return obj
+
+
+def side_window_seal(name, points_xz, sign, mat):
+    points=[]
+    for edge in range(4):
+        a=points_xz[edge]
+        b=points_xz[(edge+1)%4]
+        for i in range(16):
+            t=i/16
+            x=lerp(a[0],b[0],t)
+            z=lerp(a[1],b[1],t)
+            points.append((x,side_surface_y(x,z,sign,.017),z))
+    return curve_object(name,points,.006,mat,True)
 
 
 def x_panel(name, x, center_y, center_z, width, height, shape, sign,
             mat, thickness=.006):
-    verts = [(x, center_y + u * width * .5, center_z + v * height * .5)
+    # Convex transverse fascia surface; the middle projects forward/rearward
+    # while the corners roll back into the fenders.
+    verts = [(x + sign*.024*(1-u*u)*(0.75+0.25*(1-v*v)),
+              center_y + u * width * .5,
+              center_z + v * height * .5)
              for u, v in shape]
     obj = polygon_panel(name, verts, mat, thickness, False)
     obj.location.x += sign * .002
@@ -365,18 +406,20 @@ def build_greenhouse(m):
 
     for sign in (-1, 1):
         # Side windows are tapered trapezoids matching the six-view reference.
+        front_window = ((.745,.925),(.415,1.305),(-.285,1.305),(-.285,.925))
+        rear_window = ((-.405,.925),(-.405,1.305),(-.875,1.305),(-1.245,.925))
         side_panel("Front_Door_Glass_" + str(sign),
-            ((.745,.925),(.415,1.305),(-.285,1.305),(-.285,.925)),
-            sign, m["glass"], .009, .003)
+            front_window, sign, m["glass"], .009, .003)
         side_panel("Rear_Door_Glass_" + str(sign),
-            ((-.405,.925),(-.405,1.305),(-.875,1.305),(-1.245,.925)),
-            sign, m["glass"], .009, .003)
+            rear_window, sign, m["glass"], .009, .003)
+        side_window_seal("Front_Door_Glass_Seal_"+str(sign),front_window,sign,m["glass_black"])
+        side_window_seal("Rear_Door_Glass_Seal_"+str(sign),rear_window,sign,m["glass_black"])
 
         # Pressed white pillars; black seals are distinct thin curves.
         for label, pts, radius, mat in (
-            ("A", ((.970,.875),(.435,1.345)), .027, m["paint"]),
-            ("C", ((-1.315,.875),(-.905,1.345)), .028, m["paint"]),
-            ("B", ((-.345,.890),(-.345,1.345)), .018, m["black"]),
+            ("A", ((.970,.875),(.435,1.345)), .016, m["paint"]),
+            ("C", ((-1.315,.875),(-.905,1.345)), .017, m["paint"]),
+            ("B", ((-.345,.890),(-.345,1.345)), .012, m["black"]),
         ):
             curve_object(label + "_Pillar_" + str(sign),
                 [(x, side_surface_y(x,z,sign,.012), z) for x,z in pts],
@@ -385,10 +428,10 @@ def build_greenhouse(m):
         # Window base and roof seals, door glass divisions.
         curve_object("Window_Belt_Seal_" + str(sign),
             [(x, side_surface_y(x,.918,sign,.014), .918) for x in
-             (.72,.45,.10,-.25,-.40,-.72,-.98,-1.23)], .009, m["glass_black"])
+             (.72,.45,.10,-.25,-.40,-.72,-.98,-1.23)], .006, m["glass_black"])
         curve_object("Roof_Gutter_" + str(sign),
             [(x, sign*.655, 1.355 + .025*(1-abs(x+.24)/1.2))
-             for x in (.42,.10,-.25,-.55,-.90)], .009, m["black"])
+             for x in (.42,.10,-.25,-.55,-.90)], .006, m["black"])
 
     # Front and rear screen seals.
     for label, points in (
@@ -545,14 +588,14 @@ def build_front_rear(m):
     # Front headlamps: individual clear covers, reflectors and amber indicator cells.
     lens_shape=[(-1,-.78),(-.86,-1),(.72,-1),(1,-.68),(.93,.68),(.76,1),(-.82,.94),(-1,.68)]
     for sign,side in ((-1,"Left"),(1,"Right")):
-        x_panel("Headlamp_Black_Bezel_"+side,2.252,sign*.515,.748,.405,.205,
+        x_panel("Headlamp_Black_Bezel_"+side,2.252,sign*.515,.748,.445,.182,
                 lens_shape,1,m["black"],.012)
-        x_panel("Headlamp_Outer_Lens_"+side,2.278,sign*.515,.748,.385,.185,
+        x_panel("Headlamp_Outer_Lens_"+side,2.278,sign*.515,.748,.425,.158,
                 lens_shape,1,m["lens"],.004)
         # Three individual reflector bowls remain visible through the clear cover.
-        for j,dy in enumerate((-.090,0,.090)):
+        for j,dy in enumerate((-.105,0,.105)):
             sphere_object("Headlamp_Reflector_%s_%d"%(side,j),
-                (2.266,sign*.515+dy,.750),(.010,.046,.048),m["headlamp"])
+                (2.266,sign*.515+dy,.750),(.010,.050,.043),m["headlamp"])
         cube_object("Front_Indicator_"+side,
             (2.266,sign*.675,.748),(.012,.030,.078),m["amber"],.012)
         x_panel("Front_Fog_Lamp_"+side,2.285,sign*.535,.315,.155,.066,
@@ -594,8 +637,8 @@ def build_front_rear(m):
         obj.rotation_euler=(math.pi/2,0,-math.pi/2)
         data.materials.append(m["black"])
         parent_root(obj)
-    rear_text("Rear_Peugeot_Lettering","PEUGEOT",-.43,.820,.045)
-    rear_text("Rear_Pars_Lettering","PARS",.48,.820,.047)
+    rear_text("Rear_Peugeot_Lettering","PEUGEOT",.43,.820,.045)
+    rear_text("Rear_Pars_Lettering","PARS",-.48,.820,.047)
     sphere_object("Rear_Lion_Badge",(-2.300,0,.824),(.012,.043,.043),m["chrome"])
 
     # Front/rear fog/reflector inserts and exhaust outlet.
@@ -658,8 +701,8 @@ def setup_render(m):
     world=bpy.data.worlds.new("Pars neutral studio") if not bpy.data.worlds else bpy.data.worlds[0]
     scene.world=world
     world.use_nodes=True
-    world.node_tree.nodes["Background"].inputs["Color"].default_value=(.72,.75,.78,1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.40
+    world.node_tree.nodes["Background"].inputs["Color"].default_value=(.66,.69,.72,1)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.30
 
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,.015))
     floor=bpy.context.object
@@ -674,9 +717,9 @@ def setup_render(m):
         light.data.shape="DISK"
         light.data.size=size
         light.rotation_euler=(Vector(target)-light.location).to_track_quat("-Z","Y").to_euler()
-    area("Large key softbox",(4.0,-4.5,6.0),480,5.0,(0,0,.65))
-    area("Rear fill softbox",(-4.0,2.8,4.5),350,4.0,(0,0,.70))
-    area("Side strip softbox",(0,-5.0,2.8),260,3.0,(0,0,.70))
+    area("Large key softbox",(4.0,-4.5,6.0),300,5.0,(0,0,.65))
+    area("Rear fill softbox",(-4.0,2.8,4.5),220,4.0,(0,0,.70))
+    area("Side strip softbox",(0,-5.0,2.8),160,3.0,(0,0,.70))
 
     bpy.ops.object.camera_add(location=(5.6,-7.2,3.0))
     camera=bpy.context.object
