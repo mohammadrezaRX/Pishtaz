@@ -294,9 +294,9 @@ func _run_vehicle_test() -> void:
 	var coast_forward := -vehicle.global_transform.basis.z.normalized()
 	vehicle.linear_velocity = coast_forward * (1.0 / 3.6)
 	vehicle.angular_velocity = Vector3.ZERO
-	var physics_system: Object = vehicle.get("_physics_system")
-	var wheel_states: Array = physics_system.get("_wheels")
-	for wheel_state in wheel_states:
+	var coast_physics_system: Object = vehicle.get("_physics_system")
+	var coast_wheel_states: Array = coast_physics_system.get("_wheels")
+	for wheel_state in coast_wheel_states:
 		var wheel_forward: Vector3 = (-vehicle.global_transform.basis.z).rotated(
 			vehicle.global_transform.basis.y,
 			-float(wheel_state.get("steer_angle"))
