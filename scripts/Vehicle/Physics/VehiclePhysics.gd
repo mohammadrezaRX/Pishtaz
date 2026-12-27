@@ -40,6 +40,7 @@ var _lateral_acceleration := 0.0
 var _previous_linear_velocity := Vector3.ZERO
 var _gravity_vector := Vector3(0.0, -9.8, 0.0)
 var _has_previous_velocity := false
+var _idle_clutch_assist_active := false
 
 func configure(owner: RigidBody3D, vehicle_config: VehicleConfig) -> void:
 	chassis = owner
@@ -120,7 +121,16 @@ func _simulate_vehicle(delta: float) -> void:
 	if driven_count > 0:
 		average_omega /= float(driven_count)
 
-	_clutch.update(forward_speed, config, delta, 1.0 - _clutch_input)
+	# A manual car cannot transmit idle-control torque at a standstill without
+	# either creeping or stalling. Use a gentle anti-stall clutch assist until
+	# the driver requests throttle; the normal clutch model resumes on launch.
+	_idle_clutch_assist_active = (
+		not config.automatic_transmission
+		and absf(forward_speed) < config.clutch_idle_hold_speed
+		and _throttle_input < config.clutch_idle_hold_throttle
+	)
+	var clutch_driver_pedal := 0.0 if _idle_clutch_assist_active else (1.0 - _clutch_input)
+	_clutch.update(forward_speed, config, delta, clutch_driver_pedal)
 	_transmission.select_reverse(_reverse_input, forward_speed, _clutch.engagement, config)
 	_transmission.update(_engine.rpm, delta, config, _throttle_input)
 	var gear_ratio := _transmission.get_ratio(config)
@@ -132,9 +142,11 @@ func _simulate_vehicle(delta: float) -> void:
 
 	# Speed-sensitive steering and Ackermann angles are computed from the same
 	# smoothed steering command used by stability control.
-	var speed_ratio := clampf(absf(forward_speed) / maxf(config.steering_speed_reference, 1.0), 0.0, 1.0)
-	var max_steer := lerpf(config.max_steering_angle, config.high_speed_steering_angle, speed_ratio)
+	var max_steer := _steering.get_max_steering_angle(forward_speed, config)
 	_steering_angle = move_toward(_steering_angle, _steering_input * max_steer, config.steering_response * delta)
+	# If speed rises while the driver is holding steering, clamp the existing
+	# angle immediately so the car does not retain an unsafe low-speed lock.
+	_steering_angle = clampf(_steering_angle, -max_steer, max_steer)
 	var smoothed_input := _steering_angle / maxf(max_steer, 0.001)
 	var steering_angles := _steering.get_wheel_angles(smoothed_input, forward_speed, config)
 
@@ -423,6 +435,8 @@ func get_debug_data() -> Dictionary:
 		"shift_remaining": _transmission.shift_remaining,
 		"grounded_wheels": _grounded_count,
 		"steering_angle": _steering_angle,
+		"idle_clutch_assist": _idle_clutch_assist_active,
+		"yaw_rate": chassis.angular_velocity.dot(chassis.global_transform.basis.y.normalized()),
 		"clutch_engagement": _clutch.engagement,
 		"handbrake_state": _handbrake_state,
 		"front_normal_load": _front_normal_load,
