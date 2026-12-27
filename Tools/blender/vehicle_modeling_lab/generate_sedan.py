@@ -29,7 +29,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "1.2.0"
+GENERATOR_VERSION = "1.3.0"
 
 CFG = {
     "length": 4.498,
@@ -688,7 +688,7 @@ def build_vehicle():
     for col in (body_col, cabin_col, wheel_col, detail_col, interior_col, studio_col):
         root.children.link(col)
 
-    paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.38, roughness=0.36)
+    paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.28, roughness=0.42)
     glass = material("Glass | deep blue tint", (0.028, 0.075, 0.095, 1), metallic=0.0, roughness=0.32, alpha=0.34)
     glass_shader = glass.node_tree.nodes.get("Principled BSDF")
     if glass_shader:
@@ -994,11 +994,11 @@ def build_vehicle():
         rear_diffuser.append(rear_surface_point(
             body_side_bvh, x, 0.425 + 0.009*(1-t*t), 0.018
         ))
-    curve_line("FASCIA | Front painted bumper band", front_bumper, detail_col, paint, 0.045)
-    curve_line("FASCIA | Front lower dark lip", front_lip, detail_col, black, 0.023)
-    curve_line("FASCIA | Rear painted bumper band", rear_bumper, detail_col, paint, 0.043)
-    curve_line("FASCIA | Rear lower diffuser edge", rear_diffuser, detail_col, black, 0.024)
-    front_plate_center = front_surface_point(body_side_bvh, 0.0, 0.475, 0.018)
+    curve_line("FASCIA | Front painted bumper band", front_bumper, detail_col, paint, 0.018)
+    curve_line("FASCIA | Front lower dark lip", front_lip, detail_col, black, 0.010)
+    curve_line("FASCIA | Rear painted bumper band", rear_bumper, detail_col, paint, 0.018)
+    curve_line("FASCIA | Rear lower diffuser edge", rear_diffuser, detail_col, black, 0.010)
+    front_plate_center = front_surface_point(body_side_bvh, 0.0, 0.490, 0.036)
     cube_part("PLATE | Front registration", front_plate_center,
               (0.34, 0.018, 0.082), detail_col, plate_mat, 0.010)
     front_badge_center = front_surface_point(body_side_bvh, 0.0, 0.755, 0.020)
@@ -1043,6 +1043,37 @@ def build_vehicle():
         ]
         curve_line("HEADLAMP | Horizontal light guide " + str(side),
                    lamp_bar, detail_col, plate_mat, 0.006)
+        # Recessed reflector cups sit behind the clear outer lens.
+        for projector_index, projector_x in enumerate((
+            lamp_inner + (lamp_outer-lamp_inner)*0.30,
+            lamp_inner + (lamp_outer-lamp_inner)*0.70
+        )):
+            reflector_center = front_surface_point(
+                body_side_bvh, projector_x, 0.785, 0.006
+            )
+            cylinder_part(
+                "HEADLAMP | Reflector cup " + str(side) + "_" + str(projector_index),
+                reflector_center, 0.026, 0.007, detail_col, alloy, "Y", 48
+            )
+            bulb_center = front_surface_point(
+                body_side_bvh, projector_x, 0.785, 0.010
+            )
+            cylinder_part(
+                "HEADLAMP | Projector core " + str(side) + "_" + str(projector_index),
+                bulb_center, 0.011, 0.006, detail_col, black, "Y", 32
+            )
+        indicator_x0 = lamp_inner if side < 0 else lamp_outer - 0.042
+        indicator_x1 = lamp_inner + 0.042 if side < 0 else lamp_outer
+        indicator_corners = [
+            front_surface_point(body_side_bvh, indicator_x0, 0.738, 0.018),
+            front_surface_point(body_side_bvh, indicator_x1, 0.738, 0.018),
+            front_surface_point(body_side_bvh, indicator_x1, 0.832, 0.018),
+            front_surface_point(body_side_bvh, indicator_x0, 0.832, 0.018),
+        ]
+        curved_quad_panel(
+            "HEADLAMP | Amber outer indicator " + str(side),
+            indicator_corners, detail_col, amber, 0.008, 1, -0.004
+        )
         fog_center = front_surface_point(
             body_side_bvh, side * W * 0.305, 0.555, 0.014
         )
@@ -1053,7 +1084,7 @@ def build_vehicle():
         cube_part("FENDER_INDICATOR | " + str(side),
                   indicator_pos, (0.018, 0.105, 0.032), detail_col, amber, 0.010)
 
-    rear_plate_center = rear_surface_point(body_side_bvh, 0.0, 0.555, 0.020)
+    rear_plate_center = rear_surface_point(body_side_bvh, 0.0, 0.615, 0.038)
     cube_part("PLATE | Rear registration", rear_plate_center,
               (0.34, 0.018, 0.085), detail_col, plate_mat, 0.010)
     for side in (-1, 1):
@@ -1141,12 +1172,15 @@ def build_vehicle():
                    side_molding, detail_col, black, 0.009)
         if side > 0:
             fuel_cap_center = side_surface_point(
-                body_side_bvh, side, 1.63, 0.805, 0.006
+                body_side_bvh, side, 1.63, 0.805, 0.002
             )
-            cylinder_part("FUEL | Flush filler door", fuel_cap_center,
-                          0.047, 0.008, detail_col, black, "X", 48, False)
-            torus_part("FUEL | Filler door perimeter", fuel_cap_center,
-                       0.046, 0.0035, detail_col, alloy, "X")
+            cylinder_part("FUEL | Painted flush filler door", fuel_cap_center,
+                          0.040, 0.004, detail_col, paint, "X", 48, False)
+            ring_center = side_surface_point(
+                body_side_bvh, side, 1.63, 0.805, 0.004
+            )
+            torus_part("FUEL | Fine filler door shut line", ring_center,
+                       0.041, 0.0018, detail_col, black, "X")
 
     # Interior components are placed below the glass line, not hidden inside a solid cabin.
     cube_part("INTERIOR | Floor pan", (0, 0.02, floor_z + 0.025),
