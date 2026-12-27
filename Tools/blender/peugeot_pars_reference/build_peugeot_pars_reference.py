@@ -62,6 +62,13 @@ def make_material(name, color, metallic=0.0, roughness=.35,
             bsdf.inputs["Transmission Weight"].default_value = transmission
         if "Coat Weight" in bsdf.inputs:
             bsdf.inputs["Coat Weight"].default_value = coat
+        if "Clear headlamp" in name and "Alpha" in bsdf.inputs:
+            bsdf.inputs["Alpha"].default_value = .30
+    if "Clear headlamp" in name and hasattr(mat, "surface_render_method"):
+        try:
+            mat.surface_render_method = "DITHERED"
+        except Exception:
+            pass
     return mat
 
 
@@ -78,7 +85,7 @@ def create_materials():
         "alloy": make_material("Silver wheel alloy", (.61, .65, .68), .72, .27),
         "alloy_dark": make_material("Dark wheel recess", (.085, .095, .10), .55, .38),
         "headlamp": make_material("Headlamp reflector", (.83, .86, .86), .9, .16),
-        "lens": make_material("Clear headlamp cover", (.72, .82, .84), .05, .09, .35),
+        "lens": make_material("Clear headlamp cover", (.30, .36, .38), .08, .10, .70),
         "red": make_material("Rear lamp red lens", (.55, .012, .022), .16, .20, .04),
         "amber": make_material("Rear indicator amber lens", (.95, .25, .018), .10, .22, .02),
         "white_lens": make_material("Reverse light lens", (.72, .78, .78), .08, .20, .02),
@@ -527,7 +534,7 @@ def build_front_rear(m):
         [(-1,-1),(-.94,-.65),(.94,-.65),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
 
     # Upper grille and chrome bars; simple, correctly placed, recognisable fascia.
-    x_panel("Front_Upper_Grille",2.280,0,.710,.620,.105,
+    x_panel("Front_Upper_Grille",2.280,0,.710,.680,.105,
         [(-1,-1),(-.92,-.72),(.92,-.72),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
     for z in (.680,.720,.750):
         curve_object("Front_Grille_Chrome_"+str(z),
@@ -538,14 +545,16 @@ def build_front_rear(m):
     # Front headlamps: individual clear covers, reflectors and amber indicator cells.
     lens_shape=[(-1,-.78),(-.86,-1),(.72,-1),(1,-.68),(.93,.68),(.76,1),(-.82,.94),(-1,.68)]
     for sign,side in ((-1,"Left"),(1,"Right")):
-        x_panel("Headlamp_Outer_Lens_"+side,2.275,sign*.515,.748,.385,.185,
-                lens_shape,1,m["lens"],.012)
-        # Multiple internal reflector regions behind the transparent outer cover.
+        x_panel("Headlamp_Black_Bezel_"+side,2.252,sign*.515,.748,.405,.205,
+                lens_shape,1,m["black"],.012)
+        x_panel("Headlamp_Outer_Lens_"+side,2.278,sign*.515,.748,.385,.185,
+                lens_shape,1,m["lens"],.004)
+        # Three individual reflector bowls remain visible through the clear cover.
         for j,dy in enumerate((-.090,0,.090)):
             sphere_object("Headlamp_Reflector_%s_%d"%(side,j),
-                (2.255,sign*.515+dy,.750),(.012,.054,.054),m["headlamp"])
+                (2.266,sign*.515+dy,.750),(.010,.046,.048),m["headlamp"])
         cube_object("Front_Indicator_"+side,
-            (2.255,sign*.685,.748),(.018,.035,.092),m["amber"],.014)
+            (2.266,sign*.675,.748),(.012,.030,.078),m["amber"],.012)
         x_panel("Front_Fog_Lamp_"+side,2.285,sign*.535,.315,.155,.066,
             [(-1,-.7),(-.8,-1),(.8,-1),(1,-.7),(1,.7),(.8,1),(-.8,1),(-1,.7)],
             1,m["lens"],.012)
@@ -598,10 +607,10 @@ def build_front_rear(m):
 
 def build_mirrors_and_cabin(m):
     for sign, side in ((-1,"Left"),(1,"Right")):
-        sphere_object("Side_Mirror_Housing_"+side,
-            (.835,sign*.925,1.005),(.155,.105,.075),m["paint"])
-        sphere_object("Side_Mirror_Glass_"+side,
-            (.855,sign*1.015,1.005),(.105,.012,.050),m["glass"])
+        cube_object("Side_Mirror_Housing_"+side,
+            (.835,sign*.925,1.005),(.165,.115,.078),m["paint"],.032)
+        cube_object("Side_Mirror_Glass_"+side,
+            (.846,sign*1.001,1.005),(.118,.014,.052),m["glass"],.018)
         curve_object("Mirror_Mount_"+side,
             [(.78,sign*.82,.93),(.84,sign*.89,.98)],.020,m["black"])
 
@@ -708,11 +717,19 @@ def validate_scene(body):
     assert len([o for o in bpy.data.objects if "SpinPivot" in o.name]) == 4, "Expected four spin pivots"
     assert len([o for o in bpy.data.objects if "SteerPivot" in o.name]) == 4, "Expected four steer pivots"
     assert not any("Door_Skin" in o.name for o in bpy.data.objects), "Flat door skins are forbidden"
+    bpy.context.view_layer.update()
     for axle, x, track in (("Front",FRONT_AXLE_X,FRONT_TRACK_Y),("Rear",REAR_AXLE_X,REAR_TRACK_Y)):
         for side, sign in (("Left",-1),("Right",1)):
             tire=bpy.data.objects["Tire_%s_%s"%(axle,side)]
-            assert tire.parent is not None and "SpinPivot" in tire.parent.name
-            assert abs(tire.location.x-x) < .002 or tire.parent is not None
+            spin=bpy.data.objects["Wheel_%s_%s_SpinPivot"%(axle,side)]
+            assert tire.parent == spin, "Tyre is not connected to its spin pivot"
+            hub=spin.matrix_world.translation
+            assert abs(hub.x-x)<.002 and abs(hub.y-sign*track)<.002 and abs(hub.z-TIRE_RADIUS)<.002, "Wheel pivot is displaced"
+            bounds=[tire.matrix_world @ Vector(corner) for corner in tire.bound_box]
+            center=Vector(((min(v.x for v in bounds)+max(v.x for v in bounds))*.5,
+                           (min(v.y for v in bounds)+max(v.y for v in bounds))*.5,
+                           (min(v.z for v in bounds)+max(v.z for v in bounds))*.5))
+            assert abs(center.x-x)<.015 and abs(center.y-sign*track)<.015 and abs(center.z-TIRE_RADIUS)<.015, "Tyre mesh is displaced from hub"
     print("PARS_REFERENCE_VALIDATION_PASS",
           {"length_m":round(body.dimensions.x,3),"objects":len(bpy.data.objects),
            "tyres":4,"wheel_arch_radius_m":ARCH_RADIUS})
