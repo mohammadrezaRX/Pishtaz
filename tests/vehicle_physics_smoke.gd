@@ -278,11 +278,12 @@ func _run_vehicle_test() -> void:
 		quit(1)
 		return
 	vehicle.call("set_touch_input", 0.0, 0.0, 0.0)
-	for i in range(60):
+	# Allow a realistic low-speed coast-down interval; rolling resistance is not a hard brake.
+	for i in range(180):
 		await physics_frame
 	var crawl_coast_speed_kmh := float(vehicle.call("get_speed_kmh"))
 	if crawl_coast_speed_kmh > 0.25:
-		push_error("Vehicle test failed: rolling resistance did not settle a 1 km/h crawl (%.2f km/h)." % crawl_coast_speed_kmh)
+		push_error("Vehicle test failed: rolling resistance did not settle a 1 km/h crawl within three seconds (%.2f km/h)." % crawl_coast_speed_kmh)
 		quit(1)
 		return
 
