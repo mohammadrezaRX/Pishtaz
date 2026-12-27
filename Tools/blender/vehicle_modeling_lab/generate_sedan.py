@@ -28,7 +28,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "0.2.0"
+GENERATOR_VERSION = "0.3.0"
 
 CFG = {
     "length": 4.65,
@@ -374,15 +374,25 @@ def make_studio(scene, collection, target, span):
         obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
         obj["not_vehicle_geometry"] = True
 
-    cam_data = bpy.data.cameras.new("Pishtaz_Sedan_ThreeQuarter_Camera")
-    cam_data.type = "ORTHO"
-    cam_data.ortho_scale = 6.7
-    cam = bpy.data.objects.new("STUDIO_ONLY_Camera", cam_data)
-    collection.objects.link(cam)
-    cam.location = (5.7, -7.2, 3.55)
-    cam.rotation_euler = (Vector(target) - cam.location).to_track_quat("-Z", "Y").to_euler()
-    cam["not_vehicle_geometry"] = True
-    scene.camera = cam
+    camera_specs = {
+        "ThreeQuarter": ((5.7, -7.2, 3.55), 6.7),
+        "Side": ((8.0, 0.0, 2.45), 5.2),
+        "Front": ((0.0, -8.5, 2.35), 3.65),
+        "RearThreeQuarter": ((-5.7, 7.2, 3.55), 6.7),
+    }
+    cameras = {}
+    for view_name, (location, ortho_scale) in camera_specs.items():
+        cam_data = bpy.data.cameras.new("Pishtaz_Sedan_" + view_name + "_Camera")
+        cam_data.type = "ORTHO"
+        cam_data.ortho_scale = ortho_scale
+        cam = bpy.data.objects.new("STUDIO_ONLY_Camera_" + view_name, cam_data)
+        collection.objects.link(cam)
+        cam.location = location
+        cam.rotation_euler = (Vector(target) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam["not_vehicle_geometry"] = True
+        cameras[view_name] = cam
+    scene.camera = cameras["ThreeQuarter"]
+    return cameras
 
 
 def build_vehicle():
@@ -441,6 +451,17 @@ def build_vehicle():
             glass_shader.inputs["Transmission Weight"].default_value = 0.12
         elif "Transmission" in glass_shader.inputs:
             glass_shader.inputs["Transmission"].default_value = 0.12
+    windshield_glass = material("Glass | smoked windshield", (0.003, 0.006, 0.010, 1), metallic=0.0, roughness=0.62)
+    windshield_shader = windshield_glass.node_tree.nodes.get("Principled BSDF")
+    if windshield_shader:
+        if "Specular IOR Level" in windshield_shader.inputs:
+            windshield_shader.inputs["Specular IOR Level"].default_value = 0.0
+        elif "Specular" in windshield_shader.inputs:
+            windshield_shader.inputs["Specular"].default_value = 0.0
+        if "Transmission Weight" in windshield_shader.inputs:
+            windshield_shader.inputs["Transmission Weight"].default_value = 0.0
+        elif "Transmission" in windshield_shader.inputs:
+            windshield_shader.inputs["Transmission"].default_value = 0.0
     rubber = material("Rubber | satin black", (0.010, 0.012, 0.015, 1), roughness=0.88)
     alloy = material("Alloy | machined silver", (0.48, 0.54, 0.60, 1), metallic=0.88, roughness=0.22)
     black = material("Trim | piano black", (0.018, 0.022, 0.027, 1), metallic=0.22, roughness=0.30)
@@ -596,8 +617,8 @@ def build_vehicle():
         (side_x * 0.90, cabin_base_rear + 0.02, belt_z * 1.005),
         (-side_x * 0.90, cabin_base_rear + 0.02, belt_z * 1.005),
     ]
-    panel("GLASS | Front windshield", front_windshield, cabin_col, glass, 0.016)
-    panel("GLASS | Rear windshield", rear_windshield, cabin_col, glass, 0.016)
+    panel("GLASS | Front windshield", front_windshield, cabin_col, windshield_glass, 0.016)
+    panel("GLASS | Rear windshield", rear_windshield, cabin_col, windshield_glass, 0.016)
 
     # Wheel assemblies, arch trim and brakes.
     wheel_z = R + 0.035
@@ -644,26 +665,27 @@ def build_vehicle():
     for side in (-1, 1):
         tail_x = side * W * 0.255
         cube_part("TAIL_LAMP | Outer housing " + str(side),
-                  (tail_x, rear_y + 0.018, 0.83),
-                  (W * 0.155, 0.060, 0.125), detail_col, red, 0.050)
+                  (tail_x, rear_y + 0.018, 0.72),
+                  (W * 0.155, 0.060, 0.105), detail_col, red, 0.046)
         cube_part("TAIL_LAMP | Clear strip " + str(side),
-                  (tail_x, rear_y + 0.052, 0.83),
-                  (W * 0.105, 0.014, 0.024), detail_col, lamp, 0.010)
+                  (tail_x, rear_y + 0.052, 0.72),
+                  (W * 0.105, 0.014, 0.020), detail_col, lamp, 0.008)
         cylinder_part("EXHAUST | Tail pipe " + str(side),
                       (side * W * 0.28, rear_y + 0.12, 0.34),
                       0.045, 0.13, detail_col, alloy, "Y", 32)
-        mirror_x = side * W * 0.455
         mirror_y = -1.18
+        mirror_x = side * (W * 0.535)
         curve_line("MIRROR | Mount arm " + str(side), [
-            (side * W * 0.425, mirror_y, 1.035),
-            (side * W * 0.455, mirror_y, 1.105),
-        ], detail_col, black, 0.018)
+            (side * W * 0.475, mirror_y, 1.035),
+            (side * W * 0.515, mirror_y, 1.095),
+            (side * W * 0.535, mirror_y, 1.115),
+        ], detail_col, black, 0.020)
         cube_part("MIRROR | Housing " + str(side),
                   (mirror_x, mirror_y, 1.14),
-                  (0.14, 0.18, 0.105), detail_col, paint, 0.052)
+                  (0.15, 0.18, 0.105), detail_col, paint, 0.052)
         cube_part("MIRROR | Glass " + str(side),
-                  (side * (W * 0.455 + 0.008), mirror_y, 1.145),
-                  (0.012, 0.12, 0.060), detail_col, glass, 0.018)
+                  (side * (W * 0.535 + 0.072), mirror_y, 1.145),
+                  (0.012, 0.12, 0.060), detail_col, windshield_glass, 0.018)
 
         # Door seams and lower rocker trim are visible, shallow and deliberately restrained.
         for door_idx, y0, y1 in ((1, -1.04, 0.06), (2, 0.14, 1.18)):
@@ -731,7 +753,7 @@ def build_vehicle():
     cube_part("CHASSIS | Central undertray", (0, 0, 0.285),
               (W * 0.68, WB * 0.92, 0.07), body_col, black, 0.03)
 
-    make_studio(scene, studio_col, (0, 0, 0.78), L * 1.2)
+    review_cameras = make_studio(scene, studio_col, (0, 0, 0.78), L * 1.2)
     scene.render.filepath = str(RENDER_OUT)
     scene["vehicle_generator"] = "Pishtaz procedural sedan"
     scene["vehicle_generator_version"] = GENERATOR_VERSION
@@ -760,10 +782,18 @@ def build_vehicle():
     print("GENERATOR_VERSION:", GENERATOR_VERSION)
 
     if os.environ.get("PISHTAZ_RENDER_REVIEW", "1") == "1":
-        bpy.ops.render.render(write_still=True)
-        if not RENDER_OUT.is_file() or RENDER_OUT.stat().st_size < 50000:
-            raise RuntimeError("Review render is missing or unexpectedly small.")
-        print("SAVED_RENDER:", RENDER_OUT)
+        for view_name, camera in review_cameras.items():
+            scene.camera = camera
+            view_path = RENDER_OUT if view_name == "ThreeQuarter" else RENDER_OUT.with_name(
+                BLEND_OUT.stem + "_" + view_name + ".png"
+            )
+            scene.render.filepath = str(view_path)
+            bpy.ops.render.render(write_still=True)
+            if not view_path.is_file() or view_path.stat().st_size < 50000:
+                raise RuntimeError(f"{view_name} review render is missing or unexpectedly small.")
+            print("SAVED_RENDER_" + view_name.upper() + ":", view_path)
+        scene.camera = review_cameras["ThreeQuarter"]
+        scene.render.filepath = str(RENDER_OUT)
 
     if os.environ.get("PISHTAZ_EXPORT_GLB", "0") == "1":
         bpy.ops.object.select_all(action="DESELECT")
