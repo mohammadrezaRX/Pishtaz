@@ -75,6 +75,19 @@ func _audit_procedural_vehicle_geometry() -> void:
 			else:
 				print("DEBUG_PANEL_AUDIT_PASS touch_toggle=true fps=true frame_time=true")
 
+	var grass_surface := scene.get_node_or_null("GrassGround/GrassPBRSurface") as MeshInstance3D
+	var grass_material := grass_surface.material_override as StandardMaterial3D if grass_surface != null else null
+	var grass_albedo := grass_material.albedo_texture as Texture2D if grass_material != null else null
+	var grass_image: Image = grass_albedo.get_image() if grass_albedo != null else null
+	if grass_material == null or grass_albedo == null or grass_image == null:
+		push_error("GRASS_TEXTURE_AUDIT_FAIL PBR grass material/albedo is missing.")
+		failed = true
+	elif not grass_image.has_mipmaps() or grass_material.texture_filter != BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC:
+		push_error("GRASS_TEXTURE_AUDIT_FAIL mipmaps and anisotropic mipmap filtering must be enabled.")
+		failed = true
+	else:
+		print("GRASS_TEXTURE_AUDIT_PASS mipmaps=true anisotropic_filter=true full_pbr=true")
+
 	var player := scene.get_node_or_null("PlayerCar")
 	var geometry: Node3D = null
 	if player != null:
