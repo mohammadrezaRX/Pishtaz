@@ -69,7 +69,7 @@ def create_materials():
     return {
         "paint": make_material("Pars OEM solid white", (.91, .915, .92), .055, .21, 0, .38),
         "paint_dark": make_material("Painted white shadow trim", (.70, .72, .73), .04, .30),
-        "glass": make_material("Smoked green-grey safety glass", (.025, .052, .055), .12, .16, .08),
+        "glass": make_material("Smoked green-grey safety glass", (.006, .014, .017), .02, .34, 0),
         "rubber": make_material("Tyre rubber", (.026, .030, .032), 0, .82),
         "rubber2": make_material("Raised tyre sidewall", (.055, .060, .062), 0, .72),
         "black": make_material("Black exterior polymer", (.012, .015, .016), .02, .44),
@@ -93,6 +93,18 @@ def parent_root(obj):
     root = bpy.data.objects.get(ROOT_NAME)
     if root and obj != root and obj.parent is None:
         obj.parent = root
+    return obj
+
+
+def parent_keep_world(obj, parent):
+    """Attach an object to a pivot without changing its world-space location."""
+    bpy.context.view_layer.update()
+    world_matrix = obj.matrix_world.copy()
+    parent_world = parent.matrix_world.copy()
+    obj.parent = parent
+    obj.matrix_parent_inverse = parent_world.inverted()
+    obj.matrix_world = world_matrix
+    bpy.context.view_layer.update()
     return obj
 
 
@@ -355,9 +367,9 @@ def build_greenhouse(m):
 
         # Pressed white pillars; black seals are distinct thin curves.
         for label, pts, radius, mat in (
-            ("A", ((.970,.875),(.435,1.345)), .040, m["paint"]),
-            ("C", ((-1.315,.875),(-.905,1.345)), .042, m["paint"]),
-            ("B", ((-.345,.890),(-.345,1.345)), .027, m["black"]),
+            ("A", ((.970,.875),(.435,1.345)), .027, m["paint"]),
+            ("C", ((-1.315,.875),(-.905,1.345)), .028, m["paint"]),
+            ("B", ((-.345,.890),(-.345,1.345)), .018, m["black"]),
         ):
             curve_object(label + "_Pillar_" + str(sign),
                 [(x, side_surface_y(x,z,sign,.012), z) for x,z in pts],
@@ -401,8 +413,7 @@ def build_wheels(m):
             spin.location = hub
             spin.empty_display_type = "CIRCLE"
             spin.empty_display_size = .055
-            spin.parent = steer
-            spin.matrix_parent_inverse = steer.matrix_world.inverted()
+            parent_keep_world(spin, steer)
 
             # Custom elliptical torus section: realistic tyre sidewall width and shoulder.
             verts, faces = [], []
@@ -424,27 +435,22 @@ def build_wheels(m):
                     d=((i+1)%around)*section+j
                     faces.append((a,b,c,d))
             tyre = mesh_object("Tire_%s_%s"%(axle,side), verts, faces, m["rubber"], True)
-            tyre.parent = spin
-            tyre.matrix_parent_inverse = spin.matrix_world.inverted()
+            parent_keep_world(tyre, spin)
 
             # Raised sidewall bead and alloy rim sit on the outer face of each wheel.
             outer_y = sign*(track + .086)
             bead = cylinder_y("Tyre_Bead_%s_%s"%(axle,side),
                               (x, outer_y-sign*.012, TIRE_RADIUS), .245, .012, m["rubber2"])
-            bead.parent = spin
-            bead.matrix_parent_inverse = spin.matrix_world.inverted()
+            parent_keep_world(bead, spin)
             disc = cylinder_y("Wheel_Disc_%s_%s"%(axle,side),
                               (x, outer_y+sign*.005, TIRE_RADIUS), .190, .018, m["alloy_dark"])
-            disc.parent = spin
-            disc.matrix_parent_inverse = spin.matrix_world.inverted()
+            parent_keep_world(disc, spin)
             rim = cylinder_y("Wheel_Rim_%s_%s"%(axle,side),
                              (x, outer_y+sign*.016, TIRE_RADIUS), .168, .018, m["alloy"])
-            rim.parent = spin
-            rim.matrix_parent_inverse = spin.matrix_world.inverted()
+            parent_keep_world(rim, spin)
             hubcap = cylinder_y("Wheel_Centre_%s_%s"%(axle,side),
                                 (x, outer_y+sign*.028, TIRE_RADIUS), .052, .020, m["chrome"])
-            hubcap.parent = spin
-            hubcap.matrix_parent_inverse = spin.matrix_world.inverted()
+            parent_keep_world(hubcap, spin)
 
             # Five sculpted spokes, laid out radially in the wheel plane.
             for k in range(5):
@@ -454,13 +460,11 @@ def build_wheels(m):
                 spoke = cube_object("Wheel_Spoke_%s_%s_%d"%(axle,side,k),
                     (px, outer_y+sign*.030, pz), (.145,.020,.034), m["alloy"],
                     .010, (0,-angle,0))
-                spoke.parent = spin
-                spoke.matrix_parent_inverse = spin.matrix_world.inverted()
+                parent_keep_world(spoke, spin)
             if axle == "Front":
                 caliper = cube_object("Front_Brake_Caliper_"+side,
                     (x+.12, track*sign, TIRE_RADIUS), (.065,.075,.16), m["amber"], .012)
-                caliper.parent = spin
-                caliper.matrix_parent_inverse = spin.matrix_world.inverted()
+                parent_keep_world(caliper, steer)
 
 
 def build_side_details(m):
@@ -471,7 +475,7 @@ def build_side_details(m):
             x = lerp(-1.90, 1.88, i/60)
             z = .485 + .006*math.cos(x*1.1)
             moulding.append((x, side_surface_y(x,z,sign,.017), z))
-        curve_object("Side_Protective_Moulding_"+str(sign), moulding, .027, m["black"])
+        curve_object("Side_Protective_Moulding_"+str(sign), moulding, .018, m["black"])
 
         # Door shuts are lines on the actual curved side surface, never large box panels.
         for label, x, z0, z1 in (
@@ -517,8 +521,8 @@ def build_front_rear(m):
     rear_shape = [(-1,-.70),(-.88,-1),(.88,-1),(1,-.68),(.95,.75),(.78,1),(-.80,1),(-1,.70)]
 
     # Front bumper upper band and lower lip wrap across the nose.
-    x_panel("Front_Bumper_Black_Band",2.265,0,.445,1.56,.145,front_shape,1,m["black"],.050)
-    x_panel("Front_Bumper_White_Valance",2.263,0,.310,1.54,.125,front_shape,1,m["paint"],.055)
+    x_panel("Front_Bumper_Black_Band",2.265,0,.445,1.42,.145,front_shape,1,m["black"],.050)
+    x_panel("Front_Bumper_White_Valance",2.263,0,.310,1.42,.125,front_shape,1,m["paint"],.055)
     x_panel("Front_Lower_Intake",2.285,0,.320,.93,.060,
         [(-1,-1),(-.94,-.65),(.94,-.65),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
 
@@ -534,15 +538,15 @@ def build_front_rear(m):
     # Front headlamps: individual clear covers, reflectors and amber indicator cells.
     lens_shape=[(-1,-.78),(-.86,-1),(.72,-1),(1,-.68),(.93,.68),(.76,1),(-.82,.94),(-1,.68)]
     for sign,side in ((-1,"Left"),(1,"Right")):
-        x_panel("Headlamp_Outer_Lens_"+side,2.275,sign*.565,.748,.485,.192,
+        x_panel("Headlamp_Outer_Lens_"+side,2.275,sign*.515,.748,.385,.185,
                 lens_shape,1,m["lens"],.012)
         # Multiple internal reflector regions behind the transparent outer cover.
-        for j,dy in enumerate((-.115,0,.112)):
+        for j,dy in enumerate((-.090,0,.090)):
             sphere_object("Headlamp_Reflector_%s_%d"%(side,j),
-                (2.255,sign*.565+dy,.750),(.012,.065,.060),m["headlamp"])
+                (2.255,sign*.515+dy,.750),(.012,.054,.054),m["headlamp"])
         cube_object("Front_Indicator_"+side,
-            (2.255,sign*.755,.748),(.020,.065,.105),m["amber"],.014)
-        x_panel("Front_Fog_Lamp_"+side,2.285,sign*.565,.315,.175,.070,
+            (2.255,sign*.685,.748),(.018,.035,.092),m["amber"],.014)
+        x_panel("Front_Fog_Lamp_"+side,2.285,sign*.535,.315,.155,.066,
             [(-1,-.7),(-.8,-1),(.8,-1),(1,-.7),(1,.7),(.8,1),(-.8,1),(-1,.7)],
             1,m["lens"],.012)
         # Front plate block retained as a blank placeholder for the game.
@@ -550,8 +554,8 @@ def build_front_rear(m):
         [(-1,-1),(1,-1),(1,1),(-1,1)],1,m["black"],.012)
 
     # Rear fascia follows the same broad shoulders and black bumper band.
-    x_panel("Rear_Bumper_Black_Band",-2.265,0,.440,1.55,.145,rear_shape,-1,m["black"],.050)
-    x_panel("Rear_Bumper_White_Valance",-2.263,0,.305,1.50,.125,rear_shape,-1,m["paint"],.050)
+    x_panel("Rear_Bumper_Black_Band",-2.265,0,.440,1.42,.145,rear_shape,-1,m["black"],.050)
+    x_panel("Rear_Bumper_White_Valance",-2.263,0,.305,1.42,.125,rear_shape,-1,m["paint"],.050)
     x_panel("Rear_Plate_Recess",-2.272,0,.685,.468,.145,
         [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["paint_dark"],.009)
     x_panel("Rear_Registration_Plate",-2.294,0,.685,.440,.125,
@@ -634,19 +638,19 @@ def setup_render(m):
     scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x=1280
     scene.render.resolution_y=720
-    scene.render.resolution_percentage=80
+    scene.render.resolution_percentage=65
     scene.render.image_settings.file_format="PNG"
     scene.render.film_transparent=False
     scene.render.filepath="/tmp/peugeot-pars-reference-preview.png"
     try:
-        scene.eevee.taa_render_samples=48
+        scene.eevee.taa_render_samples=16
     except Exception:
         pass
     world=bpy.data.worlds.new("Pars neutral studio") if not bpy.data.worlds else bpy.data.worlds[0]
     scene.world=world
     world.use_nodes=True
     world.node_tree.nodes["Background"].inputs["Color"].default_value=(.72,.75,.78,1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.55
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.40
 
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,.015))
     floor=bpy.context.object
@@ -661,9 +665,9 @@ def setup_render(m):
         light.data.shape="DISK"
         light.data.size=size
         light.rotation_euler=(Vector(target)-light.location).to_track_quat("-Z","Y").to_euler()
-    area("Large key softbox",(4.0,-4.5,6.0),850,5.0,(0,0,.65))
-    area("Rear fill softbox",(-4.0,2.8,4.5),650,4.0,(0,0,.70))
-    area("Side strip softbox",(0,-5.0,2.8),450,3.0,(0,0,.70))
+    area("Large key softbox",(4.0,-4.5,6.0),480,5.0,(0,0,.65))
+    area("Rear fill softbox",(-4.0,2.8,4.5),350,4.0,(0,0,.70))
+    area("Side strip softbox",(0,-5.0,2.8),260,3.0,(0,0,.70))
 
     bpy.ops.object.camera_add(location=(5.6,-7.2,3.0))
     camera=bpy.context.object
