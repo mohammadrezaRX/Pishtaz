@@ -232,7 +232,10 @@ def build_vehicle():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.unit_settings.system = "METRIC"
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    try:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    except (TypeError, ValueError):
+        scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 1600
     scene.render.resolution_y = 1000
     scene.render.resolution_percentage = 100
@@ -293,8 +296,8 @@ def build_vehicle():
         boolean.solver = "EXACT"
         boolean.object = cutter
         bpy.context.view_layer.objects.active = body
-        while body.modifiers.find(boolean.name) > 0:
-            bpy.ops.object.modifier_move_up({"object": body}, modifier=boolean.name)
+        body.modifiers.move(body.modifiers.find(boolean.name), 0)
+        bpy.context.view_layer.objects.active = body
         bpy.ops.object.modifier_apply({"object": body}, modifier=boolean.name)
         bpy.data.objects.remove(cutter, do_unlink=True)
 
