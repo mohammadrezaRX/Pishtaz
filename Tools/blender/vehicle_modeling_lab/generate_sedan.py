@@ -28,7 +28,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "0.3.0"
+GENERATOR_VERSION = "0.4.0"
 
 CFG = {
     "length": 4.65,
@@ -74,7 +74,7 @@ def material(name, color, metallic=0.0, roughness=0.4):
         shader.inputs["Metallic"].default_value = metallic
         shader.inputs["Roughness"].default_value = roughness
         if "Coat Weight" in shader.inputs:
-            shader.inputs["Coat Weight"].default_value = 0.28 if metallic > 0.4 else 0.05
+            shader.inputs["Coat Weight"].default_value = 0.14 if metallic > 0.4 else 0.035
         if "Coat Roughness" in shader.inputs:
             shader.inputs["Coat Roughness"].default_value = 0.22
         if "Specular IOR Level" in shader.inputs:
@@ -356,13 +356,13 @@ def make_studio(scene, collection, target, span):
     world = bpy.data.worlds.new("Pishtaz | soft studio world")
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.28, 0.31, 0.36, 1)
-    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.38
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.28
     scene.world = world
 
     for name, loc, power, size in [
-        ("Key", (4.5, -4.5, 6.0), 1450, 4.0),
-        ("Fill", (-4.0, -1.0, 3.8), 900, 4.5),
-        ("Rim", (0.0, 5.0, 5.0), 1650, 3.2),
+        ("Key", (4.5, -4.5, 6.0), 950, 4.5),
+        ("Fill", (-4.0, -1.0, 3.8), 620, 4.8),
+        ("Rim", (0.0, 5.0, 5.0), 850, 3.8),
     ]:
         data = bpy.data.lights.new("Studio_" + name, "AREA")
         data.energy = power
@@ -439,7 +439,7 @@ def build_vehicle():
     for col in (body_col, cabin_col, wheel_col, detail_col, interior_col, studio_col):
         root.children.link(col)
 
-    paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.72, roughness=0.24)
+    paint = material("Paint | deep metallic blue", CFG["body_color"], metallic=0.52, roughness=0.31)
     glass = material("Glass | deep blue tint", (0.006, 0.018, 0.030, 1), metallic=0.0, roughness=0.30)
     glass_shader = glass.node_tree.nodes.get("Principled BSDF")
     if glass_shader:
@@ -463,13 +463,14 @@ def build_vehicle():
         elif "Transmission" in windshield_shader.inputs:
             windshield_shader.inputs["Transmission"].default_value = 0.0
     rubber = material("Rubber | satin black", (0.010, 0.012, 0.015, 1), roughness=0.88)
-    alloy = material("Alloy | machined silver", (0.48, 0.54, 0.60, 1), metallic=0.88, roughness=0.22)
-    black = material("Trim | piano black", (0.018, 0.022, 0.027, 1), metallic=0.22, roughness=0.30)
+    alloy = material("Alloy | machined silver", (0.48, 0.54, 0.60, 1), metallic=0.74, roughness=0.30)
+    black = material("Trim | piano black", (0.010, 0.014, 0.019, 1), metallic=0.025, roughness=0.52)
     lamp = material("Headlamp | clear lens", (0.72, 0.84, 0.95, 1), metallic=0.18, roughness=0.12)
     red = material("Tail lamp | ruby red", (0.52, 0.012, 0.022, 1), metallic=0.18, roughness=0.20)
     amber = material("Indicator | amber", (0.95, 0.30, 0.025, 1), metallic=0.1, roughness=0.24)
     interior_mat = material("Interior | charcoal", (0.025, 0.032, 0.041, 1), roughness=0.78)
     seat_mat = material("Interior | seat upholstery", (0.055, 0.065, 0.075, 1), roughness=0.72)
+    plate_mat = material("Exterior | neutral plate", (0.78, 0.82, 0.86, 1), metallic=0.18, roughness=0.50)
     brake_mat = material("Brake | dark steel", (0.12, 0.14, 0.16, 1), metallic=0.72, roughness=0.32)
 
     # The lower shell has realistic front/rear taper and a lower roofline beneath the cabin.
@@ -619,6 +620,13 @@ def build_vehicle():
     ]
     panel("GLASS | Front windshield", front_windshield, cabin_col, windshield_glass, 0.016)
     panel("GLASS | Rear windshield", rear_windshield, cabin_col, windshield_glass, 0.016)
+    # Twin low-profile wipers follow the inclined plane of the front glass.
+    curve_line("WIPER | Front driver", [
+        (-0.48, -1.265, 1.075), (-0.25, -1.255, 1.082), (0.02, -1.245, 1.090)
+    ], detail_col, black, 0.012)
+    curve_line("WIPER | Front passenger", [
+        (0.06, -1.235, 1.096), (0.28, -1.245, 1.090), (0.49, -1.255, 1.083)
+    ], detail_col, black, 0.012)
 
     # Wheel assemblies, arch trim and brakes.
     wheel_z = R + 0.035
@@ -636,6 +644,10 @@ def build_vehicle():
               (W * 0.84, 0.17, 0.22), detail_col, paint, 0.075)
     cube_part("FASCIA | Front lower air dam", (0, front_y - 0.045, 0.405),
               (W * 0.78, 0.07, 0.075), detail_col, black, 0.028)
+    cube_part("PLATE | Front registration", (0, front_y - 0.030, 0.475),
+              (0.34, 0.024, 0.085), detail_col, plate_mat, 0.012)
+    cylinder_part("BADGE | Front emblem", (0, front_y - 0.055, 0.755),
+                  0.035, 0.014, detail_col, alloy, "Y", 32)
     # Fascia inserts overlap the front cap slightly so no lamp/grille floats away from the shell.
     cube_part("GRILLE | Main intake surround", (0, front_y - 0.020, 0.755),
               (W * 0.36, 0.045, 0.18), detail_col, black, 0.050)
@@ -662,6 +674,8 @@ def build_vehicle():
               (W * 0.83, 0.16, 0.20), detail_col, paint, 0.07)
     cube_part("FASCIA | Rear lower diffuser", (0, rear_y + 0.05, 0.405),
               (W * 0.70, 0.08, 0.08), detail_col, black, 0.025)
+    cube_part("PLATE | Rear registration", (0, rear_y + 0.093, 0.55),
+              (0.34, 0.022, 0.09), detail_col, plate_mat, 0.012)
     for side in (-1, 1):
         tail_x = side * W * 0.255
         cube_part("TAIL_LAMP | Outer housing " + str(side),
@@ -708,6 +722,13 @@ def build_vehicle():
             cube_part("HANDLE | " + str(side) + "_" + str(door_y),
                       (side * W * 0.465, door_y, 0.94),
                       (0.025, 0.15, 0.032), detail_col, alloy, 0.012)
+        # Subtle shoulder crease to break up the large door panels.
+        curve_line("BODY_LINE | Side shoulder " + str(side), [
+            (side * 0.865, -1.02, 0.805),
+            (side * 0.872, -0.35, 0.815),
+            (side * 0.872, 0.45, 0.815),
+            (side * 0.860, 1.10, 0.800),
+        ], detail_col, paint, 0.009)
         curve_line("ROCKER | Side sill " + str(side), [
             (side * W * 0.46, -1.20, 0.37),
             (side * W * 0.47, 0.00, 0.35),
@@ -732,11 +753,11 @@ def build_vehicle():
                       (seat_x, row_y, 0.91), (0.43, 0.48, 0.16),
                       interior_col, seat_mat, 0.075)
             cube_part("SEAT | " + row_name + " backrest " + str(side),
-                      (seat_x, row_y + (0.18 if row_name == "Front" else 0.16), 1.105),
-                      (0.43, 0.17, 0.43), interior_col, seat_mat, 0.075)
+                      (seat_x, row_y + (0.18 if row_name == "Front" else 0.16), 1.075),
+                      (0.43, 0.17, 0.36), interior_col, seat_mat, 0.075)
             cube_part("SEAT | " + row_name + " headrest " + str(side),
-                      (seat_x, row_y + 0.25, 1.36),
-                      (0.22, 0.12, 0.14), interior_col, seat_mat, 0.05)
+                      (seat_x, row_y + 0.25, 1.245),
+                      (0.22, 0.12, 0.12), interior_col, seat_mat, 0.045)
 
     # Steering wheel, column and pedals on the left-hand driver side.
     torus_part("INTERIOR | Steering wheel",
