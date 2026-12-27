@@ -300,7 +300,11 @@ def build_vehicle():
         bpy.ops.object.select_all(action="DESELECT")
         body.select_set(True)
         bpy.context.view_layer.objects.active = body
-        bpy.ops.object.modifier_apply({"object": body}, modifier=boolean.name)
+        with bpy.context.temp_override(
+            object=body, active_object=body,
+            selected_objects=[body], selected_editable_objects=[body]
+        ):
+            bpy.ops.object.modifier_apply(modifier=boolean.name)
         bpy.data.objects.remove(cutter, do_unlink=True)
 
     # Cabin shell: a tapered fastback-like greenhouse, separate from the body shell.
