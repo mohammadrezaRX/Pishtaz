@@ -1,5 +1,5 @@
 {
-  "profile": "original_generic_sedan_v0.1",
+  "profile": "original_parameterized_sedan_v0.2",
   "units": "metres",
   "dimensions": {
     "length": 4.65,
@@ -10,11 +10,14 @@
     "wheel_radius": 0.345,
     "wheel_width": 0.225
   },
-  "subdivision": 2,
-  "body_color_rgba": [0.32, 0.42, 0.52, 1.0],
+  "subdivision": 1,
+  "render_samples": 64,
+  "body_color_rgba": [0.055, 0.20, 0.34, 1.0],
   "notes": [
-    "Original generic sedan proportions, not traced from a production vehicle.",
-    "Reference GLB remains untouched and is not included in this generated asset.",
-    "v0.1 is a structural prototype; body refinement, arch integration, UVs and detailed interior are later passes."
+    "Original parameter-driven four-door sedan geometry, not traced from a production vehicle.",
+    "Cabin is assembled from separate roof skin, fitted glass panels and structural pillars; no opaque window-block mesh.",
+    "Wheel openings are Boolean-cut into the body shell; tyres, rims, spokes and brakes are separate assemblies.",
+    "Reference GLB remains untouched and is not included in the generated asset.",
+    "The imported reference currently resolves to one very small text-like object, so it is not used as vehicle geometry."
   ]
 }
