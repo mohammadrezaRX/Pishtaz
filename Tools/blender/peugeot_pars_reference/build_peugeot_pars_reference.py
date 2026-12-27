@@ -196,7 +196,10 @@ def side_surface_y(x, z, sign, offset=0.0):
         (max(shoulder_z + .001, top_z - .02), .91 * width),
         (top_z, .60 * width)
     ]
-    if z <= profile[0][0]:
+    if z > top_z:
+        t = min(1.0, max(0.0, (z - top_z) / max(1.305 - top_z, 1e-6)))
+        y = lerp(.91 * width, .625, t)
+    elif z <= profile[0][0]:
         y = profile[0][1]
     elif z >= profile[-1][0]:
         y = profile[-1][1]
@@ -514,54 +517,54 @@ def build_front_rear(m):
     rear_shape = [(-1,-.70),(-.88,-1),(.88,-1),(1,-.68),(.95,.75),(.78,1),(-.80,1),(-1,.70)]
 
     # Front bumper upper band and lower lip wrap across the nose.
-    x_panel("Front_Bumper_Black_Band",2.155,0,.445,1.56,.145,front_shape,1,m["black"],.050)
-    x_panel("Front_Bumper_White_Valance",2.155,0,.310,1.54,.125,front_shape,1,m["paint"],.055)
-    x_panel("Front_Lower_Intake",2.190,0,.320,.93,.060,
+    x_panel("Front_Bumper_Black_Band",2.265,0,.445,1.56,.145,front_shape,1,m["black"],.050)
+    x_panel("Front_Bumper_White_Valance",2.263,0,.310,1.54,.125,front_shape,1,m["paint"],.055)
+    x_panel("Front_Lower_Intake",2.285,0,.320,.93,.060,
         [(-1,-1),(-.94,-.65),(.94,-.65),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
 
     # Upper grille and chrome bars; simple, correctly placed, recognisable fascia.
-    x_panel("Front_Upper_Grille",2.175,0,.710,.620,.105,
+    x_panel("Front_Upper_Grille",2.280,0,.710,.620,.105,
         [(-1,-1),(-.92,-.72),(.92,-.72),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
     for z in (.680,.720,.750):
         curve_object("Front_Grille_Chrome_"+str(z),
-            [(2.188,lerp(-.30,.30,i/24),z+.003*(1-(2*i/24-1)**2))
+            [(2.292,lerp(-.30,.30,i/24),z+.003*(1-(2*i/24-1)**2))
              for i in range(25)],.004,m["chrome"])
-    cube_object("Peugeot_Front_Badge",(2.198,0,.710),(.018,.105,.092),m["chrome"],.018)
+    cube_object("Peugeot_Front_Badge",(2.296,0,.710),(.018,.105,.092),m["chrome"],.018)
 
     # Front headlamps: individual clear covers, reflectors and amber indicator cells.
     lens_shape=[(-1,-.78),(-.86,-1),(.72,-1),(1,-.68),(.93,.68),(.76,1),(-.82,.94),(-1,.68)]
     for sign,side in ((-1,"Left"),(1,"Right")):
-        x_panel("Headlamp_Outer_Lens_"+side,2.165,sign*.565,.748,.485,.192,
+        x_panel("Headlamp_Outer_Lens_"+side,2.275,sign*.565,.748,.485,.192,
                 lens_shape,1,m["lens"],.012)
         # Multiple internal reflector regions behind the transparent outer cover.
         for j,dy in enumerate((-.115,0,.112)):
             sphere_object("Headlamp_Reflector_%s_%d"%(side,j),
-                (2.176,sign*.565+dy,.750),(.012,.065,.060),m["headlamp"])
+                (2.287,sign*.565+dy,.750),(.012,.065,.060),m["headlamp"])
         cube_object("Front_Indicator_"+side,
-            (2.179,sign*.755,.748),(.020,.065,.105),m["amber"],.014)
-        x_panel("Front_Fog_Lamp_"+side,2.174,sign*.565,.315,.175,.070,
+            (2.288,sign*.755,.748),(.020,.065,.105),m["amber"],.014)
+        x_panel("Front_Fog_Lamp_"+side,2.285,sign*.565,.315,.175,.070,
             [(-1,-.7),(-.8,-1),(.8,-1),(1,-.7),(1,.7),(.8,1),(-.8,1),(-1,.7)],
             1,m["lens"],.012)
         # Front plate block retained as a blank placeholder for the game.
-    x_panel("Front_Registration_Plate",2.212,0,.505,.390,.080,
+    x_panel("Front_Registration_Plate",2.295,0,.505,.390,.080,
         [(-1,-1),(1,-1),(1,1),(-1,1)],1,m["black"],.012)
 
     # Rear fascia follows the same broad shoulders and black bumper band.
-    x_panel("Rear_Bumper_Black_Band",-2.155,0,.440,1.55,.145,rear_shape,-1,m["black"],.050)
-    x_panel("Rear_Bumper_White_Valance",-2.155,0,.305,1.50,.125,rear_shape,-1,m["paint"],.050)
-    x_panel("Rear_Registration_Plate",-2.184,0,.685,.440,.125,
-        [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["plate"],.012)
-    x_panel("Rear_Plate_Recess",-2.188,0,.685,.468,.145,
+    x_panel("Rear_Bumper_Black_Band",-2.265,0,.440,1.55,.145,rear_shape,-1,m["black"],.050)
+    x_panel("Rear_Bumper_White_Valance",-2.263,0,.305,1.50,.125,rear_shape,-1,m["paint"],.050)
+    x_panel("Rear_Plate_Recess",-2.272,0,.685,.468,.145,
         [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["paint_dark"],.009)
+    x_panel("Rear_Registration_Plate",-2.294,0,.685,.440,.125,
+        [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["plate"],.012)
 
     for sign,side in ((-1,"Left"),(1,"Right")):
-        x_panel("Rear_Lamp_Red_"+side,-2.170,sign*.585,.735,.420,.165,
+        x_panel("Rear_Lamp_Red_"+side,-2.275,sign*.585,.735,.420,.165,
             [(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)],
             -1,m["red"],.016)
         # Separate lower reverse/indicator regions; do not make a single flat red slab.
-        x_panel("Rear_Lamp_Amber_"+side,-2.190,sign*.585,.695,.155,.048,
+        x_panel("Rear_Lamp_Amber_"+side,-2.292,sign*.585,.695,.155,.048,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["amber"],.008)
-        x_panel("Rear_Lamp_Reverse_"+side,-2.190,sign*.585,.755,.155,.042,
+        x_panel("Rear_Lamp_Reverse_"+side,-2.294,sign*.585,.755,.155,.042,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["white_lens"],.008)
 
     # Rear lettering and central badge.
@@ -574,19 +577,19 @@ def build_front_rear(m):
         data.extrude=.0005
         obj=bpy.data.objects.new(name,data)
         bpy.context.collection.objects.link(obj)
-        obj.location=(-2.205,y,z)
+        obj.location=(-2.300,y,z)
         obj.rotation_euler=(math.pi/2,0,-math.pi/2)
         data.materials.append(m["black"])
         parent_root(obj)
     rear_text("Rear_Peugeot_Lettering","PEUGEOT",-.43,.820,.045)
     rear_text("Rear_Pars_Lettering","PARS",.48,.820,.047)
-    sphere_object("Rear_Lion_Badge",(-2.208,0,.824),(.012,.043,.043),m["chrome"])
+    sphere_object("Rear_Lion_Badge",(-2.300,0,.824),(.012,.043,.043),m["chrome"])
 
     # Front/rear fog/reflector inserts and exhaust outlet.
     for sign in (-1,1):
-        x_panel("Rear_Bumper_Reflector_"+str(sign),-2.181,sign*.635,.405,.145,.045,
+        x_panel("Rear_Bumper_Reflector_"+str(sign),-2.290,sign*.635,.405,.145,.045,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["red"],.008)
-    cylinder_y("Exhaust_Outlet",(-2.10,-.44,.205),.040,.085,m["chrome"],32)
+    cylinder_y("Exhaust_Outlet",(-2.245,-.44,.205),.040,.085,m["chrome"],32)
 
 
 def build_mirrors_and_cabin(m):
@@ -628,14 +631,13 @@ def build_antenna_trim_and_wipers(m):
 
 def setup_render(m):
     scene=bpy.context.scene
-    scene.render.engine="BLENDER_EEVEE_NEXT" if hasattr(bpy.types, "SceneEEVEE") else "BLENDER_EEVEE"
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if bpy.app.version >= (4, 2, 0) else "BLENDER_EEVEE"
     scene.render.resolution_x=1280
     scene.render.resolution_y=720
     scene.render.resolution_percentage=80
     scene.render.image_settings.file_format="PNG"
     scene.render.film_transparent=False
     scene.render.filepath="/tmp/peugeot-pars-reference-preview.png"
-    scene.render.engine="BLENDER_EEVEE_NEXT"
     try:
         scene.eevee.taa_render_samples=48
     except Exception:
