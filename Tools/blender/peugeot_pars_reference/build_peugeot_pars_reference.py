@@ -64,7 +64,7 @@ def make_material(name, color, metallic=0.0, roughness=.35,
         if "Coat Weight" in bsdf.inputs:
             bsdf.inputs["Coat Weight"].default_value = coat
         if "Clear headlamp" in name and "Alpha" in bsdf.inputs:
-            bsdf.inputs["Alpha"].default_value = .88
+            bsdf.inputs["Alpha"].default_value = .24
     if "Clear headlamp" in name and hasattr(mat, "surface_render_method"):
         try:
             mat.surface_render_method = "DITHERED"
@@ -86,7 +86,7 @@ def create_materials():
         "alloy": make_material("Silver wheel alloy", (.61, .65, .68), .72, .27),
         "alloy_dark": make_material("Dark wheel recess", (.085, .095, .10), .55, .38),
         "headlamp": make_material("Headlamp reflector", (.83, .86, .86), .9, .16),
-        "lens": make_material("Clear headlamp cover", (.38, .44, .46), .08, .13, .22),
+        "lens": make_material("Clear headlamp cover", (.60, .69, .73), .045, .075, .78),
         "red": make_material("Rear lamp red lens", (.55, .012, .022), .16, .20, .04),
         "amber": make_material("Rear indicator amber lens", (.95, .25, .018), .10, .22, .02),
         "white_lens": make_material("Reverse light lens", (.72, .78, .78), .08, .20, .02),
@@ -251,6 +251,28 @@ def catmull_rom(points, steps=7, closed=False):
     return out
 
 
+def rounded_polygon(points, radius, steps=5):
+    """Small quadratic corner fillets; preserve straight runs and the outline shape."""
+    pts=[Vector(p) for p in points]
+    if len(pts)<3 or radius<=0:
+        return [tuple(p) for p in pts]
+    result=[]
+    count=len(pts)
+    for i,current in enumerate(pts):
+        previous=pts[(i-1)%count]
+        following=pts[(i+1)%count]
+        incoming=(previous-current).normalized()
+        outgoing=(following-current).normalized()
+        r=min(radius,(previous-current).length*.28,(following-current).length*.28)
+        start=current+incoming*r
+        end=current+outgoing*r
+        for j in range(steps+1):
+            t=j/steps
+            q=(1-t)*(1-t)*start+2*(1-t)*t*current+t*t*end
+            result.append(tuple(q))
+    return result
+
+
 def body_cross_profile(width, top_z, shoulder_z):
     """Smooth half-section from roof crown over shoulder and down to the sill."""
     controls=[
@@ -372,7 +394,7 @@ def side_panel(name, points_xz, sign, mat, offset=.010, thickness=.002):
     # Closed Catmull-Rom outline gives the windows the rounded factory corners
     # visible in the user's side views. Concentric mesh rings create a crowned
     # glazing surface that follows the curved door skin.
-    outline=catmull_rom(points_xz,steps=12,closed=True)
+    outline=rounded_polygon(points_xz,radius=.018,steps=5)
     area=sum(outline[i][0]*outline[(i+1)%len(outline)][1]-
              outline[(i+1)%len(outline)][0]*outline[i][1]
              for i in range(len(outline)))
@@ -417,7 +439,7 @@ def side_panel(name, points_xz, sign, mat, offset=.010, thickness=.002):
 
 
 def side_window_seal(name, points_xz, sign, mat):
-    outline=catmull_rom(points_xz,steps=16,closed=True)
+    outline=rounded_polygon(points_xz,radius=.018,steps=6)
     points=[(x,side_surface_y(x,z,sign,.020),z) for x,z in outline]
     return curve_object(name,points,.005,mat,True)
 
@@ -502,7 +524,7 @@ def build_roof_surface(m):
 def x_panel(name, x, center_y, center_z, width, height, shape, sign,
             mat, thickness=.006):
     # Rounded closed outline, arched front surface and real panel sidewalls.
-    outline=catmull_rom(shape,steps=8,closed=True)
+    outline=rounded_polygon(shape,radius=.085,steps=5)
     area=sum(outline[i][0]*outline[(i+1)%len(outline)][1]-
              outline[(i+1)%len(outline)][0]*outline[i][1]
              for i in range(len(outline)))
@@ -526,7 +548,7 @@ def x_panel(name, x, center_y, center_z, width, height, shape, sign,
         faces.append((back_start+j,back_start+i,i,j))
     back_face=tuple(back_start+i for i in range(count))
     faces.append(back_face if sign<0 else tuple(reversed(back_face)))
-    obj=mesh_object(name,verts,faces,mat,False)
+    obj=mesh_object(name,verts,faces,mat,True)
     bm=bmesh.new()
     bm.from_mesh(obj.data)
     bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
@@ -820,8 +842,8 @@ def build_front_rear(m):
         obj.rotation_euler=(math.pi/2,0,-math.pi/2)
         data.materials.append(m["black"])
         parent_root(obj)
-    rear_text("Rear_Peugeot_Lettering","PEUGEOT",.43,.820,.045)
-    rear_text("Rear_Pars_Lettering","PARS",-.48,.820,.047)
+    rear_text("Rear_Peugeot_Lettering","PEUGEOT",-.205,.825,.032)
+    rear_text("Rear_Pars_Lettering","PARS",.205,.825,.036)
     sphere_object("Rear_Lion_Badge",(-2.245,0,.824),(.012,.043,.043),m["chrome"])
 
     # Front/rear fog/reflector inserts and exhaust outlet.
