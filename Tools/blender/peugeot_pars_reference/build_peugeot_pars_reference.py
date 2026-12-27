@@ -64,7 +64,7 @@ def make_material(name, color, metallic=0.0, roughness=.35,
         if "Coat Weight" in bsdf.inputs:
             bsdf.inputs["Coat Weight"].default_value = coat
         if "Clear headlamp" in name and "Alpha" in bsdf.inputs:
-            bsdf.inputs["Alpha"].default_value = .30
+            bsdf.inputs["Alpha"].default_value = .88
     if "Clear headlamp" in name and hasattr(mat, "surface_render_method"):
         try:
             mat.surface_render_method = "DITHERED"
@@ -86,7 +86,7 @@ def create_materials():
         "alloy": make_material("Silver wheel alloy", (.61, .65, .68), .72, .27),
         "alloy_dark": make_material("Dark wheel recess", (.085, .095, .10), .55, .38),
         "headlamp": make_material("Headlamp reflector", (.83, .86, .86), .9, .16),
-        "lens": make_material("Clear headlamp cover", (.30, .36, .38), .08, .10, .70),
+        "lens": make_material("Clear headlamp cover", (.38, .44, .46), .08, .13, .22),
         "red": make_material("Rear lamp red lens", (.55, .012, .022), .16, .20, .04),
         "amber": make_material("Rear indicator amber lens", (.95, .25, .018), .10, .22, .02),
         "white_lens": make_material("Reverse light lens", (.72, .78, .78), .08, .20, .02),
@@ -291,11 +291,21 @@ def side_surface_y(x, z, sign, offset=0.0):
 
 def make_body_section(x):
     width, top_z, shoulder_z = station_values(x)
-    # Densely sampled compound curve: crowned hood/deck, rolled shoulders,
-    # convex door sides and a tucked-under sill.
+    # Compound curved section plus a gentle upper end taper: bonnet and boot
+    # shoulders retreat from the bumper line rather than ending as vertical boxes.
     right=body_cross_profile(width,top_z,shoulder_z)
-    return [(x,y,z) for y,z in right] + [
-        (x,-y,z) for y,z in reversed(right[1:-1])
+    end_t=max(0.0,min(1.0,(abs(x)-1.68)/(.569)))
+    end_t=end_t*end_t*(3-2*end_t)
+    sign=1.0 if x>=0 else -1.0
+    result=[]
+    for y,z in right:
+        upper=max(0.0,min(1.0,(z-.49)/.34))
+        upper=upper*upper*(3-2*upper)
+        lateral=.72+.28*abs(y)/max(width,1e-6)
+        local_x=x-sign*.058*end_t*upper*lateral
+        result.append((local_x,y,z))
+    return result + [
+        (xx,-yy,zz) for xx,yy,zz in reversed(result[1:-1])
     ]
 
 
@@ -359,45 +369,56 @@ def polygon_panel(name, vertices, mat, thickness=.002, smooth=False):
 
 
 def side_panel(name, points_xz, sign, mat, offset=.010, thickness=.002):
-    # Curved 24x12 side-glass patch: its Y coordinate follows the body crown,
-    # so windows are not flat plates floating over the door skin.
-    front_bottom, front_top, rear_top, rear_bottom = points_xz
-    nx, ny = 24, 12
-    verts, faces = [], []
-    for j in range(ny + 1):
-        v = j / ny
-        for i in range(nx + 1):
-            u = i / nx
-            xb = lerp(front_bottom[0], rear_bottom[0], u)
-            zb = lerp(front_bottom[1], rear_bottom[1], u)
-            xt = lerp(front_top[0], rear_top[0], u)
-            zt = lerp(front_top[1], rear_top[1], u)
-            x = lerp(xb, xt, v)
-            z = lerp(zb, zt, v)
-            crown = .008 * math.sin(math.pi*u) * math.sin(math.pi*v)
-            y = side_surface_y(x, z, sign, offset) + sign*crown
-            verts.append((x, y, z))
-    for j in range(ny):
-        for i in range(nx):
-            a = j*(nx+1)+i
-            face=(a,a+1,a+nx+2,a+nx+1)
-            faces.append(face if sign > 0 else tuple(reversed(face)))
-    obj = mesh_object(name, verts, faces, mat, True)
-    solid = obj.modifiers.new("Curved safety glass thickness", "SOLIDIFY")
-    solid.thickness = thickness
+    # Closed Catmull-Rom outline gives the windows the rounded factory corners
+    # visible in the user's side views. Concentric mesh rings create a crowned
+    # glazing surface that follows the curved door skin.
+    outline=catmull_rom(points_xz,steps=12,closed=True)
+    area=sum(outline[i][0]*outline[(i+1)%len(outline)][1]-
+             outline[(i+1)%len(outline)][0]*outline[i][1]
+             for i in range(len(outline)))
+    if area*sign>0:
+        outline=list(reversed(outline))
+    cx=sum(p[0] for p in outline)/len(outline)
+    cz=sum(p[1] for p in outline)/len(outline)
+    count=len(outline)
+    rings=7
+    verts=[(cx,side_surface_y(cx,cz,sign,offset)+sign*.006,cz)]
+    faces=[]
+    for ring in range(1,rings+1):
+        r=ring/rings
+        for px,pz in outline:
+            x=cx+(px-cx)*r
+            z=cz+(pz-cz)*r
+            crown=.006*(1-r*r)
+            y=side_surface_y(x,z,sign,offset)+sign*crown
+            verts.append((x,y,z))
+    for i in range(count):
+        j=(i+1)%count
+        faces.append((0,1+i,1+j))
+    for ring in range(1,rings):
+        inner=1+(ring-1)*count
+        outer=1+ring*count
+        for i in range(count):
+            j=(i+1)%count
+            face=(inner+i,outer+i,outer+j,inner+j)
+            faces.append(face)
+    obj=mesh_object(name,verts,faces,mat,True)
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    solid=obj.modifiers.new("Curved safety glass thickness","SOLIDIFY")
+    solid.thickness=thickness
+    bevel=obj.modifiers.new("Rounded glazing edge","BEVEL")
+    bevel.width=.002
+    bevel.segments=2
     return obj
 
 
 def side_window_seal(name, points_xz, sign, mat):
-    points=[]
-    for edge in range(4):
-        a=points_xz[edge]
-        b=points_xz[(edge+1)%4]
-        for i in range(20):
-            t=i/20
-            x=lerp(a[0],b[0],t)
-            z=lerp(a[1],b[1],t)
-            points.append((x,side_surface_y(x,z,sign,.020),z))
+    outline=catmull_rom(points_xz,steps=16,closed=True)
+    points=[(x,side_surface_y(x,z,sign,.020),z) for x,z in outline]
     return curve_object(name,points,.005,mat,True)
 
 
@@ -439,27 +460,37 @@ def pillar_surface(name, points_xz, sign, width, mat):
 
 
 def build_roof_surface(m):
-    """Sculpted roof: arched longitudinal profile and transverse crown."""
-    nx,ny=48,20
+    """Sculpted roof with longitudinal arch, transverse crown and rolled corners."""
+    nx,ny=56,24
     verts,faces=[],[]
     for i in range(nx+1):
         u=i/nx
-        x=lerp(-.91,.43,u)
-        half_width=.615+.012*math.sin(math.pi*u)
-        base_z=1.367-.014*u+.006*math.sin(math.pi*u)
+        raw_x=lerp(-.91,.43,u)
+        center_x=-.24
+        half_width=.612+.016*math.sin(math.pi*u)
+        base_z=1.372-.018*u+.006*math.sin(math.pi*u)
         for j in range(ny+1):
             v=-1+2*j/ny
-            crown=.016*(1-v*v)
-            shoulder_roll=.004*(abs(v)**4)
-            z=base_z+crown-shoulder_roll
+            corner_taper=.040*abs(v)**4
+            x=center_x+(raw_x-center_x)*(1-corner_taper)
+            crown=.030*(1-v*v)
+            shoulder_roll=.009*(abs(v)**6)
+            longitudinal_bow=.003*math.sin(math.pi*u)
+            z=base_z+crown-shoulder_roll+longitudinal_bow
             y=half_width*v
             verts.append((x,y,z))
     stride=ny+1
     for i in range(nx):
         for j in range(ny):
             a=i*stride+j
-            faces.append((a,a+1,a+stride+1,a+stride))
+            face=(a,a+1,a+stride+1,a+stride)
+            faces.append(tuple(reversed(face)))
     obj=mesh_object("Roof_Outer_Skin",verts,faces,m["paint"],True)
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
     solid=obj.modifiers.new("Roof panel gauge","SOLIDIFY")
     solid.thickness=.012
     sub=obj.modifiers.new("Roof crown smoothing","SUBSURF")
@@ -470,21 +501,41 @@ def build_roof_surface(m):
 
 def x_panel(name, x, center_y, center_z, width, height, shape, sign,
             mat, thickness=.006):
-    # Convex transverse fascia surface; the middle projects forward/rearward
-    # while the corners roll back into the fenders.
-    verts = [(x + sign*.018*(1-u*u)*(0.75+0.25*(1-v*v)),
-              center_y + u * width * .5,
-              center_z + v * height * .5)
-             for u, v in shape]
-    face=tuple(range(len(verts))) if sign > 0 else tuple(reversed(range(len(verts))))
-    obj = mesh_object(name, verts, [face], mat, False)
-    obj.location.x += sign * .002
-    if thickness:
-        solid=obj.modifiers.new("Fascia panel thickness","SOLIDIFY")
-        solid.thickness=thickness
+    # Rounded closed outline, arched front surface and real panel sidewalls.
+    outline=catmull_rom(shape,steps=8,closed=True)
+    area=sum(outline[i][0]*outline[(i+1)%len(outline)][1]-
+             outline[(i+1)%len(outline)][0]*outline[i][1]
+             for i in range(len(outline)))
+    if area*sign<0:
+        outline=list(reversed(outline))
+    count=len(outline)
+    verts=[]
+    back_start=count
+    for u,v in outline:
+        verts.append((x+sign*(.018*(1-u*u)*(0.75+0.25*(1-v*v))+thickness*.5),
+                      center_y+u*width*.5,center_z+v*height*.5))
+    for u,v in outline:
+        verts.append((x-sign*thickness*.5,
+                      center_y+u*width*.5,center_z+v*height*.5))
+    center_index=len(verts)
+    verts.append((x+sign*(.022+thickness*.5),center_y,center_z))
+    faces=[]
+    for i in range(count):
+        j=(i+1)%count
+        faces.append((i,j,center_index))
+        faces.append((back_start+j,back_start+i,i,j))
+    back_face=tuple(back_start+i for i in range(count))
+    faces.append(back_face if sign<0 else tuple(reversed(back_face)))
+    obj=mesh_object(name,verts,faces,mat,False)
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.location.x+=sign*.002
     bevel=obj.modifiers.new("Soft fascia panel edge","BEVEL")
-    bevel.width=min(.004,thickness*.25)
-    bevel.segments=2
+    bevel.width=min(.004,thickness*.22)
+    bevel.segments=3
     return obj
 
 
@@ -706,27 +757,27 @@ def build_front_rear(m):
         [(-1,-1),(-.94,-.65),(.94,-.65),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
 
     # Upper grille and chrome bars; simple, correctly placed, recognisable fascia.
-    x_panel("Front_Upper_Grille",2.280,0,.710,.680,.105,
+    x_panel("Front_Upper_Grille",2.222,0,.710,.680,.105,
         [(-1,-1),(-.92,-.72),(.92,-.72),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
     for z in (.680,.720,.750):
         curve_object("Front_Grille_Chrome_"+str(z),
-            [(2.292,lerp(-.30,.30,i/24),z+.003*(1-(2*i/24-1)**2))
+            [(2.238,lerp(-.30,.30,i/24),z+.003*(1-(2*i/24-1)**2))
              for i in range(25)],.004,m["chrome"])
-    cube_object("Peugeot_Front_Badge",(2.296,0,.710),(.018,.105,.092),m["chrome"],.018)
+    cube_object("Peugeot_Front_Badge",(2.242,0,.710),(.018,.105,.092),m["chrome"],.018)
 
     # Front headlamps: individual clear covers, reflectors and amber indicator cells.
     lens_shape=[(-1,-.78),(-.86,-1),(.72,-1),(1,-.68),(.93,.68),(.76,1),(-.82,.94),(-1,.68)]
     for sign,side in ((-1,"Left"),(1,"Right")):
-        x_panel("Headlamp_Black_Bezel_"+side,2.252,sign*.515,.748,.445,.182,
+        x_panel("Headlamp_Black_Bezel_"+side,2.200,sign*.515,.748,.445,.182,
                 lens_shape,1,m["black"],.012)
-        x_panel("Headlamp_Outer_Lens_"+side,2.278,sign*.515,.748,.425,.158,
+        x_panel("Headlamp_Outer_Lens_"+side,2.225,sign*.515,.748,.425,.158,
                 lens_shape,1,m["lens"],.004)
-        # Three individual reflector bowls remain visible through the clear cover.
+        # Faceted reflector cups and a narrow amber indicator cell inside each lens.
         for j,dy in enumerate((-.105,0,.105)):
             sphere_object("Headlamp_Reflector_%s_%d"%(side,j),
-                (2.266,sign*.515+dy,.750),(.010,.050,.043),m["headlamp"])
+                (2.213,sign*.515+dy,.750),(.009,.050,.043),m["headlamp"])
         cube_object("Front_Indicator_"+side,
-            (2.266,sign*.675,.748),(.012,.030,.078),m["amber"],.012)
+            (2.213,sign*.675,.748),(.010,.030,.078),m["amber"],.012)
         x_panel("Front_Fog_Lamp_"+side,2.285,sign*.535,.315,.155,.066,
             [(-1,-.7),(-.8,-1),(.8,-1),(1,-.7),(1,.7),(.8,1),(-.8,1),(-1,.7)],
             1,m["lens"],.012)
@@ -737,22 +788,22 @@ def build_front_rear(m):
     # Rear fascia follows the same broad shoulders and black bumper band.
     x_panel("Rear_Bumper_Black_Band",-2.265,0,.440,1.42,.145,rear_shape,-1,m["black"],.050)
     x_panel("Rear_Bumper_White_Valance",-2.263,0,.305,1.42,.125,rear_shape,-1,m["paint"],.050)
-    x_panel("Rear_Plate_Recess",-2.272,0,.685,.468,.145,
+    x_panel("Rear_Plate_Recess",-2.235,0,.685,.468,.145,
         [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["paint_dark"],.009)
-    x_panel("Rear_Registration_Plate",-2.294,0,.685,.440,.125,
+    x_panel("Rear_Registration_Plate",-2.255,0,.685,.440,.125,
         [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["plate"],.012)
 
     for sign,side in ((-1,"Left"),(1,"Right")):
         rear_lamp_shape=[(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)]
-        x_panel("Rear_Lamp_Black_Bezel_"+side,-2.252,sign*.525,.735,.378,.190,
+        x_panel("Rear_Lamp_Black_Bezel_"+side,-2.200,sign*.525,.735,.378,.190,
             rear_lamp_shape,-1,m["black"],.012)
-        x_panel("Rear_Lamp_Red_"+side,-2.275,sign*.525,.735,.340,.165,
+        x_panel("Rear_Lamp_Red_"+side,-2.223,sign*.525,.735,.340,.165,
             [(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)],
             -1,m["red"],.016)
         # Separate lower reverse/indicator regions; do not make a single flat red slab.
-        x_panel("Rear_Lamp_Amber_"+side,-2.292,sign*.525,.695,.140,.048,
+        x_panel("Rear_Lamp_Amber_"+side,-2.240,sign*.525,.695,.140,.048,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["amber"],.008)
-        x_panel("Rear_Lamp_Reverse_"+side,-2.294,sign*.525,.755,.140,.042,
+        x_panel("Rear_Lamp_Reverse_"+side,-2.240,sign*.525,.755,.140,.042,
             [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["white_lens"],.008)
 
     # Rear lettering and central badge.
@@ -765,13 +816,13 @@ def build_front_rear(m):
         data.extrude=.0005
         obj=bpy.data.objects.new(name,data)
         bpy.context.collection.objects.link(obj)
-        obj.location=(-2.300,y,z)
+        obj.location=(-2.245,y,z)
         obj.rotation_euler=(math.pi/2,0,-math.pi/2)
         data.materials.append(m["black"])
         parent_root(obj)
     rear_text("Rear_Peugeot_Lettering","PEUGEOT",.43,.820,.045)
     rear_text("Rear_Pars_Lettering","PARS",-.48,.820,.047)
-    sphere_object("Rear_Lion_Badge",(-2.300,0,.824),(.012,.043,.043),m["chrome"])
+    sphere_object("Rear_Lion_Badge",(-2.245,0,.824),(.012,.043,.043),m["chrome"])
 
     # Front/rear fog/reflector inserts and exhaust outlet.
     for sign in (-1,1):
@@ -782,10 +833,10 @@ def build_front_rear(m):
 
 def build_mirrors_and_cabin(m):
     for sign, side in ((-1,"Left"),(1,"Right")):
-        sphere_object("Side_Mirror_Housing_"+side,
-            (.835,sign*.925,1.005),(.095,.105,.065),m["paint"],)
-        sphere_object("Side_Mirror_Glass_"+side,
-            (.846,sign*1.015,1.005),(.067,.013,.043),m["glass"])
+        cube_object("Side_Mirror_Housing_"+side,
+            (.835,sign*.935,1.005),(.145,.112,.075),m["paint"],.034)
+        cube_object("Side_Mirror_Glass_"+side,
+            (.846,sign*1.005,1.005),(.102,.014,.050),m["glass"],.022)
         curve_object("Mirror_Mount_"+side,
             [(.78,sign*.82,.93),(.84,sign*.89,.98)],.020,m["black"])
 
