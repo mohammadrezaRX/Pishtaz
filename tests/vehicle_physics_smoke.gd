@@ -262,8 +262,18 @@ func _run_vehicle_test() -> void:
 
 	# At 1 km/h, full steering must produce a gentle arc, never a near-stationary pivot spin.
 	var low_speed_forward := -vehicle.global_transform.basis.z.normalized()
-	vehicle.linear_velocity = low_speed_forward * (1.0 / 3.6)
+	var crawl_speed_mps := 1.0 / 3.6
+	vehicle.linear_velocity = low_speed_forward * crawl_speed_mps
 	vehicle.angular_velocity = Vector3.ZERO
+	# Keep wheel rotation consistent with the manually seeded chassis road speed.
+	# Without this, leftover wheel momentum from the previous brake test contaminates coast-down.
+	var physics_system: Object = vehicle.get("_physics_system")
+	var wheel_states: Array = physics_system.get("_wheels")
+	var crawl_wheel_angular_speed := crawl_speed_mps / config.wheel_radius
+	for wheel_state in wheel_states:
+		wheel_state.set("angular_velocity", crawl_wheel_angular_speed)
+		wheel_state.set("filtered_slip_ratio", 0.0)
+		wheel_state.set("filtered_slip_angle", 0.0)
 	vehicle.call("set_touch_input", 1.0, 0.0, 0.0)
 	var low_speed_start_forward := -vehicle.global_transform.basis.z.normalized()
 	for i in range(90):
@@ -283,7 +293,23 @@ func _run_vehicle_test() -> void:
 		await physics_frame
 	var crawl_coast_speed_kmh := float(vehicle.call("get_speed_kmh"))
 	if crawl_coast_speed_kmh > 0.25:
-		push_error("Vehicle test failed: tyre rolling resistance did not settle a 1 km/h crawl within three seconds (%.2f km/h)." % crawl_coast_speed_kmh)
+		var coast_data: Dictionary = vehicle.call("get_physics_debug_data")
+		var wheel_diagnostics: Array[String] = []
+		for wheel_data: Dictionary in coast_data.get("wheels", []):
+			wheel_diagnostics.append("W%d omega=%.3f Fx=%.1f drive=%.1f slip=%.4f" % [
+				int(wheel_data.get("index", 0)) + 1,
+				float(wheel_data.get("angular_velocity", 0.0)),
+				float(wheel_data.get("longitudinal_force", 0.0)),
+				float(wheel_data.get("drive_torque", 0.0)),
+				float(wheel_data.get("slip_ratio", 0.0))
+			])
+		push_error("Vehicle test failed: tyre rolling resistance did not settle a 1 km/h crawl within three seconds (%.2f km/h); engine_torque=%.1f clutch=%.3f idle_assist=%s wheels=%s." % [
+			crawl_coast_speed_kmh,
+			float(coast_data.get("engine_torque", 0.0)),
+			float(coast_data.get("clutch_engagement", 0.0)),
+			str(coast_data.get("idle_clutch_assist", false)),
+			", ".join(wheel_diagnostics)
+		])
 		quit(1)
 		return
 
