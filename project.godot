@@ -26,6 +26,7 @@ common/physics_interpolation=true
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.android="mobile"
+anti_aliasing/quality/use_debanding=true
 rendering/anti_aliasing/quality/msaa_3d.mobile=1
 rendering/scaling_3d/mode.mobile=0
 rendering/scaling_3d/scale.mobile=0.85
