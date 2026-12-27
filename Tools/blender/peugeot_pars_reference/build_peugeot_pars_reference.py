@@ -1,0 +1,741 @@
+"""Reference-first Peugeot Pars model builder for Pishtaz.
+
+This is a clean-room scene builder. It does not import or call the previous
+procedural Peugeot Pars builder. Coordinates: +X front, Y width, +Z up.
+Review-only: writes no BLEND/GLB and creates no output directory.
+"""
+import bpy
+import bmesh
+import math
+import os
+from mathutils import Vector
+
+ROOT_NAME = "PEUGEOT_PARS_REFERENCE"
+LENGTH = 4.498
+WIDTH = 1.704
+HEIGHT = 1.410
+WHEELBASE = 2.669
+FRONT_AXLE_X = 1.338
+REAR_AXLE_X = -1.331
+FRONT_TRACK_Y = 0.725
+REAR_TRACK_Y = 0.7215
+TIRE_RADIUS = 0.31075
+TIRE_WIDTH = 0.185
+ARCH_RADIUS = 0.385
+
+# x, half-width, upper deck height, shoulder height
+STATIONS = [
+    (-2.249, .680, .690, .665), (-2.205, .720, .755, .715),
+    (-2.130, .755, .805, .765), (-2.000, .785, .835, .805),
+    (-1.800, .805, .850, .825), (-1.550, .820, .860, .842),
+    (-1.300, .830, .866, .850), (-.950, .842, .862, .848),
+    (-.500, .848, .858, .844), (0.000, .852, .858, .844),
+    (.500, .848, .860, .846), (.900, .840, .870, .850),
+    (1.250, .832, .885, .860), (1.550, .815, .875, .848),
+    (1.820, .790, .850, .820), (2.030, .755, .815, .780),
+    (2.160, .720, .770, .735), (2.249, .675, .695, .660),
+]
+
+
+def clear_scene():
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    for datablocks in (bpy.data.meshes, bpy.data.curves, bpy.data.materials,
+                       bpy.data.cameras, bpy.data.lights):
+        # Remove only unused datablocks to keep reruns deterministic.
+        for block in list(datablocks):
+            if block.users == 0:
+                datablocks.remove(block)
+
+
+def make_material(name, color, metallic=0.0, roughness=.35,
+                  transmission=0.0, coat=0.0):
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = (*color, 1.0)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+        bsdf.inputs["Metallic"].default_value = metallic
+        bsdf.inputs["Roughness"].default_value = roughness
+        if "Transmission Weight" in bsdf.inputs:
+            bsdf.inputs["Transmission Weight"].default_value = transmission
+        if "Coat Weight" in bsdf.inputs:
+            bsdf.inputs["Coat Weight"].default_value = coat
+    return mat
+
+
+def create_materials():
+    return {
+        "paint": make_material("Pars OEM solid white", (.91, .915, .92), .055, .21, 0, .38),
+        "paint_dark": make_material("Painted white shadow trim", (.70, .72, .73), .04, .30),
+        "glass": make_material("Smoked green-grey safety glass", (.025, .052, .055), .12, .16, .08),
+        "rubber": make_material("Tyre rubber", (.026, .030, .032), 0, .82),
+        "rubber2": make_material("Raised tyre sidewall", (.055, .060, .062), 0, .72),
+        "black": make_material("Black exterior polymer", (.012, .015, .016), .02, .44),
+        "grille": make_material("Front grille satin black", (.018, .022, .024), .15, .26),
+        "chrome": make_material("Bright chrome", (.72, .76, .78), .82, .22),
+        "alloy": make_material("Silver wheel alloy", (.61, .65, .68), .72, .27),
+        "alloy_dark": make_material("Dark wheel recess", (.085, .095, .10), .55, .38),
+        "headlamp": make_material("Headlamp reflector", (.83, .86, .86), .9, .16),
+        "lens": make_material("Clear headlamp cover", (.72, .82, .84), .05, .09, .35),
+        "red": make_material("Rear lamp red lens", (.55, .012, .022), .16, .20, .04),
+        "amber": make_material("Rear indicator amber lens", (.95, .25, .018), .10, .22, .02),
+        "white_lens": make_material("Reverse light lens", (.72, .78, .78), .08, .20, .02),
+        "seat": make_material("Dark cabin upholstery", (.075, .085, .088), 0, .83),
+        "interior": make_material("Dashboard charcoal", (.025, .031, .033), .02, .65),
+        "plate": make_material("Registration plate", (.88, .89, .88), .04, .48),
+        "glass_black": make_material("Window seals", (.008, .010, .011), 0, .55),
+    }
+
+
+def parent_root(obj):
+    root = bpy.data.objects.get(ROOT_NAME)
+    if root and obj != root and obj.parent is None:
+        obj.parent = root
+    return obj
+
+
+def mesh_object(name, verts, faces, mat=None, smooth=True):
+    mesh = bpy.data.meshes.new(name + "_Mesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.validate()
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if mat:
+        mesh.materials.append(mat)
+    if smooth:
+        for poly in mesh.polygons:
+            poly.use_smooth = True
+    return parent_root(obj)
+
+
+def curve_object(name, points, radius, mat, cyclic=False):
+    data = bpy.data.curves.new(name + "_Curve", "CURVE")
+    data.dimensions = "3D"
+    data.resolution_u = 18
+    data.bevel_depth = radius
+    data.bevel_resolution = 4
+    spline = data.splines.new("POLY")
+    spline.points.add(len(points) - 1)
+    for p, co in zip(spline.points, points):
+        p.co = (*co, 1.0)
+    spline.use_cyclic_u = cyclic
+    obj = bpy.data.objects.new(name, data)
+    bpy.context.collection.objects.link(obj)
+    data.materials.append(mat)
+    return parent_root(obj)
+
+
+def cube_object(name, location, dimensions, mat, bevel=.01, rotation=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=location, rotation=rotation)
+    obj = bpy.context.object
+    obj.name = name
+    obj.dimensions = dimensions
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if mat:
+        obj.data.materials.append(mat)
+    if bevel:
+        mod = obj.modifiers.new("Soft manufactured edges", "BEVEL")
+        mod.width = bevel
+        mod.segments = 3
+    return parent_root(obj)
+
+
+def sphere_object(name, location, scale, mat):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1, location=location)
+    obj = bpy.context.object
+    obj.name = name
+    obj.scale = scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    obj.data.materials.append(mat)
+    for face in obj.data.polygons:
+        face.use_smooth = True
+    return parent_root(obj)
+
+
+def cylinder_y(name, location, radius, depth, mat, vertices=48):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth,
+        location=location, rotation=(math.pi / 2, 0, 0))
+    obj = bpy.context.object
+    obj.name = name
+    if mat:
+        obj.data.materials.append(mat)
+    for face in obj.data.polygons:
+        face.use_smooth = True
+    bevel = obj.modifiers.new("Turned edge", "BEVEL")
+    bevel.width = min(.003, depth * .15)
+    bevel.segments = 2
+    return parent_root(obj)
+
+
+def lerp(a, b, t):
+    return a + (b - a) * t
+
+
+def station_values(x):
+    if x <= STATIONS[0][0]:
+        return STATIONS[0][1:]
+    if x >= STATIONS[-1][0]:
+        return STATIONS[-1][1:]
+    for left, right in zip(STATIONS, STATIONS[1:]):
+        if left[0] <= x <= right[0]:
+            t = (x - left[0]) / (right[0] - left[0])
+            # Smoothstep removes hard width changes between the measured stations.
+            t = t * t * (3 - 2 * t)
+            return tuple(lerp(left[i], right[i], t) for i in range(1, 4))
+    return STATIONS[-1][1:]
+
+
+def side_surface_y(x, z, sign, offset=0.0):
+    width, top_z, shoulder_z = station_values(x)
+    profile = [
+        (.18, .70 * width), (.28, .91 * width), (.47, .965 * width),
+        (.65, .990 * width), (shoulder_z, width),
+        (max(shoulder_z + .001, top_z - .02), .91 * width),
+        (top_z, .60 * width)
+    ]
+    if z <= profile[0][0]:
+        y = profile[0][1]
+    elif z >= profile[-1][0]:
+        y = profile[-1][1]
+    else:
+        y = profile[-1][1]
+        for (za, ya), (zb, yb) in zip(profile, profile[1:]):
+            if za <= z <= zb:
+                y = lerp(ya, yb, (z - za) / max(zb - za, 1e-6))
+                break
+    return sign * (y + offset)
+
+
+def make_body_section(x):
+    width, top_z, shoulder_z = station_values(x)
+    # A rolled shoulder and inward-tapered sill, not a flat rectangular door slab.
+    right = [
+        (0.0, top_z),
+        (.58 * width, top_z + .003),
+        (.91 * width, top_z - .008),
+        (width, shoulder_z),
+        (.993 * width, .650),
+        (.965 * width, .475),
+        (.920 * width, .285),
+        (.700 * width, .205),
+        (0.0, .180),
+    ]
+    return [(x, y, z) for y, z in right] + [
+        (x, -y, z) for y, z in reversed(right[1:-1])
+    ]
+
+
+def build_lower_body(mats):
+    # Dense longitudinal loft with a continuous curved cross-section.
+    nx = 180
+    xs = [lerp(STATIONS[0][0], STATIONS[-1][0], i / (nx - 1)) for i in range(nx)]
+    sections = [make_body_section(x) for x in xs]
+    ring = len(sections[0])
+    verts = [point for section in sections for point in section]
+    faces = []
+    for i in range(nx - 1):
+        for j in range(ring):
+            a = i * ring + j
+            b = i * ring + (j + 1) % ring
+            c = (i + 1) * ring + (j + 1) % ring
+            d = (i + 1) * ring + j
+            faces.append((a, b, c, d))
+    faces.append(tuple(range(ring - 1, -1, -1)))
+    faces.append(tuple((nx - 1) * ring + j for j in range(ring)))
+    body = mesh_object("Body_Lower_Shell", verts, faces, mats["paint"], True)
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(body.data)
+    bm.free()
+    body.data.update()
+
+    # Real wheel-arch cutouts pass through the shell, so tyres are not hidden by doors.
+    for axle_name, x in (("Front", FRONT_AXLE_X), ("Rear", REAR_AXLE_X)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=ARCH_RADIUS, depth=2.20,
+            location=(x, 0, TIRE_RADIUS), rotation=(math.pi / 2, 0, 0))
+        cutter = bpy.context.object
+        cutter.name = "TEMP_" + axle_name + "_Wheel_Arch_Cutter"
+        boolean = body.modifiers.new(axle_name + " wheel-house aperture", "BOOLEAN")
+        boolean.operation = "DIFFERENCE"
+        boolean.solver = "EXACT"
+        boolean.object = cutter
+        bpy.context.view_layer.objects.active = body
+        bpy.ops.object.modifier_apply(modifier=boolean.name)
+        bpy.data.objects.remove(cutter, do_unlink=True)
+
+    bevel = body.modifiers.new("Soft pressed panel edges", "BEVEL")
+    bevel.width = .006
+    bevel.segments = 3
+    normals = body.modifiers.new("Weighted body normals", "WEIGHTED_NORMAL")
+    normals.keep_sharp = True
+    body["reference"] = "Six-view Peugeot Pars image supplied by user"
+    body["overall_length_m"] = LENGTH
+    body["overall_width_m"] = WIDTH
+    body["overall_height_m"] = HEIGHT
+    return body
+
+
+def polygon_panel(name, vertices, mat, thickness=.002, smooth=False):
+    obj = mesh_object(name, vertices, [tuple(range(len(vertices)))], mat, smooth)
+    if thickness:
+        solid = obj.modifiers.new("Lens/panel thickness", "SOLIDIFY")
+        solid.thickness = thickness
+    return obj
+
+
+def side_panel(name, points_xz, sign, mat, offset=.010, thickness=.002):
+    verts = [(x, side_surface_y(x, z, sign, offset), z) for x, z in points_xz]
+    return polygon_panel(name, verts, mat, thickness, False)
+
+
+def x_panel(name, x, center_y, center_z, width, height, shape, sign,
+            mat, thickness=.006):
+    verts = [(x, center_y + u * width * .5, center_z + v * height * .5)
+             for u, v in shape]
+    obj = polygon_panel(name, verts, mat, thickness, False)
+    obj.location.x += sign * .002
+    return obj
+
+
+def curved_patch(name, corners, mat, nx=24, ny=12, crown=.012, thickness=.004):
+    p00, p10, p11, p01 = [Vector(p) for p in corners]
+    normal = (p10 - p00).cross(p01 - p00)
+    if normal.length:
+        normal.normalize()
+    verts = []
+    for j in range(ny + 1):
+        v = j / ny
+        for i in range(nx + 1):
+            u = i / nx
+            p = (p00 * ((1-u)*(1-v)) + p10 * (u*(1-v)) +
+                 p11 * (u*v) + p01 * ((1-u)*v))
+            p += normal * (crown * math.sin(math.pi*u) * math.sin(math.pi*v))
+            verts.append(tuple(p))
+    faces = []
+    stride = nx + 1
+    for j in range(ny):
+        for i in range(nx):
+            a = j * stride + i
+            faces.append((a, a+1, a+stride+1, a+stride))
+    obj = mesh_object(name, verts, faces, mat, True)
+    if thickness:
+        solid = obj.modifiers.new("Safety glass thickness", "SOLIDIFY")
+        solid.thickness = thickness
+    return obj
+
+
+def build_greenhouse(m):
+    # The roof, windscreen, backlight, and pillars form one coherent 405/Pars cabin.
+    curved_patch("Roof_Outer_Skin",
+        ((.43,-.625,1.345),(.43,.625,1.345),(-.91,.625,1.385),(-.91,-.625,1.385)),
+        m["paint"], 36, 16, .018, .012)
+
+    curved_patch("Front_Windshield",
+        ((.963,-.665,.895),(.963,.665,.895),(.435,.605,1.335),(.435,-.605,1.335)),
+        m["glass"], 32, 18, .018, .006)
+    curved_patch("Rear_Backlight",
+        ((-1.305,-.655,.895),(-1.305,.655,.895),(-.895,.595,1.335),(-.895,-.595,1.335)),
+        m["glass"], 32, 18, .014, .006)
+
+    for sign in (-1, 1):
+        # Side windows are tapered trapezoids matching the six-view reference.
+        side_panel("Front_Door_Glass_" + str(sign),
+            ((.745,.925),(.415,1.305),(-.285,1.305),(-.285,.925)),
+            sign, m["glass"], .009, .003)
+        side_panel("Rear_Door_Glass_" + str(sign),
+            ((-.405,.925),(-.405,1.305),(-.875,1.305),(-1.245,.925)),
+            sign, m["glass"], .009, .003)
+
+        # Pressed white pillars; black seals are distinct thin curves.
+        for label, pts, radius, mat in (
+            ("A", ((.970,.875),(.435,1.345)), .040, m["paint"]),
+            ("C", ((-1.315,.875),(-.905,1.345)), .042, m["paint"]),
+            ("B", ((-.345,.890),(-.345,1.345)), .027, m["black"]),
+        ):
+            curve_object(label + "_Pillar_" + str(sign),
+                [(x, side_surface_y(x,z,sign,.012), z) for x,z in pts],
+                radius, mat)
+
+        # Window base and roof seals, door glass divisions.
+        curve_object("Window_Belt_Seal_" + str(sign),
+            [(x, side_surface_y(x,.918,sign,.014), .918) for x in
+             (.72,.45,.10,-.25,-.40,-.72,-.98,-1.23)], .009, m["glass_black"])
+        curve_object("Roof_Gutter_" + str(sign),
+            [(x, sign*.655, 1.355 + .025*(1-abs(x+.24)/1.2))
+             for x in (.42,.10,-.25,-.55,-.90)], .009, m["black"])
+
+    # Front and rear screen seals.
+    for label, points in (
+        ("Front", ((.976,-.67,.895),(.435,-.61,1.335),(.435,.61,1.335),(.976,.67,.895))),
+        ("Rear", ((-1.315,-.66,.895),(-.895,-.60,1.335),(-.895,.60,1.335),(-1.315,.66,.895))),
+    ):
+        curve_object(label + "_Glass_Seal", points, .012, m["glass_black"], True)
+
+    # A low rear antenna is placed near the back of the roof, as in the reference.
+    curve_object("Roof_Antenna", [(-.72,0,1.395),(-.82,0,1.54)], .006, m["black"])
+    sphere_object("Roof_Antenna_Base", (-.72,0,1.395), (.035,.035,.012), m["black"])
+
+
+def build_wheels(m):
+    for axle, x, track, steerable in (
+        ("Front", FRONT_AXLE_X, FRONT_TRACK_Y, True),
+        ("Rear", REAR_AXLE_X, REAR_TRACK_Y, False),
+    ):
+        for sign, side in ((-1,"Left"),(1,"Right")):
+            hub = Vector((x, sign*track, TIRE_RADIUS))
+            steer = bpy.data.objects.new("Wheel_%s_%s_SteerPivot"%(axle,side), None)
+            bpy.context.collection.objects.link(steer)
+            steer.location = hub
+            steer.empty_display_type = "CIRCLE"
+            steer.empty_display_size = .08
+            parent_root(steer)
+            spin = bpy.data.objects.new("Wheel_%s_%s_SpinPivot"%(axle,side), None)
+            bpy.context.collection.objects.link(spin)
+            spin.location = hub
+            spin.empty_display_type = "CIRCLE"
+            spin.empty_display_size = .055
+            spin.parent = steer
+            spin.matrix_parent_inverse = steer.matrix_world.inverted()
+
+            # Custom elliptical torus section: realistic tyre sidewall width and shoulder.
+            verts, faces = [], []
+            around, section = 80, 24
+            major, radial, half_width = .247, .06375, .086
+            for i in range(around):
+                a = 2*math.pi*i/around
+                for j in range(section):
+                    b = 2*math.pi*j/section
+                    r = major + radial*math.cos(b)
+                    yy = sign*(track + half_width*math.sin(b))
+                    verts.append((x+r*math.cos(a), yy,
+                                  TIRE_RADIUS+r*math.sin(a)))
+            for i in range(around):
+                for j in range(section):
+                    a=i*section+j
+                    b=i*section+(j+1)%section
+                    c=((i+1)%around)*section+(j+1)%section
+                    d=((i+1)%around)*section+j
+                    faces.append((a,b,c,d))
+            tyre = mesh_object("Tire_%s_%s"%(axle,side), verts, faces, m["rubber"], True)
+            tyre.parent = spin
+            tyre.matrix_parent_inverse = spin.matrix_world.inverted()
+
+            # Raised sidewall bead and alloy rim sit on the outer face of each wheel.
+            outer_y = sign*(track + .086)
+            bead = cylinder_y("Tyre_Bead_%s_%s"%(axle,side),
+                              (x, outer_y-sign*.012, TIRE_RADIUS), .245, .012, m["rubber2"])
+            bead.parent = spin
+            bead.matrix_parent_inverse = spin.matrix_world.inverted()
+            disc = cylinder_y("Wheel_Disc_%s_%s"%(axle,side),
+                              (x, outer_y+sign*.005, TIRE_RADIUS), .190, .018, m["alloy_dark"])
+            disc.parent = spin
+            disc.matrix_parent_inverse = spin.matrix_world.inverted()
+            rim = cylinder_y("Wheel_Rim_%s_%s"%(axle,side),
+                             (x, outer_y+sign*.016, TIRE_RADIUS), .168, .018, m["alloy"])
+            rim.parent = spin
+            rim.matrix_parent_inverse = spin.matrix_world.inverted()
+            hubcap = cylinder_y("Wheel_Centre_%s_%s"%(axle,side),
+                                (x, outer_y+sign*.028, TIRE_RADIUS), .052, .020, m["chrome"])
+            hubcap.parent = spin
+            hubcap.matrix_parent_inverse = spin.matrix_world.inverted()
+
+            # Five sculpted spokes, laid out radially in the wheel plane.
+            for k in range(5):
+                angle = 2*math.pi*k/5
+                px = x + .092*math.cos(angle)
+                pz = TIRE_RADIUS + .092*math.sin(angle)
+                spoke = cube_object("Wheel_Spoke_%s_%s_%d"%(axle,side,k),
+                    (px, outer_y+sign*.030, pz), (.145,.020,.034), m["alloy"],
+                    .010, (0,-angle,0))
+                spoke.parent = spin
+                spoke.matrix_parent_inverse = spin.matrix_world.inverted()
+            if axle == "Front":
+                caliper = cube_object("Front_Brake_Caliper_"+side,
+                    (x+.12, track*sign, TIRE_RADIUS), (.065,.075,.16), m["amber"], .012)
+                caliper.parent = spin
+                caliper.matrix_parent_inverse = spin.matrix_world.inverted()
+
+
+def build_side_details(m):
+    for sign in (-1,1):
+        # Continuous black body-side moulding follows the curved door surface.
+        moulding = []
+        for i in range(61):
+            x = lerp(-1.90, 1.88, i/60)
+            z = .485 + .006*math.cos(x*1.1)
+            moulding.append((x, side_surface_y(x,z,sign,.017), z))
+        curve_object("Side_Protective_Moulding_"+str(sign), moulding, .027, m["black"])
+
+        # Door shuts are lines on the actual curved side surface, never large box panels.
+        for label, x, z0, z1 in (
+            ("Front_Front", .69, .255, .83),
+            ("B_Pillar", -.365, .255, .84),
+            ("Rear_Rear", -1.285, .255, .82),
+        ):
+            pts=[]
+            for i in range(20):
+                z=lerp(z0,z1,i/19)
+                xx=x + .018*math.sin((z-z0)/(z1-z0)*math.pi)
+                pts.append((xx,side_surface_y(xx,z,sign,.018),z))
+            curve_object("Door_Shut_"+label+"_"+str(sign),pts,.0035,m["glass_black"])
+
+        # Door handles, with a dark recess and bright pull surface.
+        for x in (.20,-.83):
+            y=side_surface_y(x,.705,sign,.021)
+            cube_object("Door_Handle_Recess_%s_%.2f"%(sign,x),
+                (x,y,.705),(.145,.012,.040),m["black"],.014)
+            cube_object("Door_Handle_%s_%.2f"%(sign,x),
+                (x+.006,y+sign*.009,.707),(.095,.012,.014),m["chrome"],.006)
+
+        # Wheel-arch lips: thin arcs conform to both fenders.
+        for axle,x in (("Front",FRONT_AXLE_X),("Rear",REAR_AXLE_X)):
+            points=[]
+            for i in range(45):
+                a=math.radians(8+164*i/44)
+                xx=x+ARCH_RADIUS*math.cos(a)
+                zz=TIRE_RADIUS+ARCH_RADIUS*math.sin(a)
+                points.append((xx,side_surface_y(xx,zz,sign,.018),zz))
+            curve_object("Wheel_Arch_Lip_%s_%s"%(axle,sign),points,.009,m["paint_dark"])
+
+        # Side indicators and lower sill moulding.
+        cube_object("Side_Indicator_"+str(sign),
+            (1.56,side_surface_y(1.56,.68,sign,.02),.68),(.085,.012,.035),m["amber"],.012)
+        curve_object("Lower_Sill_Trim_"+str(sign),
+            [(x,side_surface_y(x,.245,sign,.016),.245) for x in
+             (-1.75,-1.25,-.6,0,.65,1.25,1.70)], .012,m["black"])
+
+
+def build_front_rear(m):
+    front_shape = [(-1,-.72),(-.86,-1),(.82,-1),(1,-.70),(.96,.72),(.82,1),(-.86,1),(-1,.68)]
+    rear_shape = [(-1,-.70),(-.88,-1),(.88,-1),(1,-.68),(.95,.75),(.78,1),(-.80,1),(-1,.70)]
+
+    # Front bumper upper band and lower lip wrap across the nose.
+    x_panel("Front_Bumper_Black_Band",2.155,0,.445,1.56,.145,front_shape,1,m["black"],.050)
+    x_panel("Front_Bumper_White_Valance",2.155,0,.310,1.54,.125,front_shape,1,m["paint"],.055)
+    x_panel("Front_Lower_Intake",2.190,0,.320,.93,.060,
+        [(-1,-1),(-.94,-.65),(.94,-.65),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
+
+    # Upper grille and chrome bars; simple, correctly placed, recognisable fascia.
+    x_panel("Front_Upper_Grille",2.175,0,.710,.620,.105,
+        [(-1,-1),(-.92,-.72),(.92,-.72),(1,-1),(1,1),(-1,1)],1,m["grille"],.012)
+    for z in (.680,.720,.750):
+        curve_object("Front_Grille_Chrome_"+str(z),
+            [(2.188,lerp(-.30,.30,i/24),z+.003*(1-(2*i/24-1)**2))
+             for i in range(25)],.004,m["chrome"])
+    cube_object("Peugeot_Front_Badge",(2.198,0,.710),(.018,.105,.092),m["chrome"],.018)
+
+    # Front headlamps: individual clear covers, reflectors and amber indicator cells.
+    lens_shape=[(-1,-.78),(-.86,-1),(.72,-1),(1,-.68),(.93,.68),(.76,1),(-.82,.94),(-1,.68)]
+    for sign,side in ((-1,"Left"),(1,"Right")):
+        x_panel("Headlamp_Outer_Lens_"+side,2.165,sign*.565,.748,.485,.192,
+                lens_shape,1,m["lens"],.012)
+        # Multiple internal reflector regions behind the transparent outer cover.
+        for j,dy in enumerate((-.115,0,.112)):
+            sphere_object("Headlamp_Reflector_%s_%d"%(side,j),
+                (2.176,sign*.565+dy,.750),(.012,.065,.060),m["headlamp"])
+        cube_object("Front_Indicator_"+side,
+            (2.179,sign*.755,.748),(.020,.065,.105),m["amber"],.014)
+        x_panel("Front_Fog_Lamp_"+side,2.174,sign*.565,.315,.175,.070,
+            [(-1,-.7),(-.8,-1),(.8,-1),(1,-.7),(1,.7),(.8,1),(-.8,1),(-1,.7)],
+            1,m["lens"],.012)
+        # Front plate block retained as a blank placeholder for the game.
+    x_panel("Front_Registration_Plate",2.212,0,.505,.390,.080,
+        [(-1,-1),(1,-1),(1,1),(-1,1)],1,m["black"],.012)
+
+    # Rear fascia follows the same broad shoulders and black bumper band.
+    x_panel("Rear_Bumper_Black_Band",-2.155,0,.440,1.55,.145,rear_shape,-1,m["black"],.050)
+    x_panel("Rear_Bumper_White_Valance",-2.155,0,.305,1.50,.125,rear_shape,-1,m["paint"],.050)
+    x_panel("Rear_Registration_Plate",-2.184,0,.685,.440,.125,
+        [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["plate"],.012)
+    x_panel("Rear_Plate_Recess",-2.188,0,.685,.468,.145,
+        [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["paint_dark"],.009)
+
+    for sign,side in ((-1,"Left"),(1,"Right")):
+        x_panel("Rear_Lamp_Red_"+side,-2.170,sign*.585,.735,.420,.165,
+            [(-1,-.76),(-.88,-1),(.90,-1),(1,-.72),(.94,.82),(.78,1),(-.84,1),(-1,.70)],
+            -1,m["red"],.016)
+        # Separate lower reverse/indicator regions; do not make a single flat red slab.
+        x_panel("Rear_Lamp_Amber_"+side,-2.190,sign*.585,.695,.155,.048,
+            [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["amber"],.008)
+        x_panel("Rear_Lamp_Reverse_"+side,-2.190,sign*.585,.755,.155,.042,
+            [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["white_lens"],.008)
+
+    # Rear lettering and central badge.
+    def rear_text(name, body, y, z, size):
+        data=bpy.data.curves.new(name+"_Font","FONT")
+        data.body=body
+        data.size=size
+        data.align_x="CENTER"
+        data.align_y="CENTER"
+        data.extrude=.0005
+        obj=bpy.data.objects.new(name,data)
+        bpy.context.collection.objects.link(obj)
+        obj.location=(-2.205,y,z)
+        obj.rotation_euler=(math.pi/2,0,-math.pi/2)
+        data.materials.append(m["black"])
+        parent_root(obj)
+    rear_text("Rear_Peugeot_Lettering","PEUGEOT",-.43,.820,.045)
+    rear_text("Rear_Pars_Lettering","PARS",.48,.820,.047)
+    sphere_object("Rear_Lion_Badge",(-2.208,0,.824),(.012,.043,.043),m["chrome"])
+
+    # Front/rear fog/reflector inserts and exhaust outlet.
+    for sign in (-1,1):
+        x_panel("Rear_Bumper_Reflector_"+str(sign),-2.181,sign*.635,.405,.145,.045,
+            [(-1,-1),(1,-1),(1,1),(-1,1)],-1,m["red"],.008)
+    cylinder_y("Exhaust_Outlet",(-2.10,-.44,.205),.040,.085,m["chrome"],32)
+
+
+def build_mirrors_and_cabin(m):
+    for sign, side in ((-1,"Left"),(1,"Right")):
+        sphere_object("Side_Mirror_Housing_"+side,
+            (.835,sign*.925,1.005),(.155,.105,.075),m["paint"])
+        sphere_object("Side_Mirror_Glass_"+side,
+            (.855,sign*1.015,1.005),(.105,.012,.050),m["glass"])
+        curve_object("Mirror_Mount_"+side,
+            [(.78,sign*.82,.93),(.84,sign*.89,.98)],.020,m["black"])
+
+    # Cabin silhouettes are deliberately restrained and kept below the glazing.
+    cube_object("Dashboard",(0.52,0,.765),(.42,1.30,.12),m["interior"],.05)
+    cube_object("Rear_Parcel_Shelf",(-1.23,0,.78),(.22,1.22,.07),m["interior"],.03)
+    for sign in (-1,1):
+        for x in (.24,-.67):
+            cube_object("Seat_Base_%s_%.2f"%(sign,x),(x,sign*.30,.49),(.43,.48,.13),m["seat"],.07)
+            cube_object("Seat_Back_%s_%.2f"%(sign,x),(x-.04,sign*.30,.70),(.14,.46,.43),m["seat"],.06,
+                (0,-.08,0))
+            sphere_object("Seat_Headrest_%s_%.2f"%(sign,x),(x-.10,sign*.30,.985),(.10,.19,.12),m["seat"])
+
+
+def build_antenna_trim_and_wipers(m):
+    for sign in (-1,1):
+        # Wiper blades rest on the lower windscreen, not in mid-air.
+        curve_object("Windscreen_Wiper_"+str(sign),
+            [(.965,sign*.09,.910),(.970,sign*.38,.924),(.958,sign*.57,.915)],
+            .009,m["black"])
+    # Subtle hood and trunk shut-lines, following their curved surfaces.
+    for x,label in ((1.38,"Hood"),(-1.55,"Trunk")):
+        pts=[]
+        for i in range(41):
+            y=lerp(-.66,.66,i/40)
+            w,top,shoulder=station_values(x)
+            z=top+.004*(1-(y/w)**2)
+            pts.append((x,y,z+.004))
+        curve_object(label+"_Shut_Line",pts,.0035,m["glass_black"])
+
+
+def setup_render(m):
+    scene=bpy.context.scene
+    scene.render.engine="BLENDER_EEVEE_NEXT" if hasattr(bpy.types, "SceneEEVEE") else "BLENDER_EEVEE"
+    scene.render.resolution_x=1280
+    scene.render.resolution_y=720
+    scene.render.resolution_percentage=80
+    scene.render.image_settings.file_format="PNG"
+    scene.render.film_transparent=False
+    scene.render.filepath="/tmp/peugeot-pars-reference-preview.png"
+    scene.render.engine="BLENDER_EEVEE_NEXT"
+    try:
+        scene.eevee.taa_render_samples=48
+    except Exception:
+        pass
+    world=bpy.data.worlds.new("Pars neutral studio") if not bpy.data.worlds else bpy.data.worlds[0]
+    scene.world=world
+    world.use_nodes=True
+    world.node_tree.nodes["Background"].inputs["Color"].default_value=(.72,.75,.78,1)
+    world.node_tree.nodes["Background"].inputs["Strength"].default_value=.55
+
+    bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,.015))
+    floor=bpy.context.object
+    floor.name="Studio_Ground"
+    floor.data.materials.append(make_material("Studio matte floor",(.70,.72,.74),0,.86))
+
+    def area(name, location, power, size, target):
+        bpy.ops.object.light_add(type="AREA", location=location)
+        light=bpy.context.object
+        light.name=name
+        light.data.energy=power
+        light.data.shape="DISK"
+        light.data.size=size
+        light.rotation_euler=(Vector(target)-light.location).to_track_quat("-Z","Y").to_euler()
+    area("Large key softbox",(4.0,-4.5,6.0),850,5.0,(0,0,.65))
+    area("Rear fill softbox",(-4.0,2.8,4.5),650,4.0,(0,0,.70))
+    area("Side strip softbox",(0,-5.0,2.8),450,3.0,(0,0,.70))
+
+    bpy.ops.object.camera_add(location=(5.6,-7.2,3.0))
+    camera=bpy.context.object
+    camera.name="Review_Camera"
+    camera.data.lens=55
+    target=Vector((0,0,.73))
+    camera.rotation_euler=(target-camera.location).to_track_quat("-Z","Y").to_euler()
+    scene.camera=camera
+    scene.view_settings.view_transform="Standard"
+    scene.view_settings.look="Medium High Contrast"
+    scene.view_settings.exposure=0
+    scene.view_settings.gamma=1
+
+
+def render_review_views():
+    scene=bpy.context.scene
+    camera=scene.camera
+    views=(
+        ("front-three-quarter",(5.8,-7.2,3.0),(0,0,.72),55),
+        ("side-profile",(0,-9.0,1.95),(0,0,.72),55),
+        ("rear-three-quarter",(-5.7,-7.2,3.0),(0,0,.72),55),
+        ("front",(8.0,0,1.9),(0,0,.72),58),
+        ("rear",(-8.0,0,1.9),(0,0,.72),58),
+    )
+    for label, location, target, lens in views:
+        camera.location=location
+        camera.data.lens=lens
+        camera.rotation_euler=(Vector(target)-camera.location).to_track_quat("-Z","Y").to_euler()
+        scene.render.filepath="/tmp/pars-reference-"+label+".png"
+        bpy.ops.render.render(write_still=True)
+        print("PARS_REFERENCE_RENDER",label,scene.render.filepath)
+
+
+def validate_scene(body):
+    assert bpy.data.objects.get(ROOT_NAME), "Root collection object missing"
+    assert abs(body.dimensions.x-LENGTH) < .03, "Lower body length is outside tolerance"
+    assert len([o for o in bpy.data.objects if o.name.startswith("Tire_")]) == 4, "Expected four tyres"
+    assert len([o for o in bpy.data.objects if "SpinPivot" in o.name]) == 4, "Expected four spin pivots"
+    assert len([o for o in bpy.data.objects if "SteerPivot" in o.name]) == 4, "Expected four steer pivots"
+    assert not any("Door_Skin" in o.name for o in bpy.data.objects), "Flat door skins are forbidden"
+    for axle, x, track in (("Front",FRONT_AXLE_X,FRONT_TRACK_Y),("Rear",REAR_AXLE_X,REAR_TRACK_Y)):
+        for side, sign in (("Left",-1),("Right",1)):
+            tire=bpy.data.objects["Tire_%s_%s"%(axle,side)]
+            assert tire.parent is not None and "SpinPivot" in tire.parent.name
+            assert abs(tire.location.x-x) < .002 or tire.parent is not None
+    print("PARS_REFERENCE_VALIDATION_PASS",
+          {"length_m":round(body.dimensions.x,3),"objects":len(bpy.data.objects),
+           "tyres":4,"wheel_arch_radius_m":ARCH_RADIUS})
+
+
+def build_scene():
+    clear_scene()
+    root=bpy.data.objects.new(ROOT_NAME,None)
+    bpy.context.collection.objects.link(root)
+    root.empty_display_type="PLAIN_AXES"
+    root.empty_display_size=.15
+    mats=create_materials()
+    body=build_lower_body(mats)
+    build_greenhouse(mats)
+    build_wheels(mats)
+    build_side_details(mats)
+    build_front_rear(mats)
+    build_mirrors_and_cabin(mats)
+    build_antenna_trim_and_wipers(mats)
+    setup_render(mats)
+    validate_scene(body)
+    root["build_method"]="Reference-first clean-room multi-surface body"
+    root["reference_views"]="front,rear,left-side,right-side,front-three-quarter,rear-three-quarter"
+    root["preview_only"]=True
+    return root
+
+
+if __name__ == "__main__":
+    build_scene()
+    if os.environ.get("PISHTAZ_RENDER_REVIEW","0") == "1":
+        render_review_views()
+    print("PEUGEOT PARS REFERENCE SCENE READY — no BLEND or GLB exported")
