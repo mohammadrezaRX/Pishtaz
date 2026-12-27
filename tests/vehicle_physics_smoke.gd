@@ -288,6 +288,27 @@ func _run_vehicle_test() -> void:
 		quit(1)
 		return
 	vehicle.call("set_touch_input", 0.0, 0.0, 0.0)
+	# Let the steering rack return to centre before measuring straight-line coast-down.
+	for i in range(90):
+		await physics_frame
+	var coast_forward := -vehicle.global_transform.basis.z.normalized()
+	vehicle.linear_velocity = coast_forward * (1.0 / 3.6)
+	vehicle.angular_velocity = Vector3.ZERO
+	var physics_system: Object = vehicle.get("_physics_system")
+	var wheel_states: Array = physics_system.get("_wheels")
+	for wheel_state in wheel_states:
+		var wheel_forward: Vector3 = (-vehicle.global_transform.basis.z).rotated(
+			vehicle.global_transform.basis.y,
+			-float(wheel_state.get("steer_angle"))
+		).normalized()
+		var wheel_normal: Vector3 = wheel_state.get("contact_normal").normalized()
+		wheel_forward = (wheel_forward - wheel_normal * wheel_forward.dot(wheel_normal)).normalized()
+		var contact_position: Vector3 = wheel_state.get("contact_position")
+		var point_velocity: Vector3 = vehicle.get_velocity_at_local_position(vehicle.to_local(contact_position))
+		var longitudinal_speed := point_velocity.dot(wheel_forward)
+		wheel_state.set("angular_velocity", longitudinal_speed / config.wheel_radius)
+		wheel_state.set("filtered_slip_ratio", 0.0)
+		wheel_state.set("filtered_slip_angle", 0.0)
 	# A correctly coupled tyre rolling-resistance torque should settle this crawl naturally.
 	for i in range(180):
 		await physics_frame
@@ -296,12 +317,14 @@ func _run_vehicle_test() -> void:
 		var coast_data: Dictionary = vehicle.call("get_physics_debug_data")
 		var wheel_diagnostics: Array[String] = []
 		for wheel_data: Dictionary in coast_data.get("wheels", []):
-			wheel_diagnostics.append("W%d omega=%.3f Fx=%.1f drive=%.1f slip=%.4f" % [
+			wheel_diagnostics.append("W%d vx=%.3f omega=%.3f Fx=%.1f drive=%.1f slip=%.4f filtered=%.4f" % [
 				int(wheel_data.get("index", 0)) + 1,
+				float(wheel_data.get("longitudinal_speed", 0.0)),
 				float(wheel_data.get("angular_velocity", 0.0)),
 				float(wheel_data.get("longitudinal_force", 0.0)),
 				float(wheel_data.get("drive_torque", 0.0)),
-				float(wheel_data.get("slip_ratio", 0.0))
+				float(wheel_data.get("slip_ratio", 0.0)),
+				float(wheel_data.get("filtered_slip_ratio", 0.0))
 			])
 		push_error("Vehicle test failed: tyre rolling resistance did not settle a 1 km/h crawl within three seconds (%.2f km/h); engine_torque=%.1f clutch=%.3f idle_assist=%s wheels=%s." % [
 			crawl_coast_speed_kmh,
