@@ -195,59 +195,107 @@ def lerp(a, b, t):
 
 
 def station_values(x):
+    """Non-uniform cubic-Hermite interpolation through measured body stations."""
     if x <= STATIONS[0][0]:
         return STATIONS[0][1:]
     if x >= STATIONS[-1][0]:
         return STATIONS[-1][1:]
-    for left, right in zip(STATIONS, STATIONS[1:]):
-        if left[0] <= x <= right[0]:
-            t = (x - left[0]) / (right[0] - left[0])
-            # Smoothstep removes hard width changes between the measured stations.
-            t = t * t * (3 - 2 * t)
-            return tuple(lerp(left[i], right[i], t) for i in range(1, 4))
+    for k in range(len(STATIONS)-1):
+        p0, p1 = STATIONS[k], STATIONS[k+1]
+        if p0[0] <= x <= p1[0]:
+            dx = p1[0]-p0[0]
+            t = (x-p0[0])/dx
+            t2, t3 = t*t, t*t*t
+            h00, h10 = 2*t3-3*t2+1, t3-2*t2+t
+            h01, h11 = -2*t3+3*t2, t3-t2
+            values=[]
+            for col in range(1,4):
+                if k == 0:
+                    m0=(STATIONS[1][col]-STATIONS[0][col])/(STATIONS[1][0]-STATIONS[0][0])
+                else:
+                    m0=(STATIONS[k+1][col]-STATIONS[k-1][col])/(STATIONS[k+1][0]-STATIONS[k-1][0])
+                if k+1 == len(STATIONS)-1:
+                    m1=(STATIONS[-1][col]-STATIONS[-2][col])/(STATIONS[-1][0]-STATIONS[-2][0])
+                else:
+                    m1=(STATIONS[k+2][col]-STATIONS[k][col])/(STATIONS[k+2][0]-STATIONS[k][0])
+                values.append(h00*p0[col]+h10*dx*m0+h01*p1[col]+h11*dx*m1)
+            return tuple(values)
     return STATIONS[-1][1:]
+
+
+def catmull_rom(points, steps=7, closed=False):
+    """Sample a C1-continuous Catmull-Rom spline through 2D/3D control points."""
+    pts=[tuple(float(v) for v in p) for p in points]
+    if len(pts)<2:
+        return pts
+    out=[]
+    segment_count=len(pts) if closed else len(pts)-1
+    for i in range(segment_count):
+        if closed:
+            p0,p1,p2,p3=pts[(i-1)%len(pts)],pts[i],pts[(i+1)%len(pts)],pts[(i+2)%len(pts)]
+        else:
+            p0=pts[max(0,i-1)]
+            p1,p2=pts[i],pts[i+1]
+            p3=pts[min(len(pts)-1,i+2)]
+        for j in range(steps):
+            t=j/steps
+            t2,t3=t*t,t*t*t
+            row=[]
+            for d in range(len(p1)):
+                row.append(.5*((2*p1[d])+(-p0[d]+p2[d])*t+
+                    (2*p0[d]-5*p1[d]+4*p2[d]-p3[d])*t2+
+                    (-p0[d]+3*p1[d]-3*p2[d]+p3[d])*t3))
+            out.append(tuple(row))
+    if not closed:
+        out.append(pts[-1])
+    return out
+
+
+def body_cross_profile(width, top_z, shoulder_z):
+    """Smooth half-section from roof crown over shoulder and down to the sill."""
+    controls=[
+        (0.0,top_z+.002),
+        (.34*width,top_z+.004),
+        (.66*width,top_z+.001),
+        (.84*width,top_z-.010),
+        (.945*width,top_z-.034),
+        (.988*width,lerp(top_z-.034,shoulder_z,.58)),
+        (width,shoulder_z),
+        (.994*width,.665),
+        (.972*width,.505),
+        (.915*width,.335),
+        (.745*width,.225),
+        (0.0,.180),
+    ]
+    samples=catmull_rom(controls,steps=7)
+    return [(max(0.0,min(width,y)),max(.18,min(top_z+.006,z))) for y,z in samples]
 
 
 def side_surface_y(x, z, sign, offset=0.0):
     width, top_z, shoulder_z = station_values(x)
-    profile = [
-        (.18, .70 * width), (.28, .91 * width), (.47, .965 * width),
-        (.65, .990 * width), (shoulder_z, width),
-        (max(shoulder_z + .001, top_z - .02), .91 * width),
-        (top_z, .91 * width)
-    ]
+    profile=body_cross_profile(width,top_z,shoulder_z)
     if z > top_z:
-        t = min(1.0, max(0.0, (z - top_z) / max(1.305 - top_z, 1e-6)))
-        y = lerp(.91 * width, .625, t)
-    elif z <= profile[0][0]:
-        y = profile[0][1]
-    elif z >= profile[-1][0]:
-        y = profile[-1][1]
+        t=min(1.0,max(0.0,(z-top_z)/max(1.345-top_z,1e-6)))
+        y=lerp(.88*width,.625,t)
+    elif z <= .18:
+        y=0.0
     else:
-        y = profile[-1][1]
-        for (za, ya), (zb, yb) in zip(profile, profile[1:]):
-            if za <= z <= zb:
-                y = lerp(ya, yb, (z - za) / max(zb - za, 1e-6))
+        y=profile[-1][0]
+        for (ya,za),(yb,zb) in zip(profile,profile[1:]):
+            if za >= z >= zb:
+                t=(za-z)/max(za-zb,1e-6)
+                y=lerp(ya,yb,t)
                 break
-    return sign * (y + offset)
+    return sign*(y+offset)
 
 
 def make_body_section(x):
     width, top_z, shoulder_z = station_values(x)
-    # A rolled shoulder and inward-tapered sill, not a flat rectangular door slab.
-    right = [
-        (0.0, top_z),
-        (.58 * width, top_z + .003),
-        (.91 * width, top_z - .008),
-        (width, shoulder_z),
-        (.993 * width, .650),
-        (.965 * width, .475),
-        (.920 * width, .285),
-        (.700 * width, .205),
-        (0.0, .180),
-    ]
-    return [(x, y, z) for y, z in right] + [
-        (x, -y, z) for y, z in reversed(right[1:-1])
+    # Densely sampled compound curve: crowned hood/deck, rolled shoulders,
+    # convex door sides and a tucked-under sill.
+    right=body_cross_profile(width,top_z,shoulder_z)
+    return [(x,y,z) for y,z in right] + [
+        (x,-y,z) for y,z in reversed(right[1:-1])
     ]
 
 
@@ -345,12 +393,79 @@ def side_window_seal(name, points_xz, sign, mat):
     for edge in range(4):
         a=points_xz[edge]
         b=points_xz[(edge+1)%4]
-        for i in range(16):
-            t=i/16
+        for i in range(20):
+            t=i/20
             x=lerp(a[0],b[0],t)
             z=lerp(a[1],b[1],t)
-            points.append((x,side_surface_y(x,z,sign,.017),z))
-    return curve_object(name,points,.006,mat,True)
+            points.append((x,side_surface_y(x,z,sign,.020),z))
+    return curve_object(name,points,.005,mat,True)
+
+
+def pillar_surface(name, points_xz, sign, width, mat):
+    """Pressed pillar strip with rounded thickness, not a cylinder-like tube."""
+    path_points=catmull_rom(points_xz,steps=32)
+    verts=[]
+    across=5
+    if len(path_points)<2:
+        return None
+    dx=path_points[-1][0]-path_points[0][0]
+    dz=path_points[-1][1]-path_points[0][1]
+    length=max(math.hypot(dx,dz),1e-6)
+    nx,nz=dz/length,-dx/length
+    for x,z in path_points:
+        for j in range(across):
+            lateral=(j/(across-1)-.5)*width
+            xx=x+nx*lateral
+            zz=z+nz*lateral
+            yy=side_surface_y(xx,zz,sign,.016)
+            verts.append((xx,yy,zz))
+    faces=[]
+    for i in range(len(path_points)-1):
+        for j in range(across-1):
+            a=i*across+j
+            faces.append((a,a+1,a+across+1,a+across))
+    obj=mesh_object(name,verts,faces,mat,True)
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm,faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    solid=obj.modifiers.new("Pressed pillar thickness","SOLIDIFY")
+    solid.thickness=.008
+    bevel=obj.modifiers.new("Rounded pillar edge","BEVEL")
+    bevel.width=.004
+    bevel.segments=3
+    return obj
+
+
+def build_roof_surface(m):
+    """Sculpted roof: arched longitudinal profile and transverse crown."""
+    nx,ny=48,20
+    verts,faces=[],[]
+    for i in range(nx+1):
+        u=i/nx
+        x=lerp(-.91,.43,u)
+        half_width=.615+.012*math.sin(math.pi*u)
+        base_z=1.367-.014*u+.006*math.sin(math.pi*u)
+        for j in range(ny+1):
+            v=-1+2*j/ny
+            crown=.016*(1-v*v)
+            shoulder_roll=.004*(abs(v)**4)
+            z=base_z+crown-shoulder_roll
+            y=half_width*v
+            verts.append((x,y,z))
+    stride=ny+1
+    for i in range(nx):
+        for j in range(ny):
+            a=i*stride+j
+            faces.append((a,a+1,a+stride+1,a+stride))
+    obj=mesh_object("Roof_Outer_Skin",verts,faces,m["paint"],True)
+    solid=obj.modifiers.new("Roof panel gauge","SOLIDIFY")
+    solid.thickness=.012
+    sub=obj.modifiers.new("Roof crown smoothing","SUBSURF")
+    sub.levels=1
+    sub.render_levels=1
+    return obj
 
 
 def x_panel(name, x, center_y, center_z, width, height, shape, sign,
@@ -401,10 +516,8 @@ def curved_patch(name, corners, mat, nx=24, ny=12, crown=.012, thickness=.004):
 
 
 def build_greenhouse(m):
-    # The roof, windscreen, backlight, and pillars form one coherent 405/Pars cabin.
-    curved_patch("Roof_Outer_Skin",
-        ((.43,-.625,1.345),(.43,.625,1.345),(-.91,.625,1.385),(-.91,-.625,1.385)),
-        m["paint"], 36, 16, .018, .012)
+    # Sculpted roof mesh replaces the old flat four-corner roof slab.
+    build_roof_surface(m)
 
     curved_patch("Front_Windshield",
         ((.963,-.665,.895),(.963,.665,.895),(.435,.605,1.335),(.435,-.605,1.335)),
@@ -424,15 +537,10 @@ def build_greenhouse(m):
         side_window_seal("Front_Door_Glass_Seal_"+str(sign),front_window,sign,m["glass_black"])
         side_window_seal("Rear_Door_Glass_Seal_"+str(sign),rear_window,sign,m["glass_black"])
 
-        # Pressed white pillars; black seals are distinct thin curves.
-        for label, pts, radius, mat in (
-            ("A", ((.970,.875),(.435,1.345)), .016, m["paint"]),
-            ("C", ((-1.315,.875),(-.905,1.345)), .017, m["paint"]),
-            ("B", ((-.345,.890),(-.345,1.345)), .012, m["black"]),
-        ):
-            curve_object(label + "_Pillar_" + str(sign),
-                [(x, side_surface_y(x,z,sign,.012), z) for x,z in pts],
-                radius, mat)
+        # A/C pillars are pressed painted strips; B pillar is a narrow black insert.
+        pillar_surface("A_Pillar_"+str(sign),((.970,.875),(.435,1.345)),sign,.052,m["paint"])
+        pillar_surface("C_Pillar_"+str(sign),((-1.315,.875),(-.905,1.345)),sign,.055,m["paint"])
+        pillar_surface("B_Pillar_"+str(sign),((-.345,.890),(-.345,1.345)),sign,.034,m["black"])
 
         # Window base and roof seals, door glass divisions.
         curve_object("Window_Belt_Seal_" + str(sign),
@@ -528,6 +636,18 @@ def build_wheels(m):
 
 def build_side_details(m):
     for sign in (-1,1):
+        # Shoulder and lower door creases are embossed into the curved body side.
+        shoulder=[]
+        lower=[]
+        for i in range(81):
+            x=lerp(-1.82,1.82,i/80)
+            z1=.665+.008*math.cos(x*1.35)
+            z2=.315+.006*math.cos(x*1.10)
+            shoulder.append((x,side_surface_y(x,z1,sign,.006),z1))
+            lower.append((x,side_surface_y(x,z2,sign,.004),z2))
+        curve_object("Shoulder_Character_Line_"+str(sign),shoulder,.0035,m["paint_dark"])
+        curve_object("Lower_Door_Character_Line_"+str(sign),lower,.0025,m["paint_dark"])
+
         # Continuous black body-side moulding follows the curved door surface.
         moulding = []
         for i in range(61):
@@ -662,10 +782,10 @@ def build_front_rear(m):
 
 def build_mirrors_and_cabin(m):
     for sign, side in ((-1,"Left"),(1,"Right")):
-        cube_object("Side_Mirror_Housing_"+side,
-            (.835,sign*.925,1.005),(.165,.115,.078),m["paint"],.032)
-        cube_object("Side_Mirror_Glass_"+side,
-            (.846,sign*1.001,1.005),(.118,.014,.052),m["glass"],.018)
+        sphere_object("Side_Mirror_Housing_"+side,
+            (.835,sign*.925,1.005),(.095,.105,.065),m["paint"],)
+        sphere_object("Side_Mirror_Glass_"+side,
+            (.846,sign*1.015,1.005),(.067,.013,.043),m["glass"])
         curve_object("Mirror_Mount_"+side,
             [(.78,sign*.82,.93),(.84,sign*.89,.98)],.020,m["black"])
 
