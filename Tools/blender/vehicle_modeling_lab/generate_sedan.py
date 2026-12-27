@@ -29,16 +29,16 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "0.9.0"
+GENERATOR_VERSION = "1.0.0"
 
 CFG = {
-    "length": 4.65,
-    "width": 1.82,
-    "height": 1.48,
-    "wheelbase": 2.72,
-    "track": 1.54,
-    "wheel_radius": 0.345,
-    "wheel_width": 0.225,
+    "length": 4.498,
+    "width": 1.704,
+    "height": 1.410,
+    "wheelbase": 2.669,
+    "track": 1.450,
+    "wheel_radius": 0.298,
+    "wheel_width": 0.185,
     "subdivision": 1,
     "body_color": (0.055, 0.20, 0.34, 1.0),
     "render_samples": 64,
@@ -404,6 +404,11 @@ def grid_surface(name, rows, collection, mat, thickness=0.012):
     if thickness:
         solid = obj.modifiers.new("Panel return thickness", "SOLIDIFY")
         solid.thickness = thickness
+    bevel = obj.modifiers.new("Rounded exterior perimeter", "BEVEL")
+    bevel.limit_method = "ANGLE"
+    bevel.angle_limit = math.radians(32)
+    bevel.width = 0.018
+    bevel.segments = 4
     for poly in mesh.polygons:
         poly.use_smooth = True
     return obj
@@ -480,6 +485,18 @@ def side_surface_point(bvh, side, y, z, offset=0.004):
     """Return a point offset along the actual surface normal, not a world X guess."""
     point, normal = side_surface_hit(bvh, side, y, z)
     return tuple(point + normal * offset)
+
+
+def front_surface_point(bvh, x, z, offset=0.006):
+    """Sample the front fascia and offset the point toward the vehicle front (-Y)."""
+    point, _normal = body_surface_hit(bvh, (x, -3.0, z), (0.0, 1.0, 0.0), 6.0)
+    return tuple(point + Vector((0.0, -offset, 0.0)))
+
+
+def rear_surface_point(bvh, x, z, offset=0.006):
+    """Sample the rear fascia and offset the point toward the vehicle rear (+Y)."""
+    point, _normal = body_surface_hit(bvh, (x, 3.0, z), (0.0, -1.0, 0.0), 6.0)
+    return tuple(point + Vector((0.0, offset, 0.0)))
 
 
 def add_wheel(side, axle_name, y, center_x, center_z, cfg, wheel_col,
@@ -657,7 +674,7 @@ def build_vehicle():
     roof_z = H * 0.965
     roof_front_y, roof_rear_y = -WB * 0.24, WB * 0.24
     cabin_base_front, cabin_base_rear = -WB * 0.43, WB * 0.43
-    roof_x = W * 0.315
+    roof_x = W * 0.345
     window_bottom_z = belt_z * 0.975
 
     root = bpy.data.collections.new("PISHTAZ | Original Procedural Sedan")
@@ -708,20 +725,20 @@ def build_vehicle():
     # The lower shell has realistic front/rear taper and a lower roofline beneath the cabin.
     front_axle, rear_axle = -WB / 2, WB / 2
     station_data = [
-        (-L * 0.500, 0.70, body_bottom + 0.07, belt_z * 0.77, belt_z * 0.90, hood_z * 0.93, 0.0),
-        (-L * 0.465, 0.80, body_bottom + 0.02, belt_z * 0.79, belt_z * 0.94, hood_z * 0.97, 0.0),
-        (-L * 0.405, 0.91, body_bottom, belt_z * 0.80, belt_z * 0.97, hood_z * 1.00, 0.0),
-        (front_axle - 0.21, 0.93, body_bottom, belt_z * 0.80, belt_z * 0.98, belt_z * 1.005, 0.0),
-        (front_axle + 0.08, 0.94, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 0.0),
+        (-L * 0.500, 0.86, body_bottom + 0.07, belt_z * 0.77, belt_z * 0.90, hood_z * 0.93, 0.0),
+        (-L * 0.465, 0.91, body_bottom + 0.02, belt_z * 0.79, belt_z * 0.94, hood_z * 0.97, 0.0),
+        (-L * 0.405, 0.97, body_bottom, belt_z * 0.80, belt_z * 0.97, hood_z * 1.00, 0.0),
+        (front_axle - 0.21, 0.985, body_bottom, belt_z * 0.80, belt_z * 0.98, belt_z * 1.005, 0.0),
+        (front_axle + 0.08, 0.995, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 0.0),
         (-0.78, 0.945, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 0.55),
         (-0.65, 0.945, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 1.0),
         (0.0, 0.945, body_bottom, belt_z * 0.81, belt_z * 0.99, belt_z * 1.01, 1.0),
         (0.65, 0.935, body_bottom, belt_z * 0.80, belt_z * 0.98, belt_z * 1.00, 1.0),
         (0.78, 0.92, body_bottom + 0.01, belt_z * 0.79, belt_z * 0.96, belt_z * 0.99, 0.55),
-        (rear_axle + 0.21, 0.91, body_bottom + 0.01, belt_z * 0.79, belt_z * 0.96, belt_z * 0.99, 0.0),
-        (L * 0.405, 0.86, body_bottom + 0.04, belt_z * 0.77, belt_z * 0.92, belt_z * 0.97, 0.0),
-        (L * 0.465, 0.77, body_bottom + 0.07, belt_z * 0.75, belt_z * 0.88, belt_z * 0.93, 0.0),
-        (L * 0.500, 0.66, body_bottom + 0.11, belt_z * 0.73, belt_z * 0.84, hood_z * 0.89, 0.0),
+        (rear_axle + 0.21, 0.99, body_bottom + 0.01, belt_z * 0.79, belt_z * 0.96, belt_z * 0.99, 0.0),
+        (L * 0.405, 0.96, body_bottom + 0.04, belt_z * 0.77, belt_z * 0.92, belt_z * 0.97, 0.0),
+        (L * 0.465, 0.90, body_bottom + 0.07, belt_z * 0.75, belt_z * 0.88, belt_z * 0.93, 0.0),
+        (L * 0.500, 0.84, body_bottom + 0.11, belt_z * 0.73, belt_z * 0.84, hood_z * 0.89, 0.0),
     ]
     station_data.sort(key=lambda entry: entry[0])
     sections = []
@@ -978,20 +995,43 @@ def build_vehicle():
     cylinder_part("BADGE | Front emblem", (0, front_y - 0.055, 0.755),
                   0.035, 0.014, detail_col, alloy, "Y", 32)
     # Fascia inserts overlap the front cap slightly so no lamp/grille floats away from the shell.
-    cube_part("GRILLE | Main intake surround", (0, front_y - 0.020, 0.755),
-              (W * 0.36, 0.045, 0.18), detail_col, black, 0.050)
+    grille_x = W * 0.17
+    grille_corners = [
+        front_surface_point(body_side_bvh, -grille_x, 0.690, 0.012),
+        front_surface_point(body_side_bvh,  grille_x, 0.690, 0.012),
+        front_surface_point(body_side_bvh,  grille_x, 0.820, 0.012),
+        front_surface_point(body_side_bvh, -grille_x, 0.820, 0.012),
+    ]
+    curved_quad_panel("GRILLE | Sculpted main intake", grille_corners,
+                      detail_col, black, 0.018, 1, -0.010)
     for i in range(5):
-        cube_part("GRILLE | Horizontal slat " + str(i),
-                  (0, front_y - 0.047, 0.69 + i * 0.029),
-                  (W * 0.31, 0.014, 0.008), detail_col, alloy, 0.004)
+        z = 0.704 + i * 0.024
+        slat_points = [
+            front_surface_point(body_side_bvh, -grille_x * 0.91, z, 0.031),
+            front_surface_point(body_side_bvh, 0.0, z + 0.004, 0.031),
+            front_surface_point(body_side_bvh, grille_x * 0.91, z, 0.031),
+        ]
+        curve_line("GRILLE | Horizontal fitted slat " + str(i),
+                   slat_points, detail_col, alloy, 0.006)
     for side in (-1, 1):
-        lamp_x = side * W * 0.245
-        cube_part("HEADLAMP | Main lens " + str(side),
-                  (lamp_x, front_y - 0.018, 0.84),
-                  (W * 0.17, 0.060, 0.125), detail_col, lamp, 0.058)
-        cube_part("HEADLAMP | Inner projector " + str(side),
-                  (lamp_x, front_y - 0.052, 0.84),
-                  (0.055, 0.014, 0.065), detail_col, black, 0.026)
+        lamp_inner, lamp_outer = sorted((side * W * 0.12, side * W * 0.39))
+        headlamp_corners = [
+            front_surface_point(body_side_bvh, lamp_inner, 0.735, 0.010),
+            front_surface_point(body_side_bvh, lamp_outer, 0.735, 0.010),
+            front_surface_point(body_side_bvh, lamp_outer, 0.835, 0.010),
+            front_surface_point(body_side_bvh, lamp_inner, 0.835, 0.010),
+        ]
+        curved_quad_panel("HEADLAMP | Fitted sculpted lens " + str(side),
+                          headlamp_corners, detail_col, lamp, 0.014, 1, -0.012)
+        for projector_x in (lamp_inner + (lamp_outer-lamp_inner)*0.28,
+                            lamp_inner + (lamp_outer-lamp_inner)*0.72):
+            projector_points = [
+                front_surface_point(body_side_bvh, projector_x - 0.026, 0.775, 0.026),
+                front_surface_point(body_side_bvh, projector_x, 0.790, 0.026),
+                front_surface_point(body_side_bvh, projector_x + 0.026, 0.775, 0.026),
+            ]
+            curve_line("HEADLAMP | Internal projector " + str(side) + "_" + str(projector_x),
+                       projector_points, detail_col, black, 0.012)
         cube_part("FOG_LAMP | " + str(side),
                   (side * W * 0.30, front_y - 0.022, 0.55),
                   (0.105, 0.05, 0.05), detail_col, lamp, 0.022)
@@ -1002,31 +1042,40 @@ def build_vehicle():
     cube_part("PLATE | Rear registration", (0, rear_y + 0.093, 0.55),
               (0.34, 0.022, 0.09), detail_col, plate_mat, 0.012)
     for side in (-1, 1):
-        tail_x = side * W * 0.255
-        cube_part("TAIL_LAMP | Outer housing " + str(side),
-                  (tail_x, rear_y + 0.018, 0.72),
-                  (W * 0.155, 0.060, 0.105), detail_col, red, 0.046)
-        cube_part("TAIL_LAMP | Clear strip " + str(side),
-                  (tail_x, rear_y + 0.052, 0.72),
-                  (W * 0.105, 0.014, 0.020), detail_col, lamp, 0.008)
+        tail_inner, tail_outer = sorted((side * W * 0.15, side * W * 0.38))
+        tail_corners = [
+            rear_surface_point(body_side_bvh, tail_inner, 0.625, 0.010),
+            rear_surface_point(body_side_bvh, tail_outer, 0.625, 0.010),
+            rear_surface_point(body_side_bvh, tail_outer, 0.775, 0.010),
+            rear_surface_point(body_side_bvh, tail_inner, 0.775, 0.010),
+        ]
+        curved_quad_panel("TAIL_LAMP | Wraparound fitted lens " + str(side),
+                          tail_corners, detail_col, red, 0.014, 1, 0.012)
+        tail_strip = [
+            rear_surface_point(body_side_bvh, tail_inner + 0.025, 0.748, 0.026),
+            rear_surface_point(body_side_bvh, (tail_inner + tail_outer) * 0.5, 0.748, 0.026),
+            rear_surface_point(body_side_bvh, tail_outer - 0.025, 0.748, 0.026),
+        ]
+        curve_line("TAIL_LAMP | Clear upper strip " + str(side), tail_strip,
+                   detail_col, lamp, 0.010)
         cylinder_part("EXHAUST | Tail pipe " + str(side),
                       (side * W * 0.28, rear_y + 0.055, 0.34),
                       0.040, 0.10, detail_col, alloy, "Y", 32)
         mirror_y = cabin_base_front + 0.02
         mirror_base = side_surface_point(body_side_bvh, side, mirror_y, window_bottom_z + 0.015, 0.006)
-        mirror_center = (mirror_base[0] + side * 0.070, mirror_y, window_bottom_z + 0.205)
+        mirror_center = (mirror_base[0] + side * 0.045, mirror_y, window_bottom_z + 0.115)
         mirror_mount = [
             mirror_base,
-            (mirror_base[0] + side * 0.035, mirror_y, window_bottom_z + 0.105),
+            (mirror_base[0] + side * 0.025, mirror_y, window_bottom_z + 0.060),
             (mirror_center[0], mirror_y, mirror_center[2] - 0.035),
         ]
         curve_line("MIRROR | Mount arm " + str(side), mirror_mount,
                    detail_col, black, 0.014)
         cube_part("MIRROR | Housing " + str(side),
-                  mirror_center, (0.11, 0.15, 0.085), detail_col, paint, 0.042)
+                  mirror_center, (0.12, 0.14, 0.075), detail_col, paint, 0.042)
         cube_part("MIRROR | Glass " + str(side),
-                  (mirror_center[0] + side * 0.058, mirror_y, mirror_center[2]),
-                  (0.010, 0.112, 0.052), detail_col, windshield_glass, 0.014)
+                  (mirror_center[0] + side * 0.062, mirror_y, mirror_center[2]),
+                  (0.008, 0.102, 0.050), detail_col, windshield_glass, 0.014)
 
         # Door seams and lower rocker trim are visible, shallow and deliberately restrained.
         # Door lower corners stop before the swept wheel-arch cutouts.
@@ -1068,6 +1117,12 @@ def build_vehicle():
         ]
         curve_line("ROCKER | Side sill " + str(side),
                    rocker_points, detail_col, black, 0.024)
+        side_molding = [
+            side_surface_point(body_side_bvh, side, y, 0.675, 0.014)
+            for y in (-1.12, -0.82, -0.42, 0.00, 0.42, 0.82, 1.12)
+        ]
+        curve_line("TRIM | Pars continuous black side molding " + str(side),
+                   side_molding, detail_col, black, 0.018)
 
     # Interior components are placed below the glass line, not hidden inside a solid cabin.
     cube_part("INTERIOR | Floor pan", (0, 0.02, floor_z + 0.025),
