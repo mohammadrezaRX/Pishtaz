@@ -14,7 +14,7 @@ import os
 import bpy
 from mathutils import Vector
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]  # repository root
 OUT_DIR = ROOT / "Workspace" / "VehicleModeling" / "Output"
 BLEND_OUT = Path(os.environ.get(
     "PISHTAZ_CAR_OUTPUT",
@@ -137,6 +137,10 @@ def cube_part(name, location, scale, collection, mat, bevel=0.04):
         mod = obj.modifiers.new("Soft manufactured edges", "BEVEL")
         mod.width = bevel
         mod.segments = 3
+        # Blender 4.0's Weighted Normal modifier requires Auto Smooth.
+        if hasattr(obj.data, "use_auto_smooth"):
+            obj.data.use_auto_smooth = True
+            obj.data.auto_smooth_angle = math.radians(30)
         obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
     return obj
 
@@ -155,6 +159,9 @@ def cylinder_part(name, location, radius, depth, collection, mat, axis_x=False, 
     bevel = obj.modifiers.new("Edge chamfer", "BEVEL")
     bevel.width = min(0.018, radius * 0.08)
     bevel.segments = 2
+    if hasattr(obj.data, "use_auto_smooth"):
+        obj.data.use_auto_smooth = True
+        obj.data.auto_smooth_angle = math.radians(30)
     obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
     return obj
 
