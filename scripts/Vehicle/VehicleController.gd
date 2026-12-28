@@ -13,7 +13,7 @@ var _shift_up_was_pressed := false
 var _shift_down_was_pressed := false
 var _wheel_visual_pivots: Array[Node3D] = []
 var _wheel_visual_tilts: Array[Node3D] = []
-var _wheel_visual_meshes: Array = []
+var _wheel_visual_spins: Array[Node3D] = []
 var _wheel_visual_sync_usec := 0
 var _active_joypad_id: int = -1
 
@@ -149,10 +149,9 @@ func _sync_wheel_visuals() -> void:
 		pivot.position = Vector3(mount.x + geometry.y, mount.y - values.x, mount.z)
 		pivot.rotation.y = -values.y
 		tilt.rotation.z = geometry.x
-		var spin := values.z
-		for mesh in _wheel_visual_meshes[i]:
-			if is_instance_valid(mesh):
-				mesh.rotation = Vector3(spin, 0.0, PI * 0.5)
+		var spin_pivot := _wheel_visual_spins[i]
+		if is_instance_valid(spin_pivot):
+			spin_pivot.rotation.x = values.z
 
 func _cache_wheel_visual_nodes() -> void:
 	var geometry := get_node_or_null("PlayerCarGeometry") as Node3D
@@ -161,18 +160,26 @@ func _cache_wheel_visual_nodes() -> void:
 	var labels := ["FL", "FR", "RL", "RR"]
 	_wheel_visual_pivots.clear()
 	_wheel_visual_tilts.clear()
-	_wheel_visual_meshes.clear()
+	_wheel_visual_spins.clear()
 	for label in labels:
 		var pivot := geometry.get_node_or_null("Wheel_" + label) as Node3D
 		_wheel_visual_pivots.append(pivot)
 		var tilt: Node3D = null
-		var meshes: Array[MeshInstance3D] = []
+		var spin_pivot: Node3D = null
 		if pivot != null:
 			tilt = pivot.get_node_or_null("WheelTilt") as Node3D
 		_wheel_visual_tilts.append(tilt)
 		if tilt != null:
-			for mesh_name in ["TireMesh", "RimMesh", "WheelHub"]:
-				var mesh := tilt.get_node_or_null(mesh_name) as MeshInstance3D
-				if mesh != null:
-					meshes.append(mesh)
-		_wheel_visual_meshes.append(meshes)
+			spin_pivot = tilt.get_node_or_null("WheelSpin") as Node3D
+			if spin_pivot == null:
+				spin_pivot = Node3D.new()
+				spin_pivot.name = "WheelSpin"
+				tilt.add_child(spin_pivot)
+				for mesh_name in ["TireMesh", "RimMesh", "WheelHub"]:
+					var mesh := tilt.get_node_or_null(mesh_name) as MeshInstance3D
+					if mesh != null:
+						var saved_transform := mesh.transform
+						tilt.remove_child(mesh)
+						spin_pivot.add_child(mesh)
+						mesh.transform = saved_transform
+		_wheel_visual_spins.append(spin_pivot)
