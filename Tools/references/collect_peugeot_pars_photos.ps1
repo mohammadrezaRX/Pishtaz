@@ -126,33 +126,52 @@ foreach ($candidate in $config.candidates) {
     $fileName = ("{0:D2}_{1}{2}" -f $counter, $safeStem, $extension.ToLowerInvariant())
     $destination = Join-Path $bucketPath $fileName
 
+    # Wikimedia's thumbnail CDN is separate from the upload host. Prefer it,
+    # then fall back to the API-provided URL and original file URL.
+    $downloadCandidates = [System.Collections.Generic.List[string]]::new()
+    if ($downloadUrl -match "^https://upload\\.wikimedia\\.org/") {
+        $downloadCandidates.Add(($downloadUrl -replace "^https://upload\\.wikimedia\\.org/", "https://thumb.wikimedia.org/"))
+    }
+    $downloadCandidates.Add($downloadUrl)
+    $originalUrl = [string]$image.url
+    if (-not [string]::IsNullOrWhiteSpace($originalUrl) -and -not $downloadCandidates.Contains($originalUrl)) {
+        $downloadCandidates.Add($originalUrl)
+    }
+
     $downloadSucceeded = $false
     $downloadError = ""
-    for ($attempt = 1; $attempt -le 5; $attempt++) {
-        try {
-            Invoke-WebRequest -Uri $downloadUrl -OutFile $destination -Headers $headers -Method Get -TimeoutSec 120
-            $file = Get-Item -LiteralPath $destination
-            if ($file.Length -lt 1000) { throw "Downloaded file is unexpectedly small ($($file.Length) bytes)." }
-            $downloadSucceeded = $true
-            break
-        }
-        catch {
-            $downloadError = $_.Exception.Message
-            if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Force }
-            if ($downloadError -match "429|Too many requests") {
-                $waitSeconds = [Math]::Min(90, 12 * $attempt)
-                Write-Warning ("Wikimedia throttled {0}; retry {1}/5 in {2}s." -f $title, $attempt, $waitSeconds)
-                Start-Sleep -Seconds $waitSeconds
-            } else {
+    foreach ($candidateUrl in $downloadCandidates) {
+        for ($attempt = 1; $attempt -le 2; $attempt++) {
+            try {
+                Invoke-WebRequest -Uri $candidateUrl -OutFile $destination -Headers $headers -Method Get -TimeoutSec 90
+                $file = Get-Item -LiteralPath $destination
+                if ($file.Length -lt 1000) { throw "Downloaded file is unexpectedly small ($($file.Length) bytes)." }
+                $signature = [IO.File]::ReadAllBytes($destination)
+                $isJpeg = $signature.Length -ge 3 -and $signature[0] -eq 0xFF -and $signature[1] -eq 0xD8 -and $signature[2] -eq 0xFF
+                $isPng = $signature.Length -ge 8 -and $signature[0] -eq 0x89 -and $signature[1] -eq 0x50 -and $signature[2] -eq 0x4E -and $signature[3] -eq 0x47
+                $isWebp = $signature.Length -ge 12 -and [Text.Encoding]::ASCII.GetString($signature,0,4) -eq "RIFF" -and [Text.Encoding]::ASCII.GetString($signature,8,4) -eq "WEBP"
+                if (-not ($isJpeg -or $isPng -or $isWebp)) { throw "Response is not a recognized JPEG, PNG or WebP image." }
+                $downloadSucceeded = $true
                 break
             }
+            catch {
+                $downloadError = $_.Exception.Message
+                if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Force }
+                if ($downloadError -match "429|Too many requests" -and $attempt -eq 1) {
+                    Write-Warning ("CDN throttled {0}; brief retry on the same host." -f $title)
+                    Start-Sleep -Seconds 5
+                } else {
+                    break
+                }
+            }
         }
+        if ($downloadSucceeded) { break }
     }
     if (-not $downloadSucceeded) {
-        $skipped.Add([pscustomobject]@{ title=$title; reason=("Download failed after retries: " + $downloadError) })
+        $skipped.Add([pscustomobject]@{ title=$title; reason=("All Wikimedia image hosts failed: " + $downloadError) })
         continue
     }
-    Start-Sleep -Seconds 8
+    Start-Sleep -Milliseconds 750
 
     $artist = Get-TextValue $meta "Artist"
     $credit = Get-TextValue $meta "Credit"
