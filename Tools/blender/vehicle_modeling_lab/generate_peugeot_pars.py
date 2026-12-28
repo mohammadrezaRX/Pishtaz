@@ -1313,7 +1313,7 @@ def build_vehicle():
                    (rail_x,y+cushion_depth*0.40,cushion_z-0.075)],
                   interior_col,cabin_mats["metal"],float(FSEAT["rail_radius"]))
     for side in (-1,1):
-        upholstery_seat("Front " + str(side),side*float(FSEAT["center_x"]),
+        upholstery_seat("Front " + str(side),side*float(FSEAT["center_spacing"])*0.5,
                         float(FSEAT["seat_y"]),FSEAT,False)
 
     # Rear bench is a single three-place cushion/backrest with three separate
