@@ -22,7 +22,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "3.0.0"
+GENERATOR_VERSION = "3.1.0"
 
 P = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
 D = P["dimensions"]
@@ -496,7 +496,7 @@ def add_studio(scene, studio_col):
         "RearThreeQuarter": ((-5.7, 7.0, 3.2), 6.5, (0.0, 0.0, 0.78)),
         # Dedicated cabin review camera: the driver cockpit and centre stack are
         # framed separately so the interior is reviewable without an exterior crop.
-        "Cabin": ((0.72, 0.30, 1.24), 1.92, (-0.12, -0.98, 1.015)),
+        "Cabin": ((0.54, 0.20, 1.075), 1.72, (0.02, -0.72, 0.99)),
     }
     cameras = {}
     for key, (location, scale, target) in specs.items():
