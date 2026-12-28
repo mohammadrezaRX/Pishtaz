@@ -178,6 +178,7 @@ func _simulate_vehicle(delta: float) -> void:
 		wheel.abs_active = false
 		wheel.tcs_active = false
 		wheel.esc_active = esc_brakes[wheel.index] > 0.0
+		wheel.esc_brake_torque = esc_brakes[wheel.index]
 		var brake_split := _brakes.get_wheel_brake_torques(
 			_brake_input, _handbrake_state, wheel.index, config
 		)
@@ -228,7 +229,19 @@ func _simulate_vehicle(delta: float) -> void:
 		var wheel_surface_speed := wheel.angular_velocity * config.wheel_radius
 		var slip_denominator := maxf(maxf(absf(vx), absf(wheel_surface_speed)), config.tire_slip_reference_speed)
 		wheel.slip_ratio = clampf((wheel_surface_speed - vx) / slip_denominator, -3.0, 3.0)
-		wheel.slip_angle = clampf(atan2(vy, maxf(absf(vx), 1.0)), -1.2, 1.2)
+		# The tyre's lateral axis reverses when the wheel is rolling backwards.
+		# Without this sign correction, reverse motion produces a self-reinforcing
+		# lateral force instead of a force opposing the contact-patch slip.
+		var rolling_direction := signf(vx)
+		if absf(vx) < 0.15:
+			rolling_direction = signf(wheel.angular_velocity)
+		if is_zero_approx(rolling_direction):
+			rolling_direction = 1.0
+		wheel.slip_angle = clampf(
+			atan2(vy * rolling_direction, maxf(absf(vx), config.tire_slip_reference_speed)),
+			-1.2,
+			1.2
+		)
 
 		# Tyre carcass relaxation distance prevents instantaneous peak-force jumps.
 		var relaxation_speed := maxf(absf(vx), config.tire_slip_reference_speed)
@@ -264,15 +277,15 @@ func _simulate_vehicle(delta: float) -> void:
 			config,
 			wheel.surface_friction_scale
 		)
-		# At crawl speed, a full steady-state tyre force for a large slip angle can
-		# create an unrealistic pivot spin. Blend lateral response into the normal
-		# tyre model over a measured low-speed transition, based on chassis speed.
+		# At very low road speed the steady-state slip-angle model is not fully
+		# conditioned. Fade its lateral response smoothly through the calibrated
+		# crawl-speed range, while retaining the same contact-patch force path.
 		var low_speed_lateral_blend := smoothstep(
 			0.0,
 			maxf(config.tire_low_speed_lateral_transition_speed, 0.1),
-			_vehicle_speed
+			absf(vx)
 		)
-		var net_lateral_force := tire_force.y * low_speed_lateral_blend
+		var net_lateral_force := tire_force.y * rolling_direction * low_speed_lateral_blend
 		# Model tyre rolling resistance as a resisting wheel torque. Applying a
 		# separate chassis force as well creates a false positive tyre reaction
 		# that can spin the wheel back up and partially cancel the intended drag.
