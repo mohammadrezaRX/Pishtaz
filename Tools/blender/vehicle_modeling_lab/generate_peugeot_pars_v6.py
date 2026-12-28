@@ -238,7 +238,7 @@ def dense_stations():
 
 def body_ring(width_scale, bottom, belt, shoulder, deck, opening):
     """Rounded stamped cross-section with a rolled shoulder and crowned panels."""
-    half = WIDTH * 0.5 * min(width_scale, 1.0)
+    half = WIDTH * 0.5 * min(width_scale, 1.0) / 1.020
     left = [
         (-0.76*half, bottom),
         (-0.885*half, bottom + 0.022),
@@ -365,13 +365,13 @@ def create_roof(collection, paint):
     for j in range(rows):
         t = j/(rows-1)
         y = front + (rear-front)*t
-        end_taper = 0.84 + 0.16*(math.sin(math.pi*t)**0.65)
-        base_z = 1.337 + 0.030*math.sin(math.pi*t)
+        end_taper = 0.82 + 0.18*(math.sin(math.pi*t)**0.65)
+        base_z = 1.322 + 0.045*math.sin(math.pi*t)
         for i in range(across+1):
             u = -1.0 + 2.0*i/across
             x = u*half_width*end_taper
             crown = 0.043*(1-u*u)
-            edge_fall = 0.010*(abs(u)**3)
+            edge_fall = 0.003*(abs(u)**3)
             z = base_z + crown - edge_fall
             verts.append((x, y, z))
     for j in range(rows-1):
@@ -967,7 +967,7 @@ def build_vehicle():
                        sill, detail_col, mats["black"], .014)
 
     cameras = add_studio(scene, studio_col)
-    scene["vehicle_generator"] = "Pishtaz Peugeot Pars sculpted surface generator"
+    scene["vehicle_generator"] = "Pishtaz Peugeot Pars real-car geometry generator"
     scene["vehicle_generator_version"] = VERSION
     scene["vehicle_generator_version"] = VERSION
     scene["vehicle_front_axis"] = "-Y"
