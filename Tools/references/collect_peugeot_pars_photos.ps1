@@ -129,8 +129,8 @@ foreach ($candidate in $config.candidates) {
     # Wikimedia's thumbnail CDN is separate from the upload host. Prefer it,
     # then fall back to the API-provided URL and original file URL.
     $downloadCandidates = [System.Collections.Generic.List[string]]::new()
-    if ($downloadUrl -match "^https://upload\\.wikimedia\\.org/") {
-        $downloadCandidates.Add(($downloadUrl -replace "^https://upload\\.wikimedia\\.org/", "https://thumb.wikimedia.org/"))
+    if ($downloadUrl.StartsWith("https://upload.wikimedia.org/")) {
+        $downloadCandidates.Add($downloadUrl.Replace("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/"))
     }
     $downloadCandidates.Add($downloadUrl)
     $originalUrl = [string]$image.url
