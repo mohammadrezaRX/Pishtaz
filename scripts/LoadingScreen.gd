@@ -309,7 +309,7 @@ func _transition_to_game(game_scene: PackedScene) -> void:
 
 	var transition_layer := CanvasLayer.new()
 	transition_layer.name = "PishtazSceneTransition"
-	transition_layer.layer = 128
+	transition_layer.layer = 100
 	get_tree().root.add_child(transition_layer)
 
 	var fade_cover := ColorRect.new()
