@@ -23,7 +23,7 @@ var _accent_color: Color = DEFAULT_ACCENT_COLOR
 
 
 class CircularSpinner extends Control:
-	var accent_color: Color = DEFAULT_ACCENT_COLOR
+	var accent_color: Color = Color(0.28, 0.76, 0.96)
 	var _angle := 0.0
 
 	func _ready() -> void:
@@ -321,25 +321,24 @@ func _transition_to_game(game_scene: PackedScene) -> void:
 
 	var fade_to_black := transition_layer.create_tween()
 	fade_to_black.tween_property(fade_cover, "color:a", 1.0, 0.38).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await fade_to_black.finished
+	fade_to_black.finished.connect(_complete_scene_transition.bind(game_scene, transition_layer, fade_cover))
 
+
+func _complete_scene_transition(game_scene: PackedScene, transition_layer: CanvasLayer, fade_cover: ColorRect) -> void:
 	var change_error := get_tree().change_scene_to_packed(game_scene)
 	if change_error != OK:
 		var recover_tween := transition_layer.create_tween()
 		recover_tween.tween_property(fade_cover, "color:a", 0.0, 0.45)
-		await recover_tween.finished
-		transition_layer.queue_free()
+		recover_tween.finished.connect(transition_layer.queue_free)
 		_fail_loading("Could not open the main game scene (error %d)." % change_error)
 		return
 
-	# Keep the overlay alive above the new scene and reveal the game smoothly.
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# The CanvasLayer is attached to the SceneTree root, so its reveal tween survives scene replacement.
 	var reveal_game := transition_layer.create_tween()
+	reveal_game.tween_interval(0.12)
 	reveal_game.tween_property(fade_cover, "color:a", 0.0, 0.72).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	await reveal_game.finished
-	transition_layer.queue_free()
-	print("PISHTAZ_TRANSITION_COMPLETE")
+	reveal_game.finished.connect(transition_layer.queue_free)
+	print("PISHTAZ_TRANSITION_REVEAL_STARTED")
 
 
 func _fail_loading(message: String) -> void:
