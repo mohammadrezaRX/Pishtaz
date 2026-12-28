@@ -1,11 +1,11 @@
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$repoRoot = (Resolve-Path (Join-Path (Join-Path $PSScriptRoot "..") "..")).Path
 $configPath = Join-Path $PSScriptRoot "peugeot_pars_photo_candidates.json"
 $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
-$referenceRoot = Join-Path $repoRoot "Workspace\VehicleModeling\Reference"
+$referenceRoot = Join-Path $repoRoot "Workspace/VehicleModeling/Reference"
 $archivePath = Join-Path $referenceRoot "PeugeotPars_Photo_Reference_Archive.zip"
 $readmePath = Join-Path $referenceRoot "PeugeotPars_Photo_Reference_README.md"
 $manifestPath = Join-Path $referenceRoot "PeugeotPars_Photo_Reference_Manifest.json"
