@@ -80,6 +80,27 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: manual shift was rejected with clutch disengaged.")
 		return false
 
+	var direction_test := TRANSMISSION_SCRIPT.new()
+	direction_test.select_reverse(true, 4.0, 0.0, config)
+	if not direction_test.direction_change_pending or direction_test.reverse_selected:
+		push_error("Vehicle test failed: reverse engaged before the car stopped.")
+		return false
+	if direction_test.shift_up(config, 0.0):
+		push_error("Vehicle test failed: manual shifting was allowed during a direction change.")
+		return false
+	direction_test.select_reverse(true, 0.10, 0.0, config)
+	if direction_test.direction_change_pending or not direction_test.reverse_selected or direction_test.get_ratio(config) >= 0.0:
+		push_error("Vehicle test failed: reverse gear did not engage at standstill with a negative ratio.")
+		return false
+	direction_test.select_reverse(false, -2.0, 0.0, config)
+	if not direction_test.direction_change_pending or not direction_test.reverse_selected:
+		push_error("Vehicle test failed: forward gear engaged while the car was still rolling backward.")
+		return false
+	direction_test.select_reverse(false, 0.10, 0.0, config)
+	if direction_test.direction_change_pending or direction_test.reverse_selected or direction_test.get_ratio(config) <= 0.0:
+		push_error("Vehicle test failed: forward gear did not return after a complete stop.")
+		return false
+
 	var front_service := brakes.get_wheel_brake_torques(1.0, 0.0, 0, config)
 	var rear_service := brakes.get_wheel_brake_torques(1.0, 0.0, 2, config)
 	var front_handbrake := brakes.get_wheel_brake_torques(0.0, 1.0, 0, config)
@@ -348,6 +369,60 @@ func _run_vehicle_test() -> void:
 		quit(1)
 		return
 
+	# Exercise the complete FWD direction-change path: brake, engage reverse,
+	# drive backward, then brake again before restoring forward gear.
+	vehicle.set_physics_process(false)
+	var reverse_system: VehiclePhysics = vehicle.get("_physics_system")
+	var reverse_forward := -vehicle.global_transform.basis.z.normalized()
+	vehicle.linear_velocity = reverse_forward * 6.0
+	vehicle.angular_velocity = Vector3.ZERO
+	var reverse_wheels: Array = reverse_system.get("_wheels")
+	for wheel_state in reverse_wheels:
+		wheel_state.set("angular_velocity", 6.0 / config.wheel_radius)
+		wheel_state.set("filtered_slip_ratio", 0.0)
+		wheel_state.set("filtered_slip_angle", 0.0)
+	reverse_system.set_inputs(0.0, 0.70, 0.0, 0.0, true, 0.0)
+	for i in range(6):
+		await physics_frame
+	var direction_braking: Dictionary = vehicle.call("get_physics_debug_data")
+	if not bool(direction_braking.get("direction_change_pending", false)) or int(direction_braking.get("gear", 0)) == -1:
+		push_error("Vehicle test failed: reverse shift did not wait for the forward-moving vehicle to stop.")
+		quit(1)
+		return
+	var braking_wheels: Array = direction_braking.get("wheels", [])
+	if braking_wheels.size() != 4 or float(braking_wheels[0].get("service_brake_torque", 0.0)) <= 0.0:
+		push_error("Vehicle test failed: direction change did not apply service braking.")
+		quit(1)
+		return
+
+	for i in range(210):
+		await physics_frame
+	var reverse_drive: Dictionary = vehicle.call("get_physics_debug_data")
+	var reverse_speed := float(reverse_drive.get("signed_speed_mps", 0.0))
+	var reverse_drive_wheels: Array = reverse_drive.get("wheels", [])
+	if int(reverse_drive.get("gear", 0)) != -1 or reverse_speed > -0.5:
+		push_error("Vehicle test failed: reverse throttle did not propel the car backward (gear=%s signed_speed=%.2f)." % [str(reverse_drive.get("gear")), reverse_speed])
+		quit(1)
+		return
+	if float(reverse_drive_wheels[0].get("drive_torque", 0.0)) >= 0.0 or float(reverse_drive_wheels[1].get("drive_torque", 0.0)) >= 0.0:
+		push_error("Vehicle test failed: reverse FWD torque was not sent to the front axle with a negative sign.")
+		quit(1)
+		return
+	if absf(float(reverse_drive_wheels[2].get("drive_torque", 0.0))) > 0.01 or absf(float(reverse_drive_wheels[3].get("drive_torque", 0.0))) > 0.01:
+		push_error("Vehicle test failed: reverse torque leaked to the undriven rear axle.")
+		quit(1)
+		return
+
+	reverse_system.set_inputs(0.0, 0.65, 0.0, 0.0, false, 0.0)
+	for i in range(210):
+		await physics_frame
+	var forward_drive: Dictionary = vehicle.call("get_physics_debug_data")
+	if int(forward_drive.get("gear", 0)) != 1 or float(forward_drive.get("signed_speed_mps", 0.0)) < 0.5:
+		push_error("Vehicle test failed: forward drive did not resume after braking to a stop from reverse.")
+		quit(1)
+		return
+
+	print("VEHICLE_DIRECTION_CHANGE_PASS forward_stop=verified reverse_FWD_torque=verified reverse_to_forward_stop=verified")
 	print("VEHICLE_PHYSICS_TEST_PASS grounded=%d weight=%.0fN static_F/R=%.0f/%.0fN accel_F/R=%.0f/%.0fN brake_speed=%.1fkmh" % [
 		grounded, total_load, static_front, static_rear,
 		accel_front, accel_rear, stopped_speed
