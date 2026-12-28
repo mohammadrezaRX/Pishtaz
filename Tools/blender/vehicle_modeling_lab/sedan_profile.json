@@ -45,7 +45,7 @@
         "bottom": 0.35,
         "belt": 0.79,
         "shoulder": 0.865,
-        "deck": 0.915,
+        "deck": 0.93,
         "cabin_open": 0
       },
       {
@@ -54,7 +54,7 @@
         "bottom": 0.31,
         "belt": 0.825,
         "shoulder": 0.905,
-        "deck": 0.95,
+        "deck": 0.98,
         "cabin_open": 0
       },
       {
@@ -63,7 +63,7 @@
         "bottom": 0.292,
         "belt": 0.85,
         "shoulder": 0.93,
-        "deck": 0.965,
+        "deck": 1.005,
         "cabin_open": 0
       },
       {
@@ -72,7 +72,7 @@
         "bottom": 0.292,
         "belt": 0.858,
         "shoulder": 0.938,
-        "deck": 0.97,
+        "deck": 1.02,
         "cabin_open": 0
       },
       {
@@ -81,7 +81,7 @@
         "bottom": 0.292,
         "belt": 0.858,
         "shoulder": 0.935,
-        "deck": 0.96,
+        "deck": 1.015,
         "cabin_open": 0
       },
       {
@@ -90,7 +90,7 @@
         "bottom": 0.292,
         "belt": 0.855,
         "shoulder": 0.925,
-        "deck": 0.935,
+        "deck": 0.98,
         "cabin_open": 0.55
       },
       {
@@ -154,7 +154,7 @@
         "belt": 0.83,
         "shoulder": 0.89,
         "deck": 0.9,
-        "cabin_open": 0.55
+        "cabin_open": 0.9
       },
       {
         "u": 0.775,
@@ -162,8 +162,8 @@
         "bottom": 0.292,
         "belt": 0.835,
         "shoulder": 0.9,
-        "deck": 0.925,
-        "cabin_open": 0
+        "deck": 0.965,
+        "cabin_open": 0.4
       },
       {
         "u": 0.815,
@@ -171,7 +171,7 @@
         "bottom": 0.292,
         "belt": 0.85,
         "shoulder": 0.92,
-        "deck": 0.945,
+        "deck": 0.985,
         "cabin_open": 0
       },
       {
@@ -180,7 +180,7 @@
         "bottom": 0.3,
         "belt": 0.845,
         "shoulder": 0.915,
-        "deck": 0.935,
+        "deck": 0.965,
         "cabin_open": 0
       },
       {
@@ -189,7 +189,7 @@
         "bottom": 0.335,
         "belt": 0.81,
         "shoulder": 0.88,
-        "deck": 0.905,
+        "deck": 0.925,
         "cabin_open": 0
       },
       {
@@ -198,7 +198,7 @@
         "bottom": 0.38,
         "belt": 0.77,
         "shoulder": 0.835,
-        "deck": 0.875,
+        "deck": 0.88,
         "cabin_open": 0
       },
       {
@@ -225,20 +225,20 @@
     }
   },
   "cabin": {
-    "roof_front_y": -0.615,
-    "roof_rear_y": 0.605,
-    "front_glass_base_y": -1.035,
-    "rear_glass_base_y": 1.045,
-    "roof_half_width": 0.69,
+    "roof_front_y": -0.34,
+    "roof_rear_y": 0.82,
+    "front_glass_base_y": -0.86,
+    "rear_glass_base_y": 1.24,
+    "roof_half_width": 0.675,
     "roof_z": 1.344,
-    "roof_crown": 0.043,
+    "roof_crown": 0.046,
     "roof_edge_drop": 0.01,
     "window_bottom_z": 0.872,
-    "front_door_b_pillar_y": 0.02,
-    "rear_door_c_pillar_y": 0.635,
+    "front_door_b_pillar_y": 0.18,
+    "rear_door_c_pillar_y": 0.82,
     "pillar_width_a": 0.03,
-    "pillar_width_b": 0.034,
-    "pillar_width_c": 0.032,
+    "pillar_width_b": 0.032,
+    "pillar_width_c": 0.034,
     "glass_bulge": 0.013,
     "windshield_bulge": 0.018,
     "rear_glass_bulge": 0.015,
