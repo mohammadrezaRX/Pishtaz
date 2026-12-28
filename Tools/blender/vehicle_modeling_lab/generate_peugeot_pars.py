@@ -856,11 +856,21 @@ def build_vehicle():
         z0 = glass_bottom-0.025
         for door_idx, a, b in ((1, y0, yb), (2, yb+0.035, y1)):
             for edge_y, suffix in ((a, "front"), (b, "rear")):
-                pts = [side_point(bvh, side, edge_y, z, 0.006)
-                       for z in (z0, 0.70, 0.48, 0.42)]
+                pts = []
+                for z in (z0, 0.70, 0.48, 0.42):
+                    # Door edges bend around the stamped wheel openings instead of
+                    # drawing a seam through empty wheel-arch space.
+                    y_adj = edge_y
+                    if z < 0.60 and edge_y < -0.9:
+                        y_adj += 0.205
+                    elif z < 0.60 and edge_y > 0.9:
+                        y_adj -= 0.155
+                    pts.append(side_point(bvh, side, y_adj, z, 0.006))
                 curve("PANEL_GAP | Door " + str(door_idx) + " " + suffix + " " + str(side),
                       pts, detail_col, mats["black"], float(SD["line_radius"]))
-            lower = [side_point(bvh, side, a+0.08+(b-a)*t, 0.415, 0.006)
+            lower_start = max(a+0.08, FRONT_AXLE+arch_radius+0.025) if door_idx == 1 else a+0.08
+            lower_end = min(b-0.08, REAR_AXLE-arch_radius-0.025) if door_idx == 2 else b-0.08
+            lower = [side_point(bvh, side, lower_start+(lower_end-lower_start)*t, 0.415, 0.006)
                      for t in (0.0, 0.25, 0.50, 0.75, 1.0)]
             curve("PANEL_GAP | Door " + str(door_idx) + " lower " + str(side),
                   lower, detail_col, mats["black"], float(SD["line_radius"]))
@@ -873,7 +883,7 @@ def build_vehicle():
         curve("BODY_LINE | Side shoulder crease " + str(side),
               shoulder, detail_col, mats["paint"], 0.0045)
         molding = [side_point(bvh, side, y, float(SD["side_molding_z"]), 0.008)
-                   for y in (-1.28, -0.88, -0.44, 0.0, 0.44, 0.88, 1.28)]
+                   for y in (-1.84, -1.15, -0.55, 0.0, 0.55, 1.15, 1.84)]
         curve("TRIM | Black Pars side moulding " + str(side),
               molding, detail_col, mats["black"], float(SD["molding_radius"]))
         rocker = [side_point(bvh, side, y, float(SD["rocker_z"]), 0.010)
