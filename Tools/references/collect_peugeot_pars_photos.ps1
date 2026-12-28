@@ -49,7 +49,7 @@ function Get-WikimediaPages([string]$url) {
 }
 
 $categoryEncoded = [Uri]::EscapeDataString([string]$config.category)
-$categoryUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$categoryEncoded&gcmtype=file&gcmlimit=500&prop=imageinfo&iiprop=url%7Cextmetadata&format=json"
+$categoryUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$categoryEncoded&gcmtype=file&gcmlimit=500&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&format=json"
 $pages = @{}
 foreach ($page in (Get-WikimediaPages $categoryUrl)) {
     if ($null -ne $page.title) { $pages[[string]$page.title] = $page }
@@ -58,7 +58,7 @@ foreach ($page in (Get-WikimediaPages $categoryUrl)) {
 $extraTitles = @($config.candidates | Where-Object { $_.group -eq "Peugeot 405 platform reference only" } | ForEach-Object { $_.title })
 if ($extraTitles.Count -gt 0) {
     $titlesEncoded = [Uri]::EscapeDataString(($extraTitles -join "|"))
-    $extraUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$titlesEncoded&prop=imageinfo&iiprop=url%7Cextmetadata&format=json"
+    $extraUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$titlesEncoded&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&format=json"
     foreach ($page in (Get-WikimediaPages $extraUrl)) {
         if ($null -ne $page.title) { $pages[[string]$page.title] = $page }
     }
