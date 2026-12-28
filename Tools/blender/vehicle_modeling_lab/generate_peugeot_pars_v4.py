@@ -55,8 +55,8 @@ STATIONS = [
     (0.175, 1.000, .292, .850, .946, .941, 0.00),
     (0.220, .995, .292, .852, .945, .941, 0.00),
     (0.250, .988, .292, .850, .940, .936, .25),
-    (0.270, .984, .292, .848, .936, .928, 1.00),
-    (0.315, .978, .292, .846, .931, .925, 1.00),
+    (0.270, .984, .292, .848, .936, .928, 0.00),
+    (0.315, .978, .292, .846, .931, .925, .25),
     (0.380, .972, .292, .843, .925, .920, 1.00),
     (0.460, .966, .292, .840, .920, .916, 1.00),
     (0.540, .962, .292, .838, .918, .914, 1.00),
@@ -325,8 +325,8 @@ def create_body_shell(collection, paint):
         bpy.ops.object.modifier_apply(modifier=sub.name)
     body.select_set(False)
     body["surface_method"] = "Dense longitudinal loft + Catmull-Clark"
-    body["bonnet_length_m"] = 1.31
-    body["boot_lid_length_m"] = 0.88
+    body["bonnet_length_m"] = 1.13
+    body["boot_lid_length_m"] = 0.79
     return body
 
 
@@ -380,7 +380,7 @@ def create_roof(collection, paint):
         y = front + (rear-front) * t
         for i in range(across + 1):
             x = -1.0 + 2.0*i/across
-            z = 1.344*height_factor + crown*(1-x*x) - .010*abs(x)**3
+            z = 1.367*height_factor + crown*(1-x*x) - .010*abs(x)**3
             verts.append((x*half_width*width_factor, y, z))
     for r in range(len(rows)-1):
         for c in range(across):
@@ -564,9 +564,9 @@ def add_glazing(bvh, cabin_col, detail_col, mats):
         lower_b = side_point(bvh, side, 0.020, lower_z, 0.006)
         lower_c = side_point(bvh, side, 0.635, lower_z, 0.006)
         lower_d = side_point(bvh, side, 1.045, lower_z, 0.006)
-        upper_a = (side*roof_half*.965, roof_front, 1.319)
-        upper_b = (side*roof_half*.995, 0.020, 1.338)
-        upper_c = (side*roof_half*.965, roof_rear, 1.319)
+        upper_a = (side*roof_half*.82, roof_front, 1.319)
+        upper_b = (side*roof_half*.995, 0.020, 1.361)
+        upper_c = (side*roof_half*.82, roof_rear, 1.319)
         front_window = [lower_a, lower_b, upper_b, upper_a]
         rear_window = [lower_b, lower_c, upper_c, upper_b]
         make_patch("GLASS | Front door curved side pane " + str(side),
@@ -600,10 +600,10 @@ def add_glazing(bvh, cabin_col, detail_col, mats):
     fr = side_point(bvh, 1, -1.035, lower_z, 0.006)
     rl = side_point(bvh, -1, 1.045, lower_z, 0.006)
     rr = side_point(bvh, 1, 1.045, lower_z, 0.006)
-    top_fl = (-roof_half*.965, roof_front-.018, 1.319)
-    top_fr = ( roof_half*.965, roof_front-.018, 1.319)
-    top_rl = (-roof_half*.965, roof_rear+.018, 1.319)
-    top_rr = ( roof_half*.965, roof_rear+.018, 1.319)
+    top_fl = (-roof_half*.82, roof_front-.018, 1.319)
+    top_fr = ( roof_half*.82, roof_front-.018, 1.319)
+    top_rl = (-roof_half*.82, roof_rear+.018, 1.319)
+    top_rr = ( roof_half*.82, roof_rear+.018, 1.319)
     make_patch("GLASS | Deep curved front windshield",
                [fl, fr, top_fr, top_fl], cabin_col, mats["glass"],
                1, -0.018, 30, 18, 0.008)
@@ -625,8 +625,8 @@ def add_glazing(bvh, cabin_col, detail_col, mats):
 def add_bonnet_and_boot_lines(bvh, detail_col, mats):
     # Explicitly unequal panel spans: long bonnet / shorter boot lid.
     hood_front = Y_FRONT + 0.085
-    hood_rear = -0.835
-    boot_front = 1.205
+    hood_rear = -1.035
+    boot_front = 1.350
     boot_rear = Y_REAR - 0.105
     samples = [(-.68 + 1.36*i/40) for i in range(41)]
     for y, label in ((hood_front, "Bonnet front shutline"),
@@ -933,8 +933,8 @@ def build_vehicle():
     scene["vehicle_front_axis"] = "-Y"
     scene["vehicle_rear_axis"] = "+Y"
     scene["body_surface_method"] = "Dense longitudinal loft with Catmull-Clark smoothing"
-    scene["bonnet_length_m"] = 1.31
-    scene["boot_lid_length_m"] = .88
+    scene["bonnet_length_m"] = 1.13
+    scene["boot_lid_length_m"] = .79
     scene["vehicle_profile"] = "Peugeot Pars / 405-derived saloon"
 
     # Longitudinal dimensional checks against the Pars owner's manual.
