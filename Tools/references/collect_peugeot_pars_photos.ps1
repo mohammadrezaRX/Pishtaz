@@ -126,17 +126,33 @@ foreach ($candidate in $config.candidates) {
     $fileName = ("{0:D2}_{1}{2}" -f $counter, $safeStem, $extension.ToLowerInvariant())
     $destination = Join-Path $bucketPath $fileName
 
-    try {
-        Invoke-WebRequest -Uri $downloadUrl -OutFile $destination -Headers $headers -Method Get -TimeoutSec 120
-        $file = Get-Item -LiteralPath $destination
-        if ($file.Length -lt 1000) { throw "Downloaded file is unexpectedly small ($($file.Length) bytes)." }
-        Start-Sleep -Milliseconds 1600
+    $downloadSucceeded = $false
+    $downloadError = ""
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            Invoke-WebRequest -Uri $downloadUrl -OutFile $destination -Headers $headers -Method Get -TimeoutSec 120
+            $file = Get-Item -LiteralPath $destination
+            if ($file.Length -lt 1000) { throw "Downloaded file is unexpectedly small ($($file.Length) bytes)." }
+            $downloadSucceeded = $true
+            break
+        }
+        catch {
+            $downloadError = $_.Exception.Message
+            if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Force }
+            if ($downloadError -match "429|Too many requests") {
+                $waitSeconds = [Math]::Min(90, 12 * $attempt)
+                Write-Warning ("Wikimedia throttled {0}; retry {1}/5 in {2}s." -f $title, $attempt, $waitSeconds)
+                Start-Sleep -Seconds $waitSeconds
+            } else {
+                break
+            }
+        }
     }
-    catch {
-        if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Force }
-        $skipped.Add([pscustomobject]@{ title=$title; reason=("Download failed: " + $_.Exception.Message) })
+    if (-not $downloadSucceeded) {
+        $skipped.Add([pscustomobject]@{ title=$title; reason=("Download failed after retries: " + $downloadError) })
         continue
     }
+    Start-Sleep -Seconds 8
 
     $artist = Get-TextValue $meta "Artist"
     $credit = Get-TextValue $meta "Credit"
