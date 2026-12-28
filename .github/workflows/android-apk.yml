@@ -10,6 +10,7 @@ on:
       - engineering/overhaul-foundation-2026-12-25
       - fix/asphalt-texture-tiling-2026-12-27
       - fix/vehicle-handling-grass-2026-12-27
+      - fix/force-based-vehicle-physics-2026-12-28
     paths:
       - "project.godot"
       - "scenes/**"
@@ -153,6 +154,17 @@ jobs:
           "$GODOT_BIN" --headless --path . --script res://tests/vehicle_physics_smoke.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-physics-test.log"
           if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/vehicle-physics-test.log"; then
             echo "::error::Vehicle physics acceptance test reported errors."
+            exit 1
+          fi
+
+      - name: Validate wheel step-contact probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --script res://tests/wheel_step_probe_smoke.gd 2>&1 | tee "$RUNNER_TEMP/wheel-step-test.log"
+          grep -q "WHEEL_STEP_PROBE_PASS" "$RUNNER_TEMP/wheel-step-test.log" || { echo "::error::Wheel step-contact probe acceptance test did not pass."; exit 1; }
+          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/wheel-step-test.log"; then
+            echo "::error::Wheel step-contact probe reported errors."
             exit 1
           fi
 
