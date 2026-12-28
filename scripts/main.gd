@@ -9,6 +9,10 @@ var speed_label: Label
 var debug_label: Label
 var debug_panel: PanelContainer
 var debug_toggle_button: Button
+var asphalt_tile_slider: HSlider
+var grass_tile_slider: HSlider
+var asphalt_tile_value: Label
+var grass_tile_value: Label
 var _debug_visible := false
 var _debug_key_was_pressed := false
 var grass_material: StandardMaterial3D
@@ -213,8 +217,12 @@ func _build_environment() -> void:
 	add_child(sunlight)
 
 func _prepare_materials() -> void:
-	grass_material = _load_pbr_material("Grass001", "Grass001", Vector2(125.0, 125.0))
-	asphalt_material = _load_pbr_material("Asphalt033", "Asphalt033", Vector2(22.0, ROAD_LENGTH))
+	# Reduce high-frequency ground detail while preserving the original PBR maps.
+	grass_material = _load_pbr_material("Grass001", "Grass001", Vector2(500.0 / 8.0, 500.0 / 8.0))
+	# Keep asphalt texel density consistent: one 1K tile per 4m in both axes.
+	# The previous 22 x 380 tiling made the asphalt grain unnecessarily tiny at driving distance.
+	# Use a larger world-space asphalt tile to reduce distant texture shimmer.
+	asphalt_material = _load_pbr_material("Asphalt033", "Asphalt033", Vector2(ROAD_WIDTH / 12.0, ROAD_LENGTH / 12.0))
 	concrete_material = _load_pbr_material("Concrete034", "Concrete034", Vector2(3.0, ROAD_LENGTH))
 
 func _load_pbr_material(folder_name: String, texture_prefix: String, tiling: Vector2) -> StandardMaterial3D:
@@ -595,7 +603,7 @@ func _build_hud() -> void:
 	debug_panel.offset_left = -390.0
 	debug_panel.offset_right = -16.0
 	debug_panel.offset_top = 66.0
-	debug_panel.offset_bottom = 330.0
+	debug_panel.offset_bottom = 470.0
 	debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.012, 0.025, 0.04, 0.91)
@@ -609,13 +617,43 @@ func _build_hud() -> void:
 	debug_panel.add_theme_stylebox_override("panel", panel_style)
 	overlay.add_child(debug_panel)
 
+	var debug_content := VBoxContainer.new()
+	debug_content.add_theme_constant_override("separation", 7)
+	debug_panel.add_child(debug_content)
+
 	debug_label = Label.new()
 	debug_label.name = "VehicleTelemetry"
 	debug_label.custom_minimum_size = Vector2(340.0, 244.0)
 	debug_label.add_theme_font_size_override("font_size", 12)
 	debug_label.add_theme_color_override("font_color", Color(0.82, 0.95, 1.0))
 	debug_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	debug_panel.add_child(debug_label)
+	debug_content.add_child(debug_label)
+
+	asphalt_tile_value = Label.new()
+	asphalt_tile_value.text = "Asphalt texture tile: 12 m"
+	asphalt_tile_value.add_theme_font_size_override("font_size", 12)
+	debug_content.add_child(asphalt_tile_value)
+	asphalt_tile_slider = HSlider.new()
+	asphalt_tile_slider.min_value = 4.0
+	asphalt_tile_slider.max_value = 40.0
+	asphalt_tile_slider.step = 1.0
+	asphalt_tile_slider.value = 12.0
+	asphalt_tile_slider.custom_minimum_size = Vector2(330.0, 22.0)
+	asphalt_tile_slider.value_changed.connect(_on_asphalt_tile_changed)
+	debug_content.add_child(asphalt_tile_slider)
+
+	grass_tile_value = Label.new()
+	grass_tile_value.text = "Grass texture tile: 8 m"
+	grass_tile_value.add_theme_font_size_override("font_size", 12)
+	debug_content.add_child(grass_tile_value)
+	grass_tile_slider = HSlider.new()
+	grass_tile_slider.min_value = 4.0
+	grass_tile_slider.max_value = 40.0
+	grass_tile_slider.step = 1.0
+	grass_tile_slider.value = 8.0
+	grass_tile_slider.custom_minimum_size = Vector2(330.0, 22.0)
+	grass_tile_slider.value_changed.connect(_on_grass_tile_changed)
+	debug_content.add_child(grass_tile_slider)
 	debug_panel.visible = false
 	var hint := Label.new()
 	hint.text = "PISHTAZ  |  FREE DRIVE"
@@ -635,6 +673,20 @@ func _build_hud() -> void:
 	_create_touch_button(overlay, "GAS", "gas", 1.0, -124.0, -12.0)
 	_create_touch_button(overlay, "HANDBRAKE", "handbrake", 0.5, -216.0, -76.0)
 	_create_touch_button(overlay, "CLUTCH", "clutch", 0.5, 76.0, 216.0)
+
+func _on_asphalt_tile_changed(tile_size_m: float) -> void:
+	if is_instance_valid(asphalt_material):
+		asphalt_material.uv1_scale = Vector3(ROAD_WIDTH / tile_size_m, ROAD_LENGTH / tile_size_m, 1.0)
+	if is_instance_valid(asphalt_tile_value):
+		asphalt_tile_value.text = "Asphalt texture tile: %.0f m" % tile_size_m
+
+
+func _on_grass_tile_changed(tile_size_m: float) -> void:
+	if is_instance_valid(grass_material):
+		grass_material.uv1_scale = Vector3(500.0 / tile_size_m, 500.0 / tile_size_m, 1.0)
+	if is_instance_valid(grass_tile_value):
+		grass_tile_value.text = "Grass texture tile: %.0f m" % tile_size_m
+
 
 func _on_debug_toggle_pressed() -> void:
 	_set_debug_panel_visible(debug_toggle_button.button_pressed)
