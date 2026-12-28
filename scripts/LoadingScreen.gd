@@ -148,6 +148,7 @@ func _build_splash_background() -> void:
 	_splash_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_splash_tint)
 
+	print("PISHTAZ_LOADING_SCREEN_READY image=%s" % _selected_splash_path.get_file())
 	print("PISHTAZ_SPLASH_LAYOUT_READY viewport=%s image=%s" % [
 		str(get_viewport_rect().size),
 		_selected_splash_path.get_file()
