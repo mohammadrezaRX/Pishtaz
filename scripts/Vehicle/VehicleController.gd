@@ -9,6 +9,7 @@ var _touch_throttle := 0.0
 var _touch_brake := 0.0
 var _touch_handbrake := 0.0
 var _touch_clutch := 0.0
+var _touch_reverse := false
 var _shift_up_was_pressed := false
 var _shift_down_was_pressed := false
 var _wheel_visual_pivots: Array[Node3D] = []
@@ -60,13 +61,15 @@ func set_touch_input(
 	throttle: float,
 	brake: float,
 	handbrake: float = 0.0,
-	clutch: float = 0.0
+	clutch: float = 0.0,
+	reverse: bool = false
 ) -> void:
 	_touch_steering = clampf(steering, -1.0, 1.0)
 	_touch_throttle = clampf(throttle, 0.0, 1.0)
 	_touch_brake = clampf(brake, 0.0, 1.0)
 	_touch_handbrake = clampf(handbrake, 0.0, 1.0)
 	_touch_clutch = clampf(clutch, 0.0, 1.0)
+	_touch_reverse = reverse
 
 func get_speed_kmh() -> float:
 	# Exclude chassis heave/bounce from the speedometer; only ground-plane motion is road speed.
@@ -96,7 +99,7 @@ func _physics_process(_delta: float) -> void:
 	var keyboard_brake := 1.0 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0.0
 	var handbrake := maxf(_touch_handbrake, 1.0 if Input.is_key_pressed(KEY_SPACE) else 0.0)
 	var clutch := maxf(_touch_clutch, 1.0 if Input.is_key_pressed(KEY_C) else 0.0)
-	var reverse := Input.is_key_pressed(KEY_R)
+	var reverse := Input.is_key_pressed(KEY_R) or _touch_reverse
 	var gamepad_steering := 0.0
 	var gamepad_throttle := 0.0
 	var gamepad_brake := 0.0
