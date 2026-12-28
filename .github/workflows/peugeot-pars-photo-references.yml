@@ -14,12 +14,12 @@ permissions:
 
 concurrency:
   group: pishtaz-peugeot-pars-photo-reference-archive
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   collect-and-package:
-    runs-on: windows-2022
-    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout the vehicle modeling branch
         uses: actions/checkout@v4
