@@ -490,20 +490,23 @@ def add_studio(scene, studio_col):
         obj["not_vehicle_geometry"] = True
 
     specs = {
-        "ThreeQuarter": ((5.6, -7.0, 3.25), 6.5),
-        "Side": ((8.0, 0.0, 2.35), 5.15),
-        "Front": ((0.0, -8.5, 2.25), 3.45),
-        "RearThreeQuarter": ((-5.7, 7.0, 3.2), 6.5),
+        "ThreeQuarter": ((5.6, -7.0, 3.25), 6.5, (0.0, 0.0, 0.78)),
+        "Side": ((8.0, 0.0, 2.35), 5.15, (0.0, 0.0, 0.78)),
+        "Front": ((0.0, -8.5, 2.25), 3.45, (0.0, 0.0, 0.78)),
+        "RearThreeQuarter": ((-5.7, 7.0, 3.2), 6.5, (0.0, 0.0, 0.78)),
+        # Dedicated cabin review camera: the driver cockpit and centre stack are
+        # framed separately so the interior is reviewable without an exterior crop.
+        "Cabin": ((0.72, 0.30, 1.24), 1.92, (-0.12, -0.98, 1.015)),
     }
     cameras = {}
-    for key, (location, scale) in specs.items():
+    for key, (location, scale, target) in specs.items():
         data = bpy.data.cameras.new("Pishtaz_Pars_" + key + "_Camera")
         data.type = "ORTHO"
         data.ortho_scale = scale
         cam = bpy.data.objects.new("STUDIO_ONLY_Camera_" + key, data)
         studio_col.objects.link(cam)
         cam.location = location
-        cam.rotation_euler = (Vector((0, 0, 0.78))-cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam.rotation_euler = (Vector(target)-cam.location).to_track_quat("-Z", "Y").to_euler()
         cam["not_vehicle_geometry"] = True
         cameras[key] = cam
     return cameras
