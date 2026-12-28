@@ -1,12 +1,10 @@
 # Pishtaz Vehicle Modeling Lab
 
-This isolated Blender workspace is for authoring and validating original vehicle geometry. It is not part of the shipped Godot runtime.
+This isolated Blender workspace authors original vehicle geometry. It is not part of the shipped Godot runtime.
 
-## Peugeot Pars surface generator
+## Peugeot Pars generator
 
-The active generator is `generate_peugeot_pars.py`. It builds a Peugeot Pars / 405-derived four-door saloon from original Blender geometry and the editable metric profile in `sedan_profile.json`.
-
-Run from the repository root:
+The active script is `generate_peugeot_pars.py`; all metric dimensions and fine controls are read from `sedan_profile.json`.
 
 ```bash
 blender --background --python Tools/blender/vehicle_modeling_lab/generate_peugeot_pars.py
@@ -18,34 +16,39 @@ Optional environment variables:
 - `PISHTAZ_RENDER_REVIEW=1`: produce the four photographic review views.
 - `PISHTAZ_EXPORT_GLB=1`: export the vehicle-only GLB.
 
-The longitudinal convention is explicit and validated: **front = -Y, rear = +Y**. The profile uses the manufacturer manual's metric envelope: 4.498 m overall length, 1.704 m body width, 1.410 m height, 2.669 m wheelbase, 0.911 m front overhang and 0.918 m rear overhang. Front and rear wheel centres are derived independently from those overhangs; this prevents a mirrored or reversed axle layout.
+The longitudinal convention is explicit and validated: front = `-Y`, rear = `+Y`. The current metric envelope is 4.498 m long, 1.704 m wide, 1.410 m high, with a 2.669 m wheelbase, 0.911 m front overhang and 0.918 m rear overhang.
 
-## Parameter groups
+## Parameter architecture
 
-`sedan_profile.json` contains independent settings for:
+The JSON profile is divided by physical subsystem. The exterior includes longitudinal body stations, hood/boot boundaries, shoulder/belt lines, cabin and roof shaping, wheel dimensions, fascia lamps, intake, grille, bumpers, panel seams, handles and paint.
 
-- Vehicle envelope, tracks, wheel radius and tyre width.
-- Longitudinal body cross-sections, side shoulder, beltline, deck and cabin floor transition.
-- Bonnet and boot boundaries.
-- Roof length, width, crown, windshield rake, glazing bulge, pillar sizes and seals.
-- Front grille, headlamps, indicators, lower intake, fog lamps and bumper.
-- Rear lamps, registration plate, reflectors and bumper.
-- Door boundaries, handles, side moulding, sill and fuel-filler position.
-- Wheel spoke count, rim proportions, hub and brake dimensions.
-- Interior seat, dashboard, steering and floor placement.
-- Paint/glass materials and render resolution/samples.
+The cabin is now split into 16 major groups:
 
-The body is a continuous longitudinal loft with a recessed cabin tub and Boolean-cut wheel openings. Hood and boot shut lines are projected onto the same shell rather than added as floating duplicate skins. Glazing and fascia inserts are separately generated curved surfaces fitted to the shell.
+- Palette and interior material response.
+- Floor pan, tunnel, carpets and footwell mats.
+- Dashboard upper/lower skins, glovebox, airbag seam and defroster slots.
+- Instrument binnacle, gauge count, bezels, graduations, needles and displays.
+- Steering wheel, hub, spokes, buttons, column and stalks.
+- Centre stack: wood surround, vents and louvres, hazard switch, radio, keys, HVAC controls and storage.
+- Centre console, manual gear lever, gaiter, handbrake, armrest and cupholders.
+- Front bucket seat geometry, bolsters, woven inserts, stitching, rails and head restraints.
+- Rear three-place bench, three head restraints, inserts, stitching, folding armrest and trunk pass-through.
+- Four inner door cards, upper pads, wood trim, pulls, releases, window switches, speakers and map pockets.
+- Front/rear restraint straps and buckles.
+- Headliner, visors, mirror, dome lamp and grab handles.
+- Rear parcel shelf and speaker modules.
+- Trunk carpet, side liners, bulkhead, spare wheel and tool cover.
+- Detail scale controls for buttons, seams, switches and fasteners.
 
-## Output
+Every group is represented by explicit editable values in the profile. Geometry creation is data-driven; changing seat spacing, upholstery width, instrument size, centre stack layout, door-card location, wheel details or trunk dimensions does not require editing the geometry-building code.
+
+## Output and quality gates
 
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend`
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.png`
 - Side, front and rear-three-quarter review PNGs.
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb` when GLB export is enabled.
 
-## Quality gates
+GitHub Actions compiles the script, validates the JSON profile, runs Blender headlessly, renders four views, reopens the editable scene, checks expected subsystem objects, validates image/GLB containers and reimports the GLB.
 
-GitHub Actions compiles the Python generator, validates the JSON profile, runs Blender headlessly, renders four views, saves and reopens the Blender scene, checks expected geometry groups, validates PNG/GLB containers and reimports the GLB.
-
-A passing CI run proves that the generator executed and the files are structurally usable. It does **not** by itself certify photorealistic likeness. The four Blender renders still require visual review against real Peugeot Pars photographs and the technical side/front/rear drawing before the sedan is accepted as complete. Do not start other vehicle body styles until this sedan passes that review.
+A passing CI run proves execution and file integrity, not a finished production model. Human visual review against real Peugeot Pars exterior and interior references is still required. Do not start another vehicle body style until this sedan is accepted.
