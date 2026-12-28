@@ -15,6 +15,7 @@ var asphalt_tile_value: Label
 var grass_tile_value: Label
 var _debug_visible := false
 var _debug_key_was_pressed := false
+@export var grass_material_resource: StandardMaterial3D
 var grass_material: StandardMaterial3D
 var asphalt_material: StandardMaterial3D
 var concrete_material: StandardMaterial3D
@@ -218,7 +219,11 @@ func _build_environment() -> void:
 
 func _prepare_materials() -> void:
 	# Reduce high-frequency ground detail while preserving the original PBR maps.
-	grass_material = _load_pbr_material("Grass001", "Grass001", Vector2(500.0 / 8.0, 500.0 / 8.0))
+	var grass_base := grass_material_resource
+	assert(grass_base != null, "Missing mipmapped Grass001 PBR material.")
+	grass_material = grass_base.duplicate() as StandardMaterial3D
+	grass_material.uv1_scale = Vector3(500.0 / 8.0, 500.0 / 8.0, 1.0)
+	grass_material.ao_enabled = not _mobile_mode and grass_material.ao_texture != null
 	# Keep asphalt texel density consistent: one 1K tile per 4m in both axes.
 	# The previous 22 x 380 tiling made the asphalt grain unnecessarily tiny at driving distance.
 	# Use a larger world-space asphalt tile to reduce distant texture shimmer.

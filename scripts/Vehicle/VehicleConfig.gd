@@ -53,6 +53,7 @@ class_name VehicleConfig
 @export_range(500.0, 4000.0, 1.0) var tire_reference_load: float = 3000.0
 @export_range(0.2, 4.0, 0.01) var tire_slip_reference_speed: float = 1.5
 @export_range(0.1, 2.0, 0.01) var tire_relaxation_length: float = 0.45
+@export_range(1.0, 10.0, 0.1) var tire_low_speed_lateral_transition_speed: float = 4.0
 @export_range(0.0, 0.08, 0.0001) var rolling_resistance: float = 0.014
 
 @export_group("Aerodynamics")
@@ -66,6 +67,7 @@ class_name VehicleConfig
 @export_range(0.08, 0.55, 0.001) var high_speed_steering_angle: float = 0.22
 @export_range(0.1, 8.0, 0.01) var steering_response: float = 3.2
 @export_range(10.0, 70.0, 0.1) var steering_speed_reference: float = 42.0
+@export_range(0.35, 1.2, 0.01) var max_lateral_acceleration_g: float = 0.85
 
 @export_group("Drivetrain")
 @export_enum("FWD", "RWD", "AWD") var drive_type: int = 0
@@ -90,6 +92,8 @@ class_name VehicleConfig
 @export_range(0.5, 8.0, 0.01) var clutch_engage_rate: float = 2.4
 @export_range(1.0, 12.0, 0.01) var clutch_release_rate: float = 5.0
 @export_range(100.0, 1000.0, 0.1) var clutch_max_torque: float = 420.0
+@export_range(0.1, 2.5, 0.01) var clutch_idle_hold_speed: float = 1.5
+@export_range(0.0, 0.2, 0.005) var clutch_idle_hold_throttle: float = 0.03
 @export var automatic_transmission: bool = false
 @export var clutch_required_for_manual_shift: bool = true
 @export_range(2500.0, 6500.0, 1.0) var shift_up_rpm: float = 5500.0

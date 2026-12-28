@@ -40,6 +40,7 @@ var _lateral_acceleration := 0.0
 var _previous_linear_velocity := Vector3.ZERO
 var _gravity_vector := Vector3(0.0, -9.8, 0.0)
 var _has_previous_velocity := false
+var _idle_clutch_assist_active := false
 
 func configure(owner: RigidBody3D, vehicle_config: VehicleConfig) -> void:
 	chassis = owner
@@ -91,7 +92,7 @@ func _simulate_vehicle(delta: float) -> void:
 	var up := basis.y.normalized()
 	var right := forward.cross(up).normalized()
 	var forward_speed := chassis.linear_velocity.dot(forward)
-	_vehicle_speed = chassis.linear_velocity.length()
+	_vehicle_speed = chassis.linear_velocity.slide(up).length()
 	_grounded_count = 0
 	_abs_active = false
 	_tcs_active = false
@@ -120,7 +121,16 @@ func _simulate_vehicle(delta: float) -> void:
 	if driven_count > 0:
 		average_omega /= float(driven_count)
 
-	_clutch.update(forward_speed, config, delta, 1.0 - _clutch_input)
+	# A manual car cannot transmit idle-control torque at a standstill without
+	# either creeping or stalling. Use a gentle anti-stall clutch assist until
+	# the driver requests throttle; the normal clutch model resumes on launch.
+	_idle_clutch_assist_active = (
+		not config.automatic_transmission
+		and absf(forward_speed) < config.clutch_idle_hold_speed
+		and _throttle_input < config.clutch_idle_hold_throttle
+	)
+	var clutch_driver_pedal := 0.0 if _idle_clutch_assist_active else (1.0 - _clutch_input)
+	_clutch.update(forward_speed, config, delta, clutch_driver_pedal)
 	_transmission.select_reverse(_reverse_input, forward_speed, _clutch.engagement, config)
 	_transmission.update(_engine.rpm, delta, config, _throttle_input)
 	var gear_ratio := _transmission.get_ratio(config)
@@ -132,9 +142,11 @@ func _simulate_vehicle(delta: float) -> void:
 
 	# Speed-sensitive steering and Ackermann angles are computed from the same
 	# smoothed steering command used by stability control.
-	var speed_ratio := clampf(absf(forward_speed) / maxf(config.steering_speed_reference, 1.0), 0.0, 1.0)
-	var max_steer := lerpf(config.max_steering_angle, config.high_speed_steering_angle, speed_ratio)
+	var max_steer := _steering.get_max_steering_angle(forward_speed, config)
 	_steering_angle = move_toward(_steering_angle, _steering_input * max_steer, config.steering_response * delta)
+	# If speed rises while the driver is holding steering, clamp the existing
+	# angle immediately so the car does not retain an unsafe low-speed lock.
+	_steering_angle = clampf(_steering_angle, -max_steer, max_steer)
 	var smoothed_input := _steering_angle / maxf(max_steer, 0.001)
 	var steering_angles := _steering.get_wheel_angles(smoothed_input, forward_speed, config)
 
@@ -252,16 +264,32 @@ func _simulate_vehicle(delta: float) -> void:
 			config,
 			wheel.surface_friction_scale
 		)
-		wheel.longitudinal_force = tire_force.x
-		wheel.lateral_force = tire_force.y
-		var force := wheel_forward * tire_force.x + wheel_right * tire_force.y
+		# At crawl speed, a full steady-state tyre force for a large slip angle can
+		# create an unrealistic pivot spin. Blend lateral response into the normal
+		# tyre model over a measured low-speed transition, based on chassis speed.
+		var low_speed_lateral_blend := smoothstep(
+			0.0,
+			maxf(config.tire_low_speed_lateral_transition_speed, 0.1),
+			_vehicle_speed
+		)
+		var net_lateral_force := tire_force.y * low_speed_lateral_blend
+		# Model tyre rolling resistance as a resisting wheel torque. Applying a
+		# separate chassis force as well creates a false positive tyre reaction
+		# that can spin the wheel back up and partially cancel the intended drag.
+		var rolling_resistance_torque := 0.0
+		if wheel.is_grounded and absf(vx) > 0.05:
+			rolling_resistance_torque = config.rolling_resistance * wheel.normal_load * config.wheel_radius
+		var net_longitudinal_force := tire_force.x
+		wheel.longitudinal_force = net_longitudinal_force
+		wheel.lateral_force = net_lateral_force
+		var force := wheel_forward * net_longitudinal_force + wheel_right * net_lateral_force
 		chassis.apply_force(force, wheel.contact_position - chassis.global_position)
 		_integrate_wheel_rotation(
 			wheel,
 			applied_drive,
 			wheel.brake_torque,
-			tire_force.x * config.wheel_radius,
-			config.rolling_resistance * wheel.normal_load * config.wheel_radius,
+			net_longitudinal_force * config.wheel_radius,
+			rolling_resistance_torque,
 			delta,
 			vx
 		)
@@ -423,6 +451,8 @@ func get_debug_data() -> Dictionary:
 		"shift_remaining": _transmission.shift_remaining,
 		"grounded_wheels": _grounded_count,
 		"steering_angle": _steering_angle,
+		"idle_clutch_assist": _idle_clutch_assist_active,
+		"yaw_rate": chassis.angular_velocity.dot(chassis.global_transform.basis.y.normalized()),
 		"clutch_engagement": _clutch.engagement,
 		"handbrake_state": _handbrake_state,
 		"front_normal_load": _front_normal_load,

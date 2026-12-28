@@ -10,6 +10,7 @@ const CLUTCH_SCRIPT = preload("res://scripts/Vehicle/Physics/Clutch.gd")
 const ENGINE_SCRIPT = preload("res://scripts/Vehicle/Physics/Engine.gd")
 const TRANSMISSION_SCRIPT = preload("res://scripts/Vehicle/Physics/Transmission.gd")
 const STABILITY_SCRIPT = preload("res://scripts/Vehicle/Physics/StabilityControl.gd")
+const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
 const PARS_TU5_CONFIG = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 
 func _initialize() -> void:
@@ -25,6 +26,7 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	var engine = ENGINE_SCRIPT.new()
 	var transmission = TRANSMISSION_SCRIPT.new()
 	var stability = STABILITY_SCRIPT.new()
+	var steering = STEERING_SCRIPT.new()
 
 	if differential.get_driven_wheel_indices(config) != [0, 1]:
 		push_error("Vehicle test failed: selected Peugeot Pars profile must be FWD.")
@@ -42,6 +44,15 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 
 	if config.automatic_transmission or config.gear_ratios.size() != 5:
 		push_error("Vehicle test failed: Peugeot Pars TU5 profile must be five-speed manual.")
+		return false
+	var parking_steer: float = steering.get_max_steering_angle(0.0, config)
+	var highway_steer: float = steering.get_max_steering_angle(25.0, config)
+	var highway_lateral_g := 25.0 * 25.0 * tan(highway_steer) / config.wheelbase / 9.81
+	if parking_steer < config.max_steering_angle - 0.001 or highway_steer >= parking_steer * 0.1:
+		push_error("Vehicle test failed: steering lock is not reduced enough with speed.")
+		return false
+	if highway_lateral_g > config.max_lateral_acceleration_g + 0.001:
+		push_error("Vehicle test failed: maximum steering request exceeds the configured lateral-g envelope.")
 		return false
 	if not is_equal_approx(engine.evaluate_torque(1.0, 4000.0, config), 142.0):
 		push_error("Vehicle test failed: TU5 torque curve must reproduce 142 Nm at 4000 rpm.")
@@ -164,6 +175,16 @@ func _run_vehicle_test() -> void:
 		return
 	var static_front := float(resting.get("front_normal_load", 0.0))
 	var static_rear := float(resting.get("rear_normal_load", 0.0))
+	var idle_speed_kmh := float(vehicle.call("get_speed_kmh"))
+	if idle_speed_kmh > 0.20 or not bool(resting.get("idle_clutch_assist", false)):
+		push_error("Vehicle test failed: an uncommanded idle creep remains (%.3f km/h)." % idle_speed_kmh)
+		quit(1)
+		return
+	for wheel_data in resting.get("wheels", []):
+		if absf(float(wheel_data.get("angular_velocity", 0.0))) > 0.5:
+			push_error("Vehicle test failed: a wheel is still spinning while the vehicle is stationary.")
+			quit(1)
+			return
 	var expected_com_z := (0.5 - config.static_front_weight_fraction) * config.wheelbase
 	if absf(vehicle.center_of_mass.z - expected_com_z) > 0.001:
 		push_error("Vehicle test failed: longitudinal centre of mass was not derived from axle load distribution.")
@@ -186,6 +207,11 @@ func _run_vehicle_test() -> void:
 	var accelerating: Dictionary = vehicle.call("get_physics_debug_data")
 	var accel_front := float(accelerating.get("front_normal_load", 0.0))
 	var accel_rear := float(accelerating.get("rear_normal_load", 0.0))
+	var acceleration_speed_kmh := float(vehicle.call("get_speed_kmh"))
+	if acceleration_speed_kmh < 5.0:
+		push_error("Vehicle test failed: throttle did not build road speed (%.2f km/h)." % acceleration_speed_kmh)
+		quit(1)
+		return
 	if accel_front >= static_front - 10.0 or accel_rear <= static_rear + 10.0:
 		push_error("Vehicle test failed: acceleration did not transfer load rearward.")
 		quit(1)
@@ -205,8 +231,6 @@ func _run_vehicle_test() -> void:
 		return
 	if float(cornering.get("left_normal_load", 0.0)) <= float(cornering.get("right_normal_load", 0.0)):
 		push_error("Vehicle test failed: a right-hand turn did not load the outside left wheels.")
-		quit(1)
-		return
 		quit(1)
 		return
 
@@ -233,6 +257,82 @@ func _run_vehicle_test() -> void:
 	var handbrake_wheels: Array = handbrake_data.get("wheels", [])
 	if float(handbrake_wheels[0].get("handbrake_torque", 0.0)) > 0.01 or float(handbrake_wheels[2].get("handbrake_torque", 0.0)) <= 0.0:
 		push_error("Vehicle test failed: handbrake is not isolated to the rear axle.")
+		quit(1)
+		return
+
+	# At 1 km/h, full steering must produce a gentle arc, never a near-stationary pivot spin.
+	var low_speed_forward := -vehicle.global_transform.basis.z.normalized()
+	var crawl_speed_mps := 1.0 / 3.6
+	vehicle.linear_velocity = low_speed_forward * crawl_speed_mps
+	vehicle.angular_velocity = Vector3.ZERO
+	# Keep wheel rotation consistent with the manually seeded chassis road speed.
+	# Without this, leftover wheel momentum from the previous brake test contaminates coast-down.
+	var physics_system: Object = vehicle.get("_physics_system")
+	var wheel_states: Array = physics_system.get("_wheels")
+	var crawl_wheel_angular_speed := crawl_speed_mps / config.wheel_radius
+	for wheel_state in wheel_states:
+		wheel_state.set("angular_velocity", crawl_wheel_angular_speed)
+		wheel_state.set("filtered_slip_ratio", 0.0)
+		wheel_state.set("filtered_slip_angle", 0.0)
+	vehicle.call("set_touch_input", 1.0, 0.0, 0.0)
+	var low_speed_start_forward := -vehicle.global_transform.basis.z.normalized()
+	for i in range(90):
+		await physics_frame
+	var low_speed_end_forward := -vehicle.global_transform.basis.z.normalized()
+	var low_speed_heading_change := acos(clampf(
+		low_speed_start_forward.dot(low_speed_end_forward), -1.0, 1.0
+	))
+	var low_speed_yaw_rate := absf(vehicle.angular_velocity.dot(Vector3.UP))
+	if low_speed_heading_change > deg_to_rad(45.0) or low_speed_yaw_rate > 0.75:
+		push_error("Vehicle test failed: low-speed steering caused an excessive pivot spin (heading %.1f deg, yaw %.2f rad/s)." % [rad_to_deg(low_speed_heading_change), low_speed_yaw_rate])
+		quit(1)
+		return
+	vehicle.call("set_touch_input", 0.0, 0.0, 0.0)
+	# Let the steering rack return to centre before measuring straight-line coast-down.
+	for i in range(90):
+		await physics_frame
+	var coast_forward := -vehicle.global_transform.basis.z.normalized()
+	vehicle.linear_velocity = coast_forward * (1.0 / 3.6)
+	vehicle.angular_velocity = Vector3.ZERO
+	var coast_physics_system: Object = vehicle.get("_physics_system")
+	var coast_wheel_states: Array = coast_physics_system.get("_wheels")
+	for wheel_state in coast_wheel_states:
+		var wheel_forward: Vector3 = (-vehicle.global_transform.basis.z).rotated(
+			vehicle.global_transform.basis.y,
+			-float(wheel_state.get("steer_angle"))
+		).normalized()
+		var wheel_normal: Vector3 = wheel_state.get("contact_normal").normalized()
+		wheel_forward = (wheel_forward - wheel_normal * wheel_forward.dot(wheel_normal)).normalized()
+		var contact_position: Vector3 = wheel_state.get("contact_position")
+		var point_velocity: Vector3 = vehicle.get_velocity_at_local_position(vehicle.to_local(contact_position))
+		var longitudinal_speed := point_velocity.dot(wheel_forward)
+		wheel_state.set("angular_velocity", longitudinal_speed / config.wheel_radius)
+		wheel_state.set("filtered_slip_ratio", 0.0)
+		wheel_state.set("filtered_slip_angle", 0.0)
+	# A correctly coupled tyre rolling-resistance torque should settle this crawl naturally.
+	for i in range(180):
+		await physics_frame
+	var crawl_coast_speed_kmh := float(vehicle.call("get_speed_kmh"))
+	if crawl_coast_speed_kmh > 0.25:
+		var coast_data: Dictionary = vehicle.call("get_physics_debug_data")
+		var wheel_diagnostics: Array[String] = []
+		for wheel_data: Dictionary in coast_data.get("wheels", []):
+			wheel_diagnostics.append("W%d vx=%.3f omega=%.3f Fx=%.1f drive=%.1f slip=%.4f filtered=%.4f" % [
+				int(wheel_data.get("index", 0)) + 1,
+				float(wheel_data.get("longitudinal_speed", 0.0)),
+				float(wheel_data.get("angular_velocity", 0.0)),
+				float(wheel_data.get("longitudinal_force", 0.0)),
+				float(wheel_data.get("drive_torque", 0.0)),
+				float(wheel_data.get("slip_ratio", 0.0)),
+				float(wheel_data.get("filtered_slip_ratio", 0.0))
+			])
+		push_error("Vehicle test failed: tyre rolling resistance did not settle a 1 km/h crawl within three seconds (%.2f km/h); engine_torque=%.1f clutch=%.3f idle_assist=%s wheels=%s." % [
+			crawl_coast_speed_kmh,
+			float(coast_data.get("engine_torque", 0.0)),
+			float(coast_data.get("clutch_engagement", 0.0)),
+			str(coast_data.get("idle_clutch_assist", false)),
+			", ".join(wheel_diagnostics)
+		])
 		quit(1)
 		return
 
