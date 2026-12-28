@@ -1,30 +1,339 @@
 {
-  "profile": "peugeot_pars_parameterized_sedan_v1.0",
+  "profile": "peugeot_pars_sedan_surface_master_v2",
+  "vehicle": "Peugeot Pars four-door saloon, 405-derived exterior",
   "units": "metres",
+  "coordinate_system": {
+    "longitudinal_axis": "Y",
+    "front": "-Y",
+    "rear": "+Y",
+    "lateral_axis": "X",
+    "vertical_axis": "Z",
+    "ground_z": 0
+  },
   "dimensions": {
     "length": 4.498,
     "width": 1.704,
     "height": 1.41,
     "wheelbase": 2.669,
-    "track": 1.45,
+    "front_overhang": 0.911,
+    "rear_overhang": 0.918,
+    "front_track": 1.45,
+    "rear_track": 1.443,
     "wheel_radius": 0.298,
     "wheel_width": 0.185
   },
-  "subdivision": 1,
-  "render_samples": 64,
-  "body_color_rgba": [
-    0.055,
-    0.2,
-    0.34,
-    1
-  ],
-  "notes": [
-    "Metric envelope follows the Peugeot Pars dimensions in the manufacturer's owner's manual.",
-    "Original procedural 3D geometry; external photos and dimensions are visual/measurement references only.",
-    "Four-door 405-derived saloon proportions, open cabin glazing, crowned roof and separate fitted glazing.",
-    "Wheel openings are Boolean-cut into the body shell; tyre and brake assemblies are separate.",
-    "Front and rear lighting are sampled from the evaluated body surface and fitted as curved panels.",
-    "The reference asset remains provenance-only and is never imported as model geometry."
-  ],
-  "vehicle": "Peugeot Pars (405-derived four-door sedan)"
+  "body_surface": {
+    "longitudinal_subdivision": 6,
+    "transverse_subdivision": 1,
+    "body_bottom_z": 0.292,
+    "floor_z": 0.56,
+    "wheel_arch_clearance": 0.043,
+    "wheel_arch_bevel": 0.008,
+    "sections": [
+      {
+        "u": 0,
+        "width": 0.825,
+        "bottom": 0.405,
+        "belt": 0.765,
+        "shoulder": 0.825,
+        "deck": 0.89,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.025,
+        "width": 0.875,
+        "bottom": 0.35,
+        "belt": 0.79,
+        "shoulder": 0.865,
+        "deck": 0.915,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.075,
+        "width": 0.94,
+        "bottom": 0.31,
+        "belt": 0.825,
+        "shoulder": 0.905,
+        "deck": 0.95,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.135,
+        "width": 0.975,
+        "bottom": 0.292,
+        "belt": 0.85,
+        "shoulder": 0.93,
+        "deck": 0.965,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.185,
+        "width": 0.99,
+        "bottom": 0.292,
+        "belt": 0.858,
+        "shoulder": 0.938,
+        "deck": 0.97,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.225,
+        "width": 0.995,
+        "bottom": 0.292,
+        "belt": 0.858,
+        "shoulder": 0.935,
+        "deck": 0.96,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.275,
+        "width": 0.98,
+        "bottom": 0.292,
+        "belt": 0.855,
+        "shoulder": 0.925,
+        "deck": 0.935,
+        "cabin_open": 0.55
+      },
+      {
+        "u": 0.315,
+        "width": 0.97,
+        "bottom": 0.292,
+        "belt": 0.852,
+        "shoulder": 0.92,
+        "deck": 0.925,
+        "cabin_open": 1
+      },
+      {
+        "u": 0.38,
+        "width": 0.965,
+        "bottom": 0.292,
+        "belt": 0.852,
+        "shoulder": 0.92,
+        "deck": 0.925,
+        "cabin_open": 1
+      },
+      {
+        "u": 0.465,
+        "width": 0.96,
+        "bottom": 0.292,
+        "belt": 0.85,
+        "shoulder": 0.918,
+        "deck": 0.92,
+        "cabin_open": 1
+      },
+      {
+        "u": 0.545,
+        "width": 0.955,
+        "bottom": 0.292,
+        "belt": 0.845,
+        "shoulder": 0.91,
+        "deck": 0.915,
+        "cabin_open": 1
+      },
+      {
+        "u": 0.625,
+        "width": 0.95,
+        "bottom": 0.292,
+        "belt": 0.84,
+        "shoulder": 0.905,
+        "deck": 0.91,
+        "cabin_open": 1
+      },
+      {
+        "u": 0.685,
+        "width": 0.95,
+        "bottom": 0.292,
+        "belt": 0.835,
+        "shoulder": 0.895,
+        "deck": 0.905,
+        "cabin_open": 1
+      },
+      {
+        "u": 0.725,
+        "width": 0.955,
+        "bottom": 0.292,
+        "belt": 0.83,
+        "shoulder": 0.89,
+        "deck": 0.9,
+        "cabin_open": 0.55
+      },
+      {
+        "u": 0.775,
+        "width": 0.98,
+        "bottom": 0.292,
+        "belt": 0.835,
+        "shoulder": 0.9,
+        "deck": 0.925,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.815,
+        "width": 0.995,
+        "bottom": 0.292,
+        "belt": 0.85,
+        "shoulder": 0.92,
+        "deck": 0.945,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.865,
+        "width": 0.985,
+        "bottom": 0.3,
+        "belt": 0.845,
+        "shoulder": 0.915,
+        "deck": 0.935,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.93,
+        "width": 0.935,
+        "bottom": 0.335,
+        "belt": 0.81,
+        "shoulder": 0.88,
+        "deck": 0.905,
+        "cabin_open": 0
+      },
+      {
+        "u": 0.975,
+        "width": 0.865,
+        "bottom": 0.38,
+        "belt": 0.77,
+        "shoulder": 0.835,
+        "deck": 0.875,
+        "cabin_open": 0
+      },
+      {
+        "u": 1,
+        "width": 0.79,
+        "bottom": 0.435,
+        "belt": 0.735,
+        "shoulder": 0.8,
+        "deck": 0.845,
+        "cabin_open": 0
+      }
+    ],
+    "hood": {
+      "rear_edge_u": 0.29,
+      "front_edge_u": 0.045,
+      "crown": 0.018,
+      "crease_offset_x": 0.265,
+      "crease_z": 0.006
+    },
+    "trunk": {
+      "front_edge_u": 0.745,
+      "rear_edge_u": 0.965,
+      "crown": 0.01
+    }
+  },
+  "cabin": {
+    "roof_front_y": -0.615,
+    "roof_rear_y": 0.605,
+    "front_glass_base_y": -1.035,
+    "rear_glass_base_y": 1.045,
+    "roof_half_width": 0.69,
+    "roof_z": 1.344,
+    "roof_crown": 0.043,
+    "roof_edge_drop": 0.01,
+    "window_bottom_z": 0.872,
+    "front_door_b_pillar_y": 0.02,
+    "rear_door_c_pillar_y": 0.635,
+    "pillar_width_a": 0.03,
+    "pillar_width_b": 0.034,
+    "pillar_width_c": 0.032,
+    "glass_bulge": 0.013,
+    "windshield_bulge": 0.018,
+    "rear_glass_bulge": 0.015,
+    "glass_thickness": 0.006,
+    "roof_skin_thickness": 0.014
+  },
+  "wheels": {
+    "front_track": 1.45,
+    "rear_track": 1.443,
+    "radius": 0.298,
+    "width": 0.185,
+    "arch_clearance": 0.043,
+    "arch_trim_radius": 0.008,
+    "tyre_profile": 0.31,
+    "rim_radius_ratio": 0.7,
+    "rim_face_ratio": 0.6,
+    "spoke_count": 8,
+    "spoke_radius": 0.012,
+    "hub_radius": 0.045
+  },
+  "front_fascia": {
+    "grille_half_width": 0.245,
+    "grille_bottom_z": 0.718,
+    "grille_top_z": 0.815,
+    "headlamp_inner_x": 0.3,
+    "headlamp_outer_x": 0.755,
+    "headlamp_bottom_z": 0.742,
+    "headlamp_top_z": 0.875,
+    "foglamp_x": 0.525,
+    "foglamp_z": 0.555,
+    "bumper_mid_z": 0.545,
+    "bumper_lower_z": 0.43,
+    "plate_z": 0.485,
+    "badge_z": 0.818,
+    "surface_offset": 0.012,
+    "lower_intake_half_width": 0.39
+  },
+  "rear_fascia": {
+    "tail_inner_x": 0.285,
+    "tail_outer_x": 0.765,
+    "tail_bottom_z": 0.63,
+    "tail_top_z": 0.825,
+    "plate_z": 0.59,
+    "bumper_mid_z": 0.545,
+    "bumper_lower_z": 0.43,
+    "surface_offset": 0.014
+  },
+  "side_details": {
+    "door_front_y": -1.155,
+    "door_b_y": 0.035,
+    "door_rear_y": 1.085,
+    "front_handle_y": -0.455,
+    "rear_handle_y": 0.64,
+    "handle_z": 0.89,
+    "shoulder_line_z": 0.82,
+    "side_molding_z": 0.67,
+    "rocker_z": 0.385,
+    "fuel_door_y": 1.635,
+    "fuel_door_z": 0.805,
+    "line_radius": 0.0025,
+    "molding_radius": 0.01,
+    "rocker_radius": 0.018
+  },
+  "interior": {
+    "floor_z": 0.585,
+    "dashboard_y": -0.85,
+    "front_seat_y": -0.48,
+    "rear_seat_y": 0.415,
+    "seat_center_x": 0.315,
+    "seat_width": 0.43,
+    "seat_height": 0.52,
+    "steering_x": -0.3,
+    "steering_y": -0.81
+  },
+  "materials": {
+    "body_color_rgba": [
+      0.78,
+      0.79,
+      0.8,
+      1
+    ],
+    "paint_metallic": 0.28,
+    "paint_roughness": 0.32,
+    "glass_color_rgba": [
+      0.025,
+      0.055,
+      0.067,
+      1
+    ],
+    "glass_alpha": 0.24
+  },
+  "render": {
+    "samples": 96,
+    "resolution_x": 1920,
+    "resolution_y": 1080,
+    "resolution_percentage": 100
+  }
 }
