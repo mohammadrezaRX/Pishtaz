@@ -767,8 +767,12 @@ func _create_touch_toggle_button(parent: Control, button_text: String, action: S
 	button.button_pressed = bool(touch_state.get(action, false))
 	button.add_theme_font_size_override("font_size", 22)
 	button.add_theme_color_override("font_color", Color.WHITE)
-	button.toggled.connect(_set_touch_state.bind(action))
+	button.toggled.connect(_set_touch_toggle_state.bind(action))
 	parent.add_child(button)
+
+
+func _set_touch_toggle_state(pressed: bool, action: String) -> void:
+	touch_state[action] = pressed
 
 
 func _set_touch_state(action: String, pressed: bool) -> void:
