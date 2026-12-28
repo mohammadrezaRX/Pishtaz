@@ -713,13 +713,20 @@ def build_vehicle():
     # Subtle pressed bonnet character lines, never floating above the paint.
     for side in (-1, 1):
         points = []
+        # Stop short of the nose cap: the bonnet crease begins on the pressed
+        # upper bonnet skin, not on the vertical end face of the body shell.
+        crease_front_y = Y_FRONT + 0.12
         for i in range(15):
             u = i/14
-            y = Y_FRONT + (hood_edge_y-Y_FRONT)*u
-            x = side*(0.24+0.08*u)
-            points.append(top_point(bvh, x, y, 0.003))
-        curve("BODY_LINE | Bonnet pressed crease " + str(side),
-              points, detail_col, mats["paint"], 0.004)
+            y = crease_front_y + (hood_edge_y-crease_front_y)*u
+            x = side*(0.22+0.10*u)
+            try:
+                points.append(top_point(bvh, x, y, 0.003))
+            except RuntimeError:
+                continue
+        if len(points) >= 8:
+            curve("BODY_LINE | Bonnet pressed crease " + str(side),
+                  points, detail_col, mats["paint"], 0.004)
 
     # Front fascia: separate, fitted optics with a central narrow grille and lower intake.
     grille_half = float(FF["grille_half_width"])
