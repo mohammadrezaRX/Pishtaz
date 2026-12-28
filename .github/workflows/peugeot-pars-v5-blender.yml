@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout V5 modeling branch
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
         with:
           lfs: false
 
@@ -89,7 +89,7 @@ jobs:
         env:
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          xvfb-run -a blender --background Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V5.blend --python-expr "import bpy, math, json; s=bpy.context.scene; assert s.get('vehicle_generator_version') == '4.0.0'; root=bpy.data.collections.get('PISHTAZ | Peugeot Pars V5 sculpted exterior'); assert root is not None; o=list(root.all_objects); n=[x.name for x in o]; body=next(x for x in o if x.name.startswith('BODY | Peugeot Pars V5 continuous sculpted shell')); assert len(body.data.vertices)>1500, len(body.data.vertices); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert sum(x.startswith('PILLAR |') for x in n)>=6; assert any(x.startswith('ROOF |') for x in n); assert not any(x.startswith(('TEMP_','STUDIO_ONLY_')) for x in n); assert s['bonnet_length_m'] > s['boot_lid_length_m']*1.35; assert all(math.isfinite(v) for vert in body.data.vertices for v in vert.co); print('V5 SCENE VALIDATED:',len(o),'vehicle objects;',len(body.data.vertices),'body vertices; bonnet',s['bonnet_length_m'],'m; boot lid',s['boot_lid_length_m'],'m')"
+          xvfb-run -a blender --background Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V5.blend --python-expr "import bpy, math, json; s=bpy.context.scene; assert s.get('vehicle_generator_version') == '5.0.0'; root=bpy.data.collections.get('PISHTAZ | Peugeot Pars V5 reference-driven exterior'); assert root is not None; o=list(root.all_objects); n=[x.name for x in o]; body=next(x for x in o if x.name.startswith('BODY | Peugeot Pars V5 continuous sculpted shell')); assert len(body.data.vertices)>1500, len(body.data.vertices); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert sum(x.startswith('PILLAR |') for x in n)>=6; assert any(x.startswith('ROOF |') for x in n); assert not any(x.startswith(('TEMP_','STUDIO_ONLY_')) for x in n); assert s['bonnet_length_m'] > s['boot_lid_length_m']*1.35; assert all(math.isfinite(v) for vert in body.data.vertices for v in vert.co); print('V5 SCENE VALIDATED:',len(o),'vehicle objects;',len(body.data.vertices),'body vertices; bonnet',s['bonnet_length_m'],'m; boot lid',s['boot_lid_length_m'],'m')"
 
       - name: Reimport and validate exported GLB geometry
         env:
@@ -98,7 +98,7 @@ jobs:
           xvfb-run -a blender --background --python-expr "import bpy; from mathutils import Vector; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath='Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V5.glb'); bpy.context.view_layer.update(); o=list(bpy.context.scene.objects); meshes=[x for x in o if x.type=='MESH']; n=[x.name for x in o]; assert len(meshes)>=40, len(meshes); assert sum(x.startswith('TYRE |') for x in n)==4; assert any(x.startswith('BODY | Peugeot Pars V5 continuous sculpted shell') for x in n); points=[x.matrix_world @ Vector(c) for x in meshes for c in x.bound_box]; dims=[max(p[i] for p in points)-min(p[i] for p in points) for i in range(3)]; assert 4.35<dims[1]<4.75, dims; assert 1.55<dims[0]<2.15, dims; assert 1.25<dims[2]<1.60, dims; print('V5 GLB REIMPORT PASSED:',len(meshes),'meshes; dimensions',dims)"
 
       - name: Upload editable scene, GLB and real Blender renders
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
           name: Pishtaz-Peugeot-Pars-Realistic-V5-Outputs
           path: |
