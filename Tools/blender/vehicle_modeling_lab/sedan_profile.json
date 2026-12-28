@@ -212,14 +212,14 @@
       }
     ],
     "hood": {
-      "rear_edge_u": 0.29,
+      "rear_edge_u": 0.255,
       "front_edge_u": 0.045,
       "crown": 0.018,
       "crease_offset_x": 0.265,
       "crease_z": 0.006
     },
     "trunk": {
-      "front_edge_u": 0.745,
+      "front_edge_u": 0.78,
       "rear_edge_u": 0.965,
       "crown": 0.01
     }
@@ -264,7 +264,7 @@
     "grille_bottom_z": 0.718,
     "grille_top_z": 0.815,
     "headlamp_inner_x": 0.3,
-    "headlamp_outer_x": 0.755,
+    "headlamp_outer_x": 0.665,
     "headlamp_bottom_z": 0.742,
     "headlamp_top_z": 0.875,
     "foglamp_x": 0.525,
@@ -278,7 +278,7 @@
   },
   "rear_fascia": {
     "tail_inner_x": 0.285,
-    "tail_outer_x": 0.765,
+    "tail_outer_x": 0.64,
     "tail_bottom_z": 0.63,
     "tail_top_z": 0.825,
     "plate_z": 0.59,
