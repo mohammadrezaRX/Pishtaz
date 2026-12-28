@@ -370,8 +370,22 @@ def top_point(bvh, x, y, offset=0.004):
 
 
 def side_point(bvh, side, y, z, offset=0.004):
-    p, n = body_hit(bvh, (side*2.5, y, z), (-side, 0, 0), 5.0)
-    return tuple(p+n*offset)
+    # Some cross-sections roll inward around the belt/greenhouse transition.
+    # Search a tight vertical neighbourhood and snap to the nearest real shell
+    # hit rather than placing a trim part at an assumed X coordinate.
+    offsets = [0.0]
+    for step in range(1, 13):
+        offsets.extend((-step*0.008, step*0.008))
+    last_error = None
+    for dz in offsets:
+        try:
+            p, n = body_hit(bvh, (side*2.5, y, z+dz), (-side, 0, 0), 5.0)
+            return tuple(p+n*offset)
+        except RuntimeError as error:
+            last_error = error
+    raise RuntimeError(
+        f"Side surface could not be sampled near side={side}, y={y:.4f}, z={z:.4f}: {last_error}"
+    )
 
 
 def front_point(bvh, x, z, offset=0.010):
