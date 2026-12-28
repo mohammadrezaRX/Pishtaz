@@ -112,11 +112,12 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if oversteer_brakes[0] <= 0.0 or oversteer_brakes[1] > 0.0 or oversteer_brakes[2] > 0.0 or oversteer_brakes[3] > 0.0:
 		push_error("Vehicle test failed: ESC oversteer wheel selection is invalid.")
 		return false
-	# Understeer in the same turn brakes the inside rear-right wheel.
+	# Understeer must not receive an artificial inside-rear yaw-assist brake.
 	var understeer_brakes: Array[float] = stability.get_selective_brake_torques(-0.5, -0.1, 0.04, 0.0, config, 4)
-	if understeer_brakes[3] <= 0.0:
-		push_error("Vehicle test failed: ESC understeer wheel selection is invalid.")
-		return false
+	for brake_torque in understeer_brakes:
+		if brake_torque > 0.01:
+			push_error("Vehicle test failed: ESC added an extra yaw impulse during understeer.")
+			return false
 	var handbrake_override: Array[float] = stability.get_selective_brake_torques(-0.5, -1.0, 0.35, 1.0, config, 4)
 	if handbrake_override[0] != 0.0 or handbrake_override[1] != 0.0 or handbrake_override[2] != 0.0 or handbrake_override[3] != 0.0:
 		push_error("Vehicle test failed: ESC is fighting intentional handbrake input.")
@@ -216,6 +217,17 @@ func _run_vehicle_test() -> void:
 		push_error("Vehicle test failed: acceleration did not transfer load rearward.")
 		quit(1)
 		return
+	var accelerating_wheels: Array = accelerating.get("wheels", [])
+	if accelerating_wheels.size() != 4:
+		push_error("Vehicle test failed: four wheel states were not reported during motion.")
+		quit(1)
+		return
+	for wheel_index in range(4):
+		var wheel_data: Dictionary = accelerating_wheels[wheel_index]
+		if not bool(wheel_data.get("grounded", false)) or absf(float(wheel_data.get("angular_velocity", 0.0))) < 0.5:
+			push_error("Vehicle test failed: wheel %d is not physically rolling with the moving vehicle." % wheel_index)
+			quit(1)
+			return
 
 	vehicle.call("set_touch_input", 0.65, 0.35, 0.0)
 	for i in range(50):
