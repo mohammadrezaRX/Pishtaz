@@ -56,7 +56,7 @@ function Get-WikimediaPages([string]$url) {
 }
 
 $categoryEncoded = [Uri]::EscapeDataString([string]$config.category)
-$categoryUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$categoryEncoded&gcmtype=file&gcmlimit=500&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=2560&format=json"
+$categoryUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$categoryEncoded&gcmtype=file&gcmlimit=500&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=1280&format=json"
 $pages = @{}
 $categoryPages = @(Get-WikimediaPages $categoryUrl)
 Write-Host ("Wikimedia Commons category returned {0} file pages." -f $categoryPages.Count)
@@ -70,7 +70,7 @@ foreach ($page in $categoryPages) {
 $extraTitles = @($config.candidates | Where-Object { $_.group -eq "Peugeot 405 platform reference only" } | ForEach-Object { $_.title })
 if ($extraTitles.Count -gt 0) {
     $titlesEncoded = [Uri]::EscapeDataString(($extraTitles -join "|"))
-    $extraUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$titlesEncoded&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=2560&format=json"
+    $extraUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$titlesEncoded&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=1280&format=json"
     foreach ($page in (Get-WikimediaPages $extraUrl)) {
         if ($null -ne $page.title) {
             $key = Normalize-PageTitle ([string]$page.title)
@@ -126,50 +126,31 @@ foreach ($candidate in $config.candidates) {
     $fileName = ("{0:D2}_{1}{2}" -f $counter, $safeStem, $extension.ToLowerInvariant())
     $destination = Join-Path $bucketPath $fileName
 
-    # Wikimedia's thumbnail CDN is separate from the upload host. Prefer it,
-    # then fall back to the API-provided URL and original file URL.
-    $downloadCandidates = [System.Collections.Generic.List[string]]::new()
-    if ($downloadUrl.StartsWith("https://upload.wikimedia.org/")) {
-        $downloadCandidates.Add($downloadUrl.Replace("https://upload.wikimedia.org/", "https://thumb.wikimedia.org/"))
-    }
-    $downloadCandidates.Add($downloadUrl)
-    $originalUrl = [string]$image.url
-    if (-not [string]::IsNullOrWhiteSpace($originalUrl) -and -not $downloadCandidates.Contains($originalUrl)) {
-        $downloadCandidates.Add($originalUrl)
-    }
-
+    # Use the exact standard-size thumbnail URL returned by Commons (1280px where available).
+    # Requests are spaced to avoid repeatedly hitting Commons with a burst of file downloads.
     $downloadSucceeded = $false
     $downloadError = ""
-    foreach ($candidateUrl in $downloadCandidates) {
-        for ($attempt = 1; $attempt -le 1; $attempt++) {
-            try {
-                Invoke-WebRequest -Uri $candidateUrl -OutFile $destination -Headers $headers -Method Get -TimeoutSec 90
-                $file = Get-Item -LiteralPath $destination
-                if ($file.Length -lt 1000) { throw "Downloaded file is unexpectedly small ($($file.Length) bytes)." }
-                $signature = [IO.File]::ReadAllBytes($destination)
-                $isJpeg = $signature.Length -ge 3 -and $signature[0] -eq 0xFF -and $signature[1] -eq 0xD8 -and $signature[2] -eq 0xFF
-                $isPng = $signature.Length -ge 8 -and $signature[0] -eq 0x89 -and $signature[1] -eq 0x50 -and $signature[2] -eq 0x4E -and $signature[3] -eq 0x47
-                $isWebp = $signature.Length -ge 12 -and [Text.Encoding]::ASCII.GetString($signature,0,4) -eq "RIFF" -and [Text.Encoding]::ASCII.GetString($signature,8,4) -eq "WEBP"
-                if (-not ($isJpeg -or $isPng -or $isWebp)) { throw "Response is not a recognized JPEG, PNG or WebP image." }
-                $downloadSucceeded = $true
-                break
-            }
-            catch {
-                $downloadError = $_.Exception.Message
-                if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Force }
-                if ($downloadError -match "429|Too many requests") {
-                    Write-Warning ("CDN throttled {0}; moving to the next Wikimedia host." -f $title)
-                }
-                break
-            }
-        }
-        if ($downloadSucceeded) { break }
+    try {
+        Invoke-WebRequest -Uri $downloadUrl -OutFile $destination -Headers $headers -Method Get -TimeoutSec 30
+        $file = Get-Item -LiteralPath $destination
+        if ($file.Length -lt 1000) { throw "Downloaded file is unexpectedly small ($($file.Length) bytes)." }
+        $signature = [IO.File]::ReadAllBytes($destination)
+        $isJpeg = $signature.Length -ge 3 -and $signature[0] -eq 0xFF -and $signature[1] -eq 0xD8 -and $signature[2] -eq 0xFF
+        $isPng = $signature.Length -ge 8 -and $signature[0] -eq 0x89 -and $signature[1] -eq 0x50 -and $signature[2] -eq 0x4E -and $signature[3] -eq 0x47
+        $isWebp = $signature.Length -ge 12 -and [Text.Encoding]::ASCII.GetString($signature,0,4) -eq "RIFF" -and [Text.Encoding]::ASCII.GetString($signature,8,4) -eq "WEBP"
+        if (-not ($isJpeg -or $isPng -or $isWebp)) { throw "Response is not a recognized JPEG, PNG or WebP image." }
+        $downloadSucceeded = $true
+    }
+    catch {
+        $downloadError = $_.Exception.Message
+        if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Force }
     }
     if (-not $downloadSucceeded) {
-        $skipped.Add([pscustomobject]@{ title=$title; reason=("All Wikimedia image hosts failed: " + $downloadError) })
+        $skipped.Add([pscustomobject]@{ title=$title; reason=("Standard Commons thumbnail download failed: " + $downloadError) })
+        Start-Sleep -Seconds 2
         continue
     }
-    Start-Sleep -Milliseconds 400
+    Start-Sleep -Seconds 2
 
     $artist = Get-TextValue $meta "Artist"
     $credit = Get-TextValue $meta "Credit"
@@ -191,7 +172,7 @@ foreach ($candidate in $config.candidates) {
         source_page = $sourcePage
         original_file_url = [string]$image.url
         downloaded_file_url = $downloadUrl
-        downloaded_variant = "Wikimedia Commons thumbnail up to 2560px; original untouched"
+        downloaded_variant = "Wikimedia Commons standard 1280px thumbnail where available; original untouched"
         modified = $false
     }
     $downloaded.Add($record)
