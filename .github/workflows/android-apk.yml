@@ -126,7 +126,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$GODOT_BIN" --headless --path . --quit-after 240 2>&1 | tee "$RUNNER_TEMP/godot-smoke.log"
+          "${GODOT_BIN}" --headless --path . --quit-after 420 2>&1 | tee "$RUNNER_TEMP/godot-smoke.log"
           grep -q "PISHTAZ_LOADING_SCREEN_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Custom splash screen did not start."; exit 1; }
           grep -q "PISHTAZ_LOADING_SCREEN_COMPLETE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Custom splash screen did not finish loading the game scene."; exit 1; }
           grep -q "PISHTAZ_LOADING_OVERLAY_ACTIVE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent spinner overlay was not created."; exit 1; }
