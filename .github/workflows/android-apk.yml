@@ -128,6 +128,9 @@ jobs:
           "$GODOT_BIN" --headless --path . --quit-after 240 2>&1 | tee "$RUNNER_TEMP/godot-smoke.log"
           grep -q "PISHTAZ_LOADING_SCREEN_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Custom splash screen did not start."; exit 1; }
           grep -q "PISHTAZ_LOADING_SCREEN_COMPLETE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Custom splash screen did not finish loading the game scene."; exit 1; }
+          grep -q "PISHTAZ_BOOT_SPLASH_CONFIG_OK" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Branded Godot boot splash is not configured."; exit 1; }
+          grep -q "PISHTAZ_SPLASH_LAYOUT_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Full-screen splash layout was not created."; exit 1; }
+          grep -q "PISHTAZ_TRANSITION_REVEAL_STARTED" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Animated transition into the game did not start."; exit 1; }
           if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/godot-smoke.log"; then
             echo "::error::Godot gameplay smoke test reported errors."
             exit 1
