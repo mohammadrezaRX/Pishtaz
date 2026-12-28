@@ -56,7 +56,7 @@ function Get-WikimediaPages([string]$url) {
 }
 
 $categoryEncoded = [Uri]::EscapeDataString([string]$config.category)
-$categoryUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$categoryEncoded&gcmtype=file&gcmlimit=500&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&format=json"
+$categoryUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$categoryEncoded&gcmtype=file&gcmlimit=500&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=2560&format=json"
 $pages = @{}
 $categoryPages = @(Get-WikimediaPages $categoryUrl)
 Write-Host ("Wikimedia Commons category returned {0} file pages." -f $categoryPages.Count)
@@ -70,7 +70,7 @@ foreach ($page in $categoryPages) {
 $extraTitles = @($config.candidates | Where-Object { $_.group -eq "Peugeot 405 platform reference only" } | ForEach-Object { $_.title })
 if ($extraTitles.Count -gt 0) {
     $titlesEncoded = [Uri]::EscapeDataString(($extraTitles -join "|"))
-    $extraUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$titlesEncoded&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&format=json"
+    $extraUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$titlesEncoded&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=2560&format=json"
     foreach ($page in (Get-WikimediaPages $extraUrl)) {
         if ($null -ne $page.title) {
             $key = Normalize-PageTitle ([string]$page.title)
@@ -106,8 +106,9 @@ foreach ($candidate in $config.candidates) {
         $skipped.Add([pscustomobject]@{ title=$title; reason=("No accepted free redistribution license: " + $license) })
         continue
     }
-    if ([string]::IsNullOrWhiteSpace([string]$image.url)) {
-        $skipped.Add([pscustomobject]@{ title=$title; reason="Commons did not provide an original file URL" })
+    $downloadUrl = [string]$image.thumburl
+    if ([string]::IsNullOrWhiteSpace($downloadUrl)) {
+        $skipped.Add([pscustomobject]@{ title=$title; reason="Commons did not provide a 2560px thumbnail URL" })
         continue
     }
 
@@ -126,9 +127,10 @@ foreach ($candidate in $config.candidates) {
     $destination = Join-Path $bucketPath $fileName
 
     try {
-        Invoke-WebRequest -Uri ([string]$image.url) -OutFile $destination -Headers $headers -Method Get -TimeoutSec 120
+        Invoke-WebRequest -Uri $downloadUrl -OutFile $destination -Headers $headers -Method Get -TimeoutSec 120
         $file = Get-Item -LiteralPath $destination
         if ($file.Length -lt 1000) { throw "Downloaded file is unexpectedly small ($($file.Length) bytes)." }
+        Start-Sleep -Milliseconds 1600
     }
     catch {
         if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Force }
@@ -155,6 +157,8 @@ foreach ($candidate in $config.candidates) {
         license_url = $licenseUrl
         source_page = $sourcePage
         original_file_url = [string]$image.url
+        downloaded_file_url = $downloadUrl
+        downloaded_variant = "Wikimedia Commons thumbnail up to 2560px; original untouched"
         modified = $false
     }
     $downloaded.Add($record)
