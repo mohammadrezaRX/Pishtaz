@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pishtaz-vehicle-modeling-lab-blender-v3-review
+  group: pishtaz-vehicle-modeling-lab-blender-v3-1-review
   cancel-in-progress: false
 
 jobs:
@@ -108,7 +108,7 @@ jobs:
       - name: Upload editable scene, GLB and review render
         uses: actions/upload-artifact@v4
         with:
-          name: Pishtaz-Peugeot-Pars-v3.0-Outputs
+          name: Pishtaz-Peugeot-Pars-v3.1-Outputs
           path: |
             Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend
             Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype*.png
