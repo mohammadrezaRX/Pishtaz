@@ -46,9 +46,9 @@ Every group is represented by explicit editable values in the profile. Geometry 
 
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend`
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.png`
-- Side, front and rear-three-quarter review PNGs.
+- Side, front, rear-three-quarter and dedicated cabin review PNGs.
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb` when GLB export is enabled.
 
-GitHub Actions compiles the script, validates the JSON profile, runs Blender headlessly, renders four views, reopens the editable scene, checks expected subsystem objects, validates image/GLB containers and reimports the GLB.
+GitHub Actions compiles the script, validates the JSON profile, runs Blender headlessly, renders five views, including a dedicated cabin close-up, reopens the editable scene, checks expected subsystem objects, validates image/GLB containers and reimports the GLB.
 
 A passing CI run proves execution and file integrity, not a finished production model. Human visual review against real Peugeot Pars exterior and interior references is still required. Do not start another vehicle body style until this sedan is accepted.
