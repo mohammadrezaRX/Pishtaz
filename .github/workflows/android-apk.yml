@@ -168,6 +168,17 @@ jobs:
             exit 1
           fi
 
+      - name: Validate full vehicle curb traversal
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --script res://tests/vehicle_curb_traverse_smoke.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-curb-test.log"
+          grep -q "VEHICLE_CURB_TRAVERSE_PASS" "$RUNNER_TEMP/vehicle-curb-test.log" || { echo "::error::Full vehicle curb traversal acceptance test did not pass."; exit 1; }
+          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/vehicle-curb-test.log"; then
+            echo "::error::Vehicle curb traversal test reported errors."
+            exit 1
+          fi
+
       - name: Export ARM64 Android APK
         run: |
           mkdir -p build
