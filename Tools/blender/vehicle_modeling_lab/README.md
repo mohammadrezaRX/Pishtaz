@@ -4,7 +4,7 @@ This isolated Blender workspace authors original vehicle geometry. It is not par
 
 ## Peugeot Pars generator
 
-The active script is `generate_peugeot_pars.py` (current iteration 3.1); all metric dimensions and fine controls are read from `sedan_profile.json`.
+The active script is `generate_peugeot_pars.py` (current iteration 3.2); all metric dimensions and fine controls are read from `sedan_profile.json`.
 
 ```bash
 blender --background --python Tools/blender/vehicle_modeling_lab/generate_peugeot_pars.py
@@ -15,6 +15,7 @@ Optional environment variables:
 - `PISHTAZ_CAR_OUTPUT`: override the output `.blend` path.
 - `PISHTAZ_RENDER_REVIEW=1`: produce the four photographic review views.
 - `PISHTAZ_EXPORT_GLB=1`: export the vehicle-only GLB.
+- `PISHTAZ_BODY_ONLY=1`: remove the cabin/interior objects from the saved model and render only the exterior body, glazing, wheels and exterior fittings. The cabin profile remains available for full-cabin builds.
 
 The longitudinal convention is explicit and validated: front = `-Y`, rear = `+Y`. The current metric envelope is 4.498 m long, 1.704 m wide, 1.410 m high, with a 2.669 m wheelbase, 0.911 m front overhang and 0.918 m rear overhang.
 
@@ -22,7 +23,7 @@ The longitudinal convention is explicit and validated: front = `-Y`, rear = `+Y`
 
 The JSON profile is divided by physical subsystem. The exterior includes longitudinal body stations, hood/boot boundaries, shoulder/belt lines, cabin and roof shaping, wheel dimensions, fascia lamps, intake, grille, bumpers, panel seams, handles and paint.
 
-The cabin is now split into 16 major groups. Iteration 3.1 corrects the dashboard/centre-stack position relative to the windscreen and lowers the rear parcel shelf into the interior envelope:
+The cabin is now split into 16 major groups. Iteration 3.1 corrected the dashboard/centre-stack position relative to the windscreen and lowered the rear parcel shelf into the interior envelope. Iteration 3.2 adds a body-only review mode for judging the exterior silhouette independently:
 
 - Palette and interior material response.
 - Floor pan, tunnel, carpets and footwell mats.
@@ -49,6 +50,6 @@ Every group is represented by explicit editable values in the profile. Geometry 
 - Side, front, rear-three-quarter and dedicated cabin review PNGs.
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb` when GLB export is enabled.
 
-GitHub Actions compiles the script, validates the JSON profile, runs Blender headlessly, renders five views, including a dedicated cabin close-up, reopens the editable scene, checks expected subsystem objects, validates image/GLB containers and reimports the GLB.
+GitHub Actions compiles the script, validates the JSON profile, runs Blender headlessly in body-only mode, renders four exterior views, reopens the editable scene, confirms interior objects are absent, validates image/GLB containers and reimports the GLB.
 
 A passing CI run proves execution and file integrity, not a finished production model. Human visual review against real Peugeot Pars exterior and interior references is still required. Do not start another vehicle body style until this sedan is accepted.

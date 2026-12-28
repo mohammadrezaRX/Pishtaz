@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pishtaz-vehicle-modeling-lab-blender-v3-1-review
+  group: pishtaz-peugeot-pars-body-only-v3-2-review
   cancel-in-progress: false
 
 jobs:
@@ -56,6 +56,7 @@ jobs:
         env:
           PISHTAZ_RENDER_REVIEW: "1"
           PISHTAZ_EXPORT_GLB: "1"
+          PISHTAZ_BODY_ONLY: "1"
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
           xvfb-run -a blender --background -t 2 --python-exit-code 1 --python Tools/blender/vehicle_modeling_lab/generate_peugeot_pars.py
@@ -74,7 +75,6 @@ jobs:
               out / "Pishtaz_Sedan_Procedural_Prototype_Side.png",
               out / "Pishtaz_Sedan_Procedural_Prototype_Front.png",
               out / "Pishtaz_Sedan_Procedural_Prototype_RearThreeQuarter.png",
-              out / "Pishtaz_Sedan_Procedural_Prototype_Cabin.png",
           ]
           glb = out / "Pishtaz_Sedan_Procedural_Prototype.glb"
           blend = out / "Pishtaz_Sedan_Procedural_Prototype.blend"
@@ -93,22 +93,22 @@ jobs:
           print(f"Validated {width}x{height} PNG and GLB 2.0 ({len(glb_data)} bytes)")
           PY
 
-      - name: Reopen and validate the generated Blender scene
+      - name: Reopen and validate the body-only Blender scene
         env:
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          xvfb-run -a blender --background Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend --python-expr "import bpy, math; c=bpy.data.collections.get('PISHTAZ | Original Procedural Sedan'); assert c is not None; o=list(c.all_objects); n=[x.name for x in o]; assert any(x.startswith('BODY |') for x in n); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert sum(x.startswith('PILLAR |') for x in n)>=6; assert any(x.startswith('ROOF |') for x in n); assert any(x.startswith('INTERIOR | Sculpted dashboard upper skin') for x in n); assert any(x.startswith('INTERIOR | Centre stack wood-effect surround') for x in n); assert sum(x.startswith('DOOR_CARD | Front inner shell') for x in n)==2; assert sum(x.startswith('DOOR_CARD | Rear inner shell') for x in n)==2; assert sum(x.startswith('SEAT | Rear adjustable head restraint') for x in n)==3; assert any(x.startswith('INTERIOR | Rear folding armrest') for x in n); assert sum(x.startswith('BELT | Front three-point webbing') for x in n)==2; assert sum(x.startswith('BELT | Rear three-point webbing') for x in n)==2; assert any(x.startswith('INTERIOR | Formed roof headliner') for x in n); assert any(x.startswith('INTERIOR | Rear parcel shelf') for x in n); assert any(x.startswith('TRUNK | Carpeted luggage floor') for x in n); assert sum(x.startswith('INTERIOR | Climate rotary dial') for x in n)==3; assert sum(x.startswith('DOOR_CARD | Power window switch') for x in n)>=8; assert not any('TEMP_WheelArchCutter' in x for x in n); assert len(o)>=180, len(o); body=next(x for x in o if x.name.startswith('BODY |')); assert len(body.data.vertices)>100; assert all(math.isfinite(v) for vert in body.data.vertices for v in vert.co); print('SEDAN + FULL CABIN REOPEN VALIDATION PASSED:',len(o),'objects')"
+          xvfb-run -a blender --background Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend --python-expr "import bpy, math; s=bpy.context.scene; assert s.get('body_only_mode') is True; c=bpy.data.collections.get('PISHTAZ | Original Procedural Sedan'); assert c is not None; o=list(c.all_objects); n=[x.name for x in o]; assert any(x.startswith('BODY | Peugeot Pars continuous outer shell') for x in n); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert sum(x.startswith('PILLAR |') for x in n)>=6; assert any(x.startswith('ROOF |') for x in n); assert not any(x.startswith(('INTERIOR |','SEAT |','DOOR_CARD |','BELT |','TRUNK |')) for x in n); assert not any('TEMP_WheelArchCutter' in x for x in n); assert len(o)>=70, len(o); body=next(x for x in o if x.name.startswith('BODY |')); assert len(body.data.vertices)>100; assert all(math.isfinite(v) for vert in body.data.vertices for v in vert.co); print('BODY-ONLY REOPEN VALIDATION PASSED:',len(o),'exterior objects')"
 
       - name: Reimport and validate exported GLB geometry
         env:
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          xvfb-run -a blender --background --python-expr "import bpy; from mathutils import Vector; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath='Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb'); bpy.context.view_layer.update(); o=list(bpy.context.scene.objects); n=[x.name for x in o]; meshes=[x for x in o if x.type=='MESH']; assert len(meshes)>=80, len(meshes); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert any(x.startswith('BODY |') for x in n); points=[x.matrix_world @ Vector(c) for x in meshes for c in x.bound_box]; dims=[max(p[i] for p in points)-min(p[i] for p in points) for i in range(3)]; assert max(dims)>4.0 and min(dims)>1.0, dims; print('GLB REIMPORT VALIDATION PASSED:',len(meshes),'meshes; dimensions',dims)"
+          xvfb-run -a blender --background --python-expr "import bpy; from mathutils import Vector; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath='Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb'); bpy.context.view_layer.update(); o=list(bpy.context.scene.objects); n=[x.name for x in o]; meshes=[x for x in o if x.type=='MESH']; assert len(meshes)>=50, len(meshes); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert any(x.startswith('BODY | Peugeot Pars continuous outer shell') for x in n); assert not any(x.startswith(('INTERIOR |','SEAT |','DOOR_CARD |','BELT |','TRUNK |')) for x in n); points=[x.matrix_world @ Vector(c) for x in meshes for c in x.bound_box]; dims=[max(p[i] for p in points)-min(p[i] for p in points) for i in range(3)]; assert max(dims)>4.0 and min(dims)>1.0, dims; print('BODY-ONLY GLB REIMPORT VALIDATION PASSED:',len(meshes),'meshes; dimensions',dims)"
 
       - name: Upload editable scene, GLB and review render
         uses: actions/upload-artifact@v4
         with:
-          name: Pishtaz-Peugeot-Pars-v3.1-Outputs
+          name: Pishtaz-Peugeot-Pars-Body-Only-v3.2-Outputs
           path: |
             Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend
             Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype*.png

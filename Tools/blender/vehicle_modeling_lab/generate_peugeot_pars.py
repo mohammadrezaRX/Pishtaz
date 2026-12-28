@@ -22,7 +22,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "3.1.0"
+GENERATOR_VERSION = "3.2.0"
 
 P = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
 D = P["dimensions"]
@@ -35,6 +35,7 @@ SD = P["side_details"]
 IN = P["interior"]
 M = P["materials"]
 RND = P["render"]
+BODY_ONLY = os.environ.get("PISHTAZ_BODY_ONLY", "0") == "1"
 
 L, WIDTH, HEIGHT = (float(D[k]) for k in ("length", "width", "height"))
 Y_FRONT = -L * 0.5
@@ -490,7 +491,7 @@ def add_studio(scene, studio_col):
         obj["not_vehicle_geometry"] = True
 
     specs = {
-        "ThreeQuarter": ((5.6, -7.0, 3.25), 6.5, (0.0, 0.0, 0.78)),
+        "ThreeQuarter": ((4.8, -8.5, 2.85), 6.2, (0.0, 0.0, 0.80)),
         "Side": ((8.0, 0.0, 2.35), 5.15, (0.0, 0.0, 0.78)),
         "Front": ((0.0, -8.5, 2.25), 3.45, (0.0, 0.0, 0.78)),
         "RearThreeQuarter": ((-5.7, 7.0, 3.2), 6.5, (0.0, 0.0, 0.78)),
@@ -498,6 +499,8 @@ def add_studio(scene, studio_col):
         # framed separately so the interior is reviewable without an exterior crop.
         "Cabin": ((0.54, 0.20, 1.075), 1.72, (0.02, -0.72, 0.99)),
     }
+    if BODY_ONLY:
+        specs.pop("Cabin", None)
     cameras = {}
     for key, (location, scale, target) in specs.items():
         data = bpy.data.cameras.new("Pishtaz_Pars_" + key + "_Camera")
@@ -548,7 +551,7 @@ def build_vehicle():
         "paint": make_material("Paint | Pars silver metallic", paint_color,
                                float(M["paint_metallic"]), float(M["paint_roughness"])),
         "glass": make_material("Glass | smoke blue", M["glass_color_rgba"], 0.06, 0.24,
-                               float(M["glass_alpha"])),
+                               (1.0 if BODY_ONLY else float(M["glass_alpha"]))),
         "rubber": make_material("Tyre | satin rubber", (0.009, 0.011, 0.014, 1), roughness=0.86),
         "alloy": make_material("Wheel | machined alloy", (0.56, 0.60, 0.64, 1), 0.78, 0.28),
         "black": make_material("Trim | black polymer", (0.014, 0.018, 0.022, 1), 0.02, 0.48),
@@ -1571,12 +1574,21 @@ def build_vehicle():
                 (FOOT["dead_pedal_width"],0.020,FOOT["pedal_height"]*1.10),
                 interior_col,cabin_mats["rubber"],0.008)
 
+    if BODY_ONLY:
+        removed = len(interior_col.objects)
+        for obj in list(interior_col.objects):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.collections.remove(interior_col)
+        cabin_col.name = "02 | Exterior glazing, roof and structural pillars"
+        print("BODY_ONLY_MODE: removed", removed, "interior objects")
+
     rounded_box("CHASSIS | Central undertray", (0, 0, 0.265),
                 (WIDTH*0.68, WHEELBASE*0.90, 0.070), body_col, mats["black"], 0.025)
 
     cameras = add_studio(scene, studio_col)
     scene["vehicle_generator"] = "Pishtaz Peugeot Pars procedural surface generator"
     scene["vehicle_generator_version"] = GENERATOR_VERSION
+    scene["body_only_mode"] = BODY_ONLY
     scene["vehicle_front_axis"] = "-Y"
     scene["vehicle_rear_axis"] = "+Y"
     scene["vehicle_dimensions_m"] = json.dumps({
