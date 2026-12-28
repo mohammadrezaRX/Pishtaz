@@ -74,6 +74,7 @@ jobs:
               out / "Pishtaz_Sedan_Procedural_Prototype_Side.png",
               out / "Pishtaz_Sedan_Procedural_Prototype_Front.png",
               out / "Pishtaz_Sedan_Procedural_Prototype_RearThreeQuarter.png",
+              out / "Pishtaz_Sedan_Procedural_Prototype_Cabin.png",
           ]
           glb = out / "Pishtaz_Sedan_Procedural_Prototype.glb"
           blend = out / "Pishtaz_Sedan_Procedural_Prototype.blend"
