@@ -27,9 +27,10 @@ jobs:
           ref: work/vehicle-modeling-lab-2026-12-27
           lfs: false
 
-      - name: Compile the procedural generator
+      - name: Compile the professional Peugeot Pars generator and profile
         run: |
-          python3 -m py_compile Tools/blender/vehicle_modeling_lab/generate_sedan.py
+          python3 -m py_compile Tools/blender/vehicle_modeling_lab/generate_peugeot_pars.py
+          python3 -m json.tool Tools/blender/vehicle_modeling_lab/sedan_profile.json > /dev/null
 
       - name: Install Blender and headless rendering dependencies
         run: |
@@ -43,7 +44,7 @@ jobs:
           PISHTAZ_EXPORT_GLB: "1"
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          xvfb-run -a blender --background -t 2 --python-exit-code 1 --python Tools/blender/vehicle_modeling_lab/generate_sedan.py
+          xvfb-run -a blender --background -t 2 --python-exit-code 1 --python Tools/blender/vehicle_modeling_lab/generate_peugeot_pars.py
           test -s Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend
           test -s Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.png
           test -s Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb
