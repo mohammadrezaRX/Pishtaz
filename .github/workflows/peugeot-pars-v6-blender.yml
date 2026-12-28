@@ -1,0 +1,109 @@
+name: Pishtaz Peugeot Pars V6 - Sculpted Exterior
+
+on:
+  push:
+    branches:
+      - work/peugeot-pars-reference-driven-v6-2026-12-28
+    paths:
+      - "Tools/blender/vehicle_modeling_lab/**"
+      - ".github/workflows/peugeot-pars-v6-blender.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pishtaz-peugeot-pars-v6
+  cancel-in-progress: true
+
+jobs:
+  generate-and-validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout V6 modeling branch
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Compile generator and validate technical dimensions
+        run: |
+          python3 -m py_compile Tools/blender/vehicle_modeling_lab/generate_peugeot_pars_v6.py
+          python3 -m json.tool Tools/blender/vehicle_modeling_lab/sedan_profile.json > /dev/null
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("Tools/blender/vehicle_modeling_lab/sedan_profile.json").read_text())
+          d = p["dimensions"]
+          assert abs(d["length"] - 4.498) < .001
+          assert abs(d["width"] - 1.704) < .001
+          assert abs(d["height"] - 1.410) < .001
+          assert abs(d["wheelbase"] - 2.669) < .001
+          assert abs(d["front_overhang"] + d["wheelbase"] + d["rear_overhang"] - d["length"]) < .003
+          print("PEUGEOT PARS DIMENSIONS VALIDATED:", d)
+          PY
+
+      - name: Install Blender and headless rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes blender python3-numpy xvfb libegl1 libgl1 libxrender1 libxi6 libxkbcommon0 libxfixes3
+          blender --background --version
+
+      - name: Build V6 continuous body, render and export GLB
+        env:
+          PISHTAZ_RENDER_REVIEW: "1"
+          PISHTAZ_EXPORT_GLB: "1"
+          PYTHONPATH: /usr/lib/python3/dist-packages
+        run: |
+          xvfb-run -a blender --background -t 2 --python-exit-code 1 --python Tools/blender/vehicle_modeling_lab/generate_peugeot_pars_v6.py
+          test -s Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V6.blend
+          test -s Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V6.png
+          test -s Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V6.glb
+
+      - name: Validate review images and GLB container
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          out = Path("Workspace/VehicleModeling/Output")
+          names = ["Pishtaz_Peugeot_Pars_V6.png",
+                   "Pishtaz_Peugeot_Pars_V6_Side.png",
+                   "Pishtaz_Peugeot_Pars_V6_Front.png",
+                   "Pishtaz_Peugeot_Pars_V6_RearThreeQuarter.png"]
+          for name in names:
+              path = out / name
+              assert path.is_file() and path.stat().st_size > 50000, path
+              data = path.read_bytes()
+              assert data[:8] == b"\x89PNG\r\n\x1a\n"
+              width, height = struct.unpack(">II", data[16:24])
+              assert width >= 1600 and height >= 900, (name, width, height)
+              print("PNG:", name, width, height, path.stat().st_size)
+          glb = (out / "Pishtaz_Peugeot_Pars_V6.glb").read_bytes()
+          assert glb[:4] == b"glTF"
+          assert int.from_bytes(glb[4:8], "little") == 2
+          assert int.from_bytes(glb[8:12], "little") == len(glb)
+          print("GLB 2.0 validated:", len(glb), "bytes")
+          PY
+
+      - name: Reopen Blender scene and validate the vehicle silhouette
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
+        run: |
+          xvfb-run -a blender --background Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V6.blend --python-expr "import bpy, math, json; s=bpy.context.scene; assert s.get('vehicle_generator_version') == '6.0.0'; root=bpy.data.collections.get('PISHTAZ | Peugeot Pars V6 reference-driven exterior'); assert root is not None; o=list(root.all_objects); n=[x.name for x in o]; body=next(x for x in o if x.name.startswith('BODY | Peugeot Pars V6 continuous sculpted shell')); assert len(body.data.vertices)>1500, len(body.data.vertices); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert sum(x.startswith('PILLAR |') for x in n)>=6; assert any(x.startswith('ROOF |') for x in n); assert not any(x.startswith(('TEMP_','STUDIO_ONLY_')) for x in n); assert s['bonnet_length_m'] > s['boot_lid_length_m']*1.35; assert all(math.isfinite(v) for vert in body.data.vertices for v in vert.co); print('V6 SCENE VALIDATED:',len(o),'vehicle objects;',len(body.data.vertices),'body vertices; bonnet',s['bonnet_length_m'],'m; boot lid',s['boot_lid_length_m'],'m')"
+
+      - name: Reimport and validate exported GLB geometry
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
+        run: |
+          xvfb-run -a blender --background --python-expr "import bpy; from mathutils import Vector; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath='Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V6.glb'); bpy.context.view_layer.update(); o=list(bpy.context.scene.objects); meshes=[x for x in o if x.type=='MESH']; n=[x.name for x in o]; assert len(meshes)>=40, len(meshes); assert sum(x.startswith('TYRE |') for x in n)==4; assert any(x.startswith('BODY | Peugeot Pars V6 continuous sculpted shell') for x in n); points=[x.matrix_world @ Vector(c) for x in meshes for c in x.bound_box]; dims=[max(p[i] for p in points)-min(p[i] for p in points) for i in range(3)]; assert 4.35<dims[1]<4.75, dims; assert 1.55<dims[0]<2.15, dims; assert 1.25<dims[2]<1.60, dims; print('V6 GLB REIMPORT PASSED:',len(meshes),'meshes; dimensions',dims)"
+
+      - name: Upload editable scene, GLB and real Blender renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pishtaz-Peugeot-Pars-Realistic-V6-Outputs
+          path: |
+            Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V6.blend
+            Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V6*.png
+            Workspace/VehicleModeling/Output/Pishtaz_Peugeot_Pars_V6.glb
+          if-no-files-found: error
+          retention-days: 30
