@@ -22,7 +22,7 @@ BLEND_OUT = Path(os.environ.get(
 GLB_OUT = BLEND_OUT.with_suffix(".glb")
 RENDER_OUT = BLEND_OUT.with_suffix(".png")
 PROFILE_PATH = Path(__file__).with_name("sedan_profile.json")
-GENERATOR_VERSION = "2.0.0"
+GENERATOR_VERSION = "3.0.0"
 
 P = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
 D = P["dimensions"]
@@ -929,38 +929,645 @@ def build_vehicle():
             ring = side_point(bvh, side, float(SD["fuel_door_y"]), float(SD["fuel_door_z"]), 0.006)
             torus("FUEL | Fine shut line", ring, 0.052, 0.0018, detail_col, mats["black"], "X")
 
-    # A detailed but lightweight cabin blockout, positioned below the glazing.
-    floor_z = float(IN["floor_z"])
-    rounded_box("INTERIOR | Floor pan", (0, 0.02, floor_z),
-                (WIDTH*0.72, WHEELBASE*0.89, 0.055), interior_col, mats["interior"], 0.018)
-    rounded_box("INTERIOR | Dashboard upper", (0, float(IN["dashboard_y"]), 1.025),
-                (WIDTH*0.79, 0.19, 0.145), interior_col, mats["interior"], 0.055)
-    rounded_box("INTERIOR | Instrument binnacle", (-0.28, float(IN["dashboard_y"])-0.02, 1.13),
-                (0.34, 0.15, 0.10), interior_col, mats["black"], 0.035)
-    rounded_box("INTERIOR | Centre console", (0, -0.18, floor_z+0.235),
-                (0.24, 0.75, 0.12), interior_col, mats["black"], 0.045)
-    for row_y, row_name in ((float(IN["front_seat_y"]), "Front"),
-                            (float(IN["rear_seat_y"]), "Rear")):
-        for side in (-1, 1):
-            sx = side*float(IN["seat_center_x"])
-            sw = float(IN["seat_width"])
-            rounded_box("SEAT | " + row_name + " cushion " + str(side),
-                        (sx, row_y, floor_z+0.15), (sw, 0.46, 0.15),
-                        interior_col, mats["seat"], 0.065)
-            rounded_box("SEAT | " + row_name + " backrest " + str(side),
-                        (sx, row_y+0.16, floor_z+0.38), (sw, 0.17, 0.34),
-                        interior_col, mats["seat"], 0.070)
-            rounded_box("SEAT | " + row_name + " headrest " + str(side),
-                        (sx, row_y+0.22, floor_z+0.59), (sw*0.52, 0.12, 0.12),
-                        interior_col, mats["seat"], 0.045)
-    steering = (float(IN["steering_x"]), float(IN["steering_y"]), floor_z+0.55)
-    torus("INTERIOR | Steering wheel", steering, 0.145, 0.017,
-          interior_col, mats["black"], "Y")
-    cylinder("INTERIOR | Steering hub", steering, 0.042, 0.050,
-             interior_col, mats["alloy"], "Y", 40)
+    # Fully parameterized Peugeot Pars cabin and boot.
+    IP = IN["palette"]
+    cabin_mats = {
+        "dash": make_material("Cabin | soft-touch dashboard", IP["dashboard"], 0.0, 0.78),
+        "dash_lower": make_material("Cabin | lower dashboard polymer", IP["dashboard_lower"], 0.0, 0.82),
+        "wood": make_material("Cabin | dark walnut trim", IP["wood"], 0.12, 0.34),
+        "wood_hi": make_material("Cabin | walnut highlight", IP["wood_highlight"], 0.16, 0.30),
+        "soft": make_material("Cabin | soft trim", IP["soft_trim"], 0.0, 0.76),
+        "upholstery": make_material("Cabin | beige upholstery", IP["upholstery"], 0.0, 0.90),
+        "insert": make_material("Cabin | seat woven insert", IP["upholstery_insert"], 0.0, 0.94),
+        "stitch": make_material("Cabin | contrast stitching", IP["stitch"], 0.0, 0.88),
+        "carpet": make_material("Cabin | deep charcoal carpet", IP["carpet"], 0.0, 0.98),
+        "rubber": make_material("Cabin | pedal and floor rubber", IP["rubber"], 0.0, 0.92),
+        "metal": make_material("Cabin | satin metal trim", IP["metal"], 0.64, 0.30),
+        "display": make_material("Cabin | instrument and radio display", IP["display"], 0.08, 0.22),
+        "indicator": make_material("Cabin | indicator lamps", IP["indicator"], 0.15, 0.20),
+    }
+    FLOOR = IN["floor"]
+    DASH = IN["dashboard"]
+    CL = IN["instrument_cluster"]
+    SW = IN["steering"]
+    STACK = IN["center_stack"]
+    CON = IN["console"]
+    FSEAT = IN["front_seats"]
+    RSEAT = IN["rear_seat"]
+    DOOR = IN["door_cards"]
+    BELT = IN["belts"]
+    ROOF = IN["roof_trim"]
+    FOOT = IN["footwell"]
+    SHELF = IN["parcel_shelf"]
+    TRUNK = IN["trunk"]
+
+    # Carpet, floor pan, transmission tunnel and footwell mats.
+    rounded_box("INTERIOR | Full cabin carpet and floor pan",
+                (0, (float(FLOOR["front_y"])+float(FLOOR["rear_y"]))*0.5, float(FLOOR["z"])),
+                (float(FLOOR["width"]), float(FLOOR["length"]), float(FLOOR["thickness"])),
+                interior_col, cabin_mats["carpet"], 0.035)
+    rounded_box("INTERIOR | Raised transmission tunnel",
+                (0, -0.015, float(FLOOR["z"])+float(FLOOR["tunnel_height"])*0.5),
+                (float(FLOOR["tunnel_width"]), float(FLOOR["tunnel_length"]),
+                 float(FLOOR["tunnel_height"])),
+                interior_col, cabin_mats["soft"], 0.065)
+    for row_name, mat_y in (("Front", FLOOR["front_mat_y"]), ("Rear", FLOOR["rear_mat_y"])):
+        rounded_box("INTERIOR | " + row_name + " carpet mat",
+                    (0, float(mat_y), float(FLOOR["z"])+0.043),
+                    (float(FLOOR["mat_width"]), float(FLOOR["mat_length"]),
+                     float(FLOOR["mat_thickness"])),
+                    interior_col, cabin_mats["rubber"], float(FLOOR["mat_edge_radius"]))
+        curve("INTERIOR | " + row_name + " mat stitched perimeter",
+              [(-FLOOR["mat_width"]*0.46, mat_y-FLOOR["mat_length"]*0.44, FLOOR["z"]+0.052),
+               ( FLOOR["mat_width"]*0.46, mat_y-FLOOR["mat_length"]*0.44, FLOOR["z"]+0.052),
+               ( FLOOR["mat_width"]*0.46, mat_y+FLOOR["mat_length"]*0.44, FLOOR["z"]+0.052),
+               (-FLOOR["mat_width"]*0.46, mat_y+FLOOR["mat_length"]*0.44, FLOOR["z"]+0.052)],
+              interior_col, cabin_mats["stitch"], 0.0015, True)
+
+    # Dashboard is a broad, softly crowned instrument panel with an upper pad,
+    # lower knee bolster, passenger glovebox, defroster slots and distinct fascia.
+    rounded_box("INTERIOR | Dashboard lower carrier",
+                (0, float(DASH["center_y"]), float(DASH["lower_z"])+float(DASH["lower_height"])*0.5),
+                (float(DASH["width"]), float(DASH["depth"]), float(DASH["lower_height"])),
+                interior_col, cabin_mats["dash_lower"], float(DASH["end_radius"]))
+    dash_rows = [
+        (DASH["center_y"]-DASH["upper_depth"]*0.50, DASH["width"]*0.465,
+         DASH["upper_z"]-DASH["side_drop"], DASH["upper_crown"]*0.30),
+        (DASH["center_y"]-DASH["upper_depth"]*0.22, DASH["width"]*0.495,
+         DASH["upper_z"], DASH["upper_crown"]*0.75),
+        (DASH["center_y"]+DASH["upper_depth"]*0.20, DASH["width"]*0.500,
+         DASH["upper_z"]+0.008, DASH["upper_crown"]),
+        (DASH["center_y"]+DASH["upper_depth"]*0.50, DASH["width"]*0.465,
+         DASH["upper_z"]-DASH["side_drop"], DASH["upper_crown"]*0.30),
+    ]
+    create_grid_surface("INTERIOR | Sculpted dashboard upper skin", dash_rows,
+                        interior_col, cabin_mats["dash"], 0.018, 24)
+    rounded_box("INTERIOR | Full width dashboard front fascia",
+                (0, DASH["center_y"]-DASH["depth"]*0.34, DASH["fascia_z"]),
+                (DASH["width"]*0.92, DASH["fascia_depth"], DASH["fascia_height"]),
+                interior_col, cabin_mats["dash_lower"], 0.045)
+
+    # Passenger glovebox and airbag cover are separate flush panels with seams.
+    rounded_box("INTERIOR | Glovebox door",
+                (DASH["glovebox_center_x"], DASH["glovebox_y"], DASH["glovebox_z"]),
+                (DASH["glovebox_width"], DASH["glovebox_depth"], DASH["glovebox_height"]),
+                interior_col, cabin_mats["dash"], 0.018)
+    gx, gy, gz = DASH["glovebox_center_x"], DASH["glovebox_y"]-0.010, DASH["glovebox_z"]
+    curve("INTERIOR | Glovebox perimeter seam",
+          [(gx-DASH["glovebox_width"]*0.47,gy,gz-DASH["glovebox_height"]*0.42),
+           (gx+DASH["glovebox_width"]*0.47,gy,gz-DASH["glovebox_height"]*0.42),
+           (gx+DASH["glovebox_width"]*0.47,gy,gz+DASH["glovebox_height"]*0.42),
+           (gx-DASH["glovebox_width"]*0.47,gy,gz+DASH["glovebox_height"]*0.42)],
+          interior_col, cabin_mats["black"] if "black" in cabin_mats else cabin_mats["soft"],
+          float(DASH["glovebox_seam_radius"]), True)
+    rounded_box("INTERIOR | Glovebox pull handle",
+                (gx, gy-0.009, gz+DASH["glovebox_height"]*0.24),
+                (DASH["glovebox_handle_width"], 0.012, 0.010),
+                interior_col, cabin_mats["metal"], 0.004)
+    curve("INTERIOR | Passenger airbag seam",
+          [(DASH["passenger_airbag_x"]-0.19, DASH["center_y"]-0.145, 1.085),
+           (DASH["passenger_airbag_x"], DASH["center_y"]-0.158, 1.100),
+           (DASH["passenger_airbag_x"]+0.19, DASH["center_y"]-0.145, 1.085)],
+          interior_col, cabin_mats["soft"], float(DASH["passenger_airbag_seam_radius"]))
+    for side in (-1, 1):
+        x0 = side*0.28
+        curve("INTERIOR | Windshield demister slot " + str(side),
+              [(x0-0.12, DASH["defrost_y"], DASH["defrost_z"]),
+               (x0, DASH["defrost_y"]-0.012, DASH["defrost_z"]+0.002),
+               (x0+0.12, DASH["defrost_y"], DASH["defrost_z"])],
+              interior_col, cabin_mats["soft"], float(DASH["defrost_line_radius"]))
+
+    # Instrument binnacle: two analog dials, sub-gauges, tick graduations,
+    # needles and a digital odometer recess.
+    rounded_box("INTERIOR | Instrument cluster hood",
+                (CL["center_x"], CL["center_y"], CL["center_z"]),
+                (CL["hood_width"], CL["hood_depth"], CL["hood_height"]),
+                interior_col, cabin_mats["dash"], 0.055)
+    dial_y = CL["center_y"]-CL["hood_depth"]*0.54
+    for gauge in range(int(CL["gauge_count"])):
+        dx = CL["center_x"]+(gauge-(int(CL["gauge_count"])-1)*0.5)*CL["gauge_center_spacing"]
+        torus("INTERIOR | Main instrument bezel " + str(gauge),
+              (dx,dial_y,CL["center_z"]), CL["gauge_radius"],
+              CL["gauge_ring_minor"], interior_col, cabin_mats["metal"], "Y")
+        cylinder("INTERIOR | Main gauge face " + str(gauge),
+                 (dx,dial_y-0.004,CL["center_z"]), CL["gauge_radius"]*0.91,
+                 CL["gauge_face_depth"], interior_col, cabin_mats["display"], "Y", 64, 0.001)
+        for tick in range(int(CL["tick_count"])):
+            angle = math.radians(-135.0 + tick*270.0/max(1,int(CL["tick_count"])-1))
+            p0 = (dx+math.sin(angle)*CL["gauge_radius"]*0.70,
+                  dial_y-0.010,
+                  CL["center_z"]+math.cos(angle)*CL["gauge_radius"]*0.70)
+            p1 = (dx+math.sin(angle)*CL["gauge_radius"]*0.83,
+                  dial_y-0.010,
+                  CL["center_z"]+math.cos(angle)*CL["gauge_radius"]*0.83)
+            curve("INTERIOR | Gauge graduation " + str(gauge) + "_" + str(tick),
+                  [p0,p1], interior_col, cabin_mats["stitch"], 0.0018)
+        curve("INTERIOR | Gauge needle " + str(gauge),
+              [(dx,dial_y-0.014,CL["center_z"]),
+               (dx+CL["needle_length"]*0.38,dial_y-0.014,CL["center_z"]+CL["needle_length"]*0.72)],
+              interior_col, cabin_mats["indicator"], 0.0028)
+        cylinder("INTERIOR | Gauge pivot " + str(gauge),
+                 (dx,dial_y-0.017,CL["center_z"]), 0.008, 0.004,
+                 interior_col, cabin_mats["metal"], "Y", 24, 0.001)
+    odometer_z = CL["center_z"]-CL["gauge_radius"]*0.83
+    rounded_box("INTERIOR | Odometer display",
+                (CL["center_x"],dial_y-0.012,odometer_z),
+                (CL["digital_width"],0.006,CL["digital_height"]),
+                interior_col,cabin_mats["display"],0.004)
+    for i in range(2):
+        sx = CL["center_x"]+(i-0.5)*0.115
+        cylinder("INTERIOR | Auxiliary gauge " + str(i),
+                 (sx,dial_y-0.009,CL["center_z"]-0.105),
+                 CL["small_gauge_radius"],0.005,interior_col,cabin_mats["display"],"Y",32,0.001)
+
+    # Three-spoke steering wheel and steering-column control stalks.
+    steering = (float(SW["center_x"]),float(SW["center_y"]),float(SW["center_z"]))
+    torus("INTERIOR | Sculpted three-spoke steering rim",
+          steering,float(SW["radius"]),float(SW["rim_minor"]),
+          interior_col,cabin_mats["soft"],"Y")
+    cylinder("INTERIOR | Steering wheel centre hub",steering,
+             float(SW["hub_radius"]),float(SW["hub_depth"]),
+             interior_col,cabin_mats["soft"],"Y",48,0.005)
+    curve("INTERIOR | Steering spoke upper",
+          [steering,(steering[0],steering[1]-0.006,steering[2]+SW["radius"]*0.66)],
+          interior_col,cabin_mats["metal"],float(SW["spoke_width"])*0.5)
+    for side in (-1,1):
+        curve("INTERIOR | Steering lower spoke " + str(side),
+              [steering,(steering[0]+side*SW["radius"]*0.72,steering[1]-0.006,
+                         steering[2]-SW["radius"]*0.34)],
+              interior_col,cabin_mats["metal"],float(SW["spoke_width"])*0.5)
+        for key in range(int(SW["button_count_per_side"])):
+            rounded_box("INTERIOR | Steering wheel button " + str(side) + "_" + str(key),
+                        (steering[0]+side*(0.065+key*0.022),steering[1]-0.018,
+                         steering[2]-0.020+key*0.018),
+                        (SW["button_radius"]*1.7,0.008,SW["button_radius"]*1.4),
+                        interior_col,cabin_mats["display"],0.003)
+    cylinder("INTERIOR | Steering emblem",
+             (steering[0],steering[1]-0.018,steering[2]),0.022,0.008,
+             interior_col,cabin_mats["metal"],"Y",32,0.002)
     curve("INTERIOR | Steering column",
-          [steering, (steering[0], steering[1]-0.08, steering[2]-0.15)],
-          interior_col, mats["black"], 0.022)
+          [steering,(steering[0],steering[1]+SW["column_length"]*0.34,
+                     steering[2]-SW["column_length"]*0.68)],
+          interior_col,cabin_mats["soft"],float(SW["column_radius"]))
+    for side in (-1,1):
+        curve("INTERIOR | Steering stalk " + str(side),
+              [(steering[0]+side*0.11,steering[1]+0.045,steering[2]+0.01),
+               (steering[0]+side*0.15,steering[1]+0.12,steering[2]-0.01)],
+              interior_col,cabin_mats["black"] if "black" in cabin_mats else cabin_mats["soft"],
+              float(SW["stalk_radius"]))
+
+    # Centre stack with wood-effect frame, twin rectangular vents, audio controls,
+    # hazard switch, HVAC dials, switch bank and lower storage pocket.
+    rounded_box("INTERIOR | Centre stack wood-effect surround",
+                (STACK["center_x"],STACK["front_y"],STACK["center_z"]),
+                (STACK["width"],STACK["depth"],STACK["height"]),
+                interior_col,cabin_mats["wood"],float(STACK["wood_border"]))
+    rounded_box("INTERIOR | Centre stack inset black panel",
+                (STACK["center_x"],STACK["front_y"]-0.015,STACK["center_z"]),
+                (STACK["width"]-STACK["wood_border"]*1.6,0.010,
+                 STACK["height"]-STACK["wood_border"]*1.7),
+                interior_col,cabin_mats["soft"],0.012)
+    for side in (-1,1):
+        vx = side*(STACK["vent_width"]+STACK["vent_gap"])*0.5
+        rounded_box("INTERIOR | Rectangular air vent frame " + str(side),
+                    (vx,STACK["front_y"]-0.026,STACK["upper_vent_z"]),
+                    (STACK["vent_width"],STACK["vent_frame_depth"],STACK["vent_height"]),
+                    interior_col,cabin_mats["metal"],0.008)
+        rounded_box("INTERIOR | Air vent dark recess " + str(side),
+                    (vx,STACK["front_y"]-0.035,STACK["upper_vent_z"]),
+                    (STACK["vent_width"]*0.91,0.006,STACK["vent_height"]*0.78),
+                    interior_col,cabin_mats["display"],0.004)
+        for slat in range(int(STACK["vent_slat_count"])):
+            z = STACK["upper_vent_z"]-STACK["vent_height"]*0.29+slat*STACK["vent_height"]*0.145
+            curve("INTERIOR | Air vent louvre " + str(side) + "_" + str(slat),
+                  [(vx-STACK["vent_width"]*0.40,STACK["front_y"]-0.041,z),
+                   (vx+STACK["vent_width"]*0.40,STACK["front_y"]-0.041,z)],
+                  interior_col,cabin_mats["metal"],float(STACK["vent_slat_radius"]))
+    # Hazard switch is highlighted but kept as a small physical button.
+    rounded_box("INTERIOR | Hazard switch bezel",
+                (0,STACK["front_y"]-0.034,STACK["hazard_z"]),
+                (STACK["hazard_width"],0.010,STACK["hazard_height"]),
+                interior_col,cabin_mats["soft"],0.006)
+    curve("INTERIOR | Hazard triangle",
+          [(-0.012,STACK["front_y"]-0.042,STACK["hazard_z"]-0.006),
+           (0,STACK["front_y"]-0.042,STACK["hazard_z"]+0.007),
+           (0.012,STACK["front_y"]-0.042,STACK["hazard_z"]-0.006),
+           (-0.012,STACK["front_y"]-0.042,STACK["hazard_z"]-0.006)],
+          interior_col,cabin_mats["indicator"],0.002)
+    rounded_box("INTERIOR | Radio chassis",
+                (0,STACK["front_y"]-0.031,STACK["radio_z"]),
+                (STACK["radio_width"],0.012,STACK["radio_height"]),
+                interior_col,cabin_mats["display"],0.006)
+    rounded_box("INTERIOR | Radio LCD",
+                (0,STACK["front_y"]-0.040,STACK["radio_z"]+0.010),
+                (STACK["radio_screen_width"],0.004,STACK["radio_screen_height"]),
+                interior_col,cabin_mats["indicator"],0.002)
+    for i in range(int(STACK["radio_button_count"])):
+        x = -STACK["radio_width"]*0.43+i*(STACK["radio_width"]*0.86/max(1,int(STACK["radio_button_count"])-1))
+        cylinder("INTERIOR | Radio key " + str(i),
+                 (x,STACK["front_y"]-0.045,STACK["radio_z"]-0.020),
+                 0.006,0.006,interior_col,cabin_mats["metal"],"Y",20,0.001)
+    for i in range(int(STACK["hvac_knob_count"])):
+        x = (i-(int(STACK["hvac_knob_count"])-1)*0.5)*STACK["hvac_knob_spacing"]
+        torus("INTERIOR | Climate control bezel " + str(i),
+              (x,STACK["front_y"]-0.039,STACK["hvac_z"]),
+              STACK["hvac_knob_radius"],0.004,interior_col,cabin_mats["metal"],"Y")
+        cylinder("INTERIOR | Climate rotary dial " + str(i),
+                 (x,STACK["front_y"]-0.045,STACK["hvac_z"]),
+                 STACK["hvac_knob_radius"]*0.73,0.008,
+                 interior_col,cabin_mats["soft"],"Y",40,0.001)
+        curve("INTERIOR | Climate dial pointer " + str(i),
+              [(x,STACK["front_y"]-0.051,STACK["hvac_z"]),
+               (x+STACK["hvac_knob_radius"]*0.46,STACK["front_y"]-0.051,
+                STACK["hvac_z"]+STACK["hvac_knob_radius"]*0.42)],
+              interior_col,cabin_mats["stitch"],0.0018)
+    for i in range(int(STACK["hvac_button_count"])):
+        x = (i-(int(STACK["hvac_button_count"])-1)*0.5)*0.042
+        rounded_box("INTERIOR | Climate function key " + str(i),
+                    (x,STACK["front_y"]-0.042,STACK["hvac_z"]-0.065),
+                    (0.029,0.007,0.018),interior_col,cabin_mats["display"],0.003)
+    rounded_box("INTERIOR | Lower centre storage pocket",
+                (0,STACK["front_y"]-0.028,STACK["lower_pocket_z"]),
+                (STACK["lower_pocket_width"],0.022,STACK["lower_pocket_height"]),
+                interior_col,cabin_mats["display"],0.010)
+
+    # Centre tunnel, manual shifter, gaiter, handbrake, armrest and cupholders.
+    console_center_y = (float(CON["front_y"])+float(CON["rear_y"]))*0.5
+    console_length = float(CON["rear_y"])-float(CON["front_y"])
+    rounded_box("INTERIOR | Centre tunnel console shell",
+                (CON["center_x"],console_center_y,CON["top_z"]-CON["height"]*0.52),
+                (max(CON["width_front"],CON["width_rear"]),console_length,CON["height"]),
+                interior_col,cabin_mats["dash_lower"],0.065)
+    rounded_box("INTERIOR | Gearshift gaiter surround",
+                (0,CON["gear_y"],CON["gear_base_z"]),
+                (CON["gaiter_width"]*1.28,CON["gaiter_length"]*1.12,0.020),
+                interior_col,cabin_mats["soft"],0.014)
+    rounded_box("INTERIOR | Gearshift leather gaiter",
+                (0,CON["gear_y"],CON["gear_base_z"]+0.026),
+                (CON["gaiter_width"],CON["gaiter_length"],0.055),
+                interior_col,cabin_mats["rubber"],0.014)
+    curve("INTERIOR | Gear lever",
+          [(0,CON["gear_y"],CON["gear_base_z"]+0.045),
+           (0,CON["gear_y"]+0.018,CON["gear_base_z"]+CON["gear_stick_height"])],
+          interior_col,cabin_mats["metal"],float(CON["gear_stick_radius"]))
+    ellipsoid("INTERIOR | Manual gear knob",
+              (0,CON["gear_y"]+0.018,CON["gear_knob_z"]),
+              (CON["gear_knob_radius"],CON["gear_knob_radius"]*0.92,
+               CON["gear_knob_radius"]),interior_col,cabin_mats["soft"])
+    for i in range(int(CON["cupholder_count"])):
+        x = (i-(int(CON["cupholder_count"])-1)*0.5)*0.082
+        torus("INTERIOR | Cupholder rim " + str(i),
+              (x,CON["rear_y"]-0.11,CON["top_z"]+0.006),
+              float(CON["cupholder_radius"]),0.004,interior_col,cabin_mats["metal"])
+    curve("INTERIOR | Handbrake lever",
+          [(0.095,CON["handbrake_y"],CON["top_z"]-0.015),
+           (0.095,CON["handbrake_y"]+0.10,CON["top_z"]+CON["handbrake_height"])],
+          interior_col,cabin_mats["metal"],0.012)
+    rounded_box("INTERIOR | Handbrake grip",
+                (0.095,CON["handbrake_y"]+0.105,CON["top_z"]+CON["handbrake_height"]),
+                (0.035,0.105,0.030),interior_col,cabin_mats["rubber"],0.014)
+    rounded_box("INTERIOR | Front centre armrest",
+                (0,CON["armrest_y"],CON["armrest_z"]),
+                (CON["armrest_width"],CON["armrest_length"],CON["armrest_height"]),
+                interior_col,cabin_mats["upholstery"],0.035)
+
+    # Front bucket seats: bolstered cushions, shaped inserts, backrests, piping,
+    # individual headrests, adjustment rails and fine upholstery stitching.
+    def upholstery_seat(label, x, y, settings, rear=False):
+        width = float(settings["width"] if "width" in settings else settings["insert_width"]*3.2)
+        cushion_depth = float(settings["cushion_depth"])
+        cushion_z = float(settings["cushion_z"])
+        cushion_h = float(settings["cushion_height"])
+        back_y = y+float(settings["backrest_y_offset"])
+        back_z = float(settings["backrest_z"])
+        back_w = width
+        back_h = float(settings["backrest_height"])
+        back_d = float(settings["backrest_depth"])
+        rounded_box("SEAT | " + label + " cushion",
+                    (x,y,cushion_z),(width,cushion_depth,cushion_h),
+                    interior_col,cabin_mats["upholstery"],0.075)
+        rounded_box("SEAT | " + label + " cushion centre insert",
+                    (x,y-cushion_depth*0.015,cushion_z+cushion_h*0.52),
+                    (min(width*0.76,float(settings["insert_width"])*1.1),
+                     min(cushion_depth*0.72,float(settings["insert_depth"])*0.72),
+                     float(settings["insert_thickness"])),
+                    interior_col,cabin_mats["insert"],0.032)
+        for side in (-1,1):
+            rounded_box("SEAT | " + label + " cushion bolster " + str(side),
+                        (x+side*(width*0.5-float(FSEAT["bolster_width"])*0.5),
+                         y-cushion_depth*0.025,cushion_z+cushion_h*0.54),
+                        (float(FSEAT["bolster_width"]),cushion_depth*0.78,cushion_h*0.68),
+                        interior_col,cabin_mats["upholstery"],0.028)
+        rounded_box("SEAT | " + label + " backrest shell",
+                    (x,back_y,back_z),(back_w,back_d,back_h),
+                    interior_col,cabin_mats["upholstery"],0.085)
+        insert_w = min(back_w*0.76,float(settings["insert_width"])*1.20)
+        rounded_box("SEAT | " + label + " backrest insert",
+                    (x,back_y-back_d*0.53,back_z),
+                    (insert_w,0.014,min(back_h*0.80,float(settings["insert_depth"])*1.22)),
+                    interior_col,cabin_mats["insert"],0.040)
+        for side in (-1,1):
+            rounded_box("SEAT | " + label + " backrest bolster " + str(side),
+                        (x+side*(back_w*0.5-float(FSEAT["bolster_width"])*0.55),
+                         back_y-back_d*0.20,back_z),
+                        (float(FSEAT["bolster_width"])*1.05,back_d*0.78,back_h*0.76),
+                        interior_col,cabin_mats["upholstery"],0.038)
+        for row in range(int(settings["stitch_rows"])):
+            z = back_z-back_h*0.30+row*back_h*0.60/max(1,int(settings["stitch_rows"])-1)
+            curve("SEAT | " + label + " stitched insert " + str(row),
+                  [(x-insert_w*0.40,back_y-back_d*0.55-0.009,z),
+                   (x,back_y-back_d*0.55-0.011,z+0.003),
+                   (x+insert_w*0.40,back_y-back_d*0.55-0.009,z)],
+                  interior_col,cabin_mats["stitch"],float(settings["stitch_radius"]))
+        if rear:
+            head_count = int(settings["headrest_count"])
+            spacing = float(settings["headrest_spacing"])
+            for index in range(head_count):
+                hx = x+(index-(head_count-1)*0.5)*spacing
+                hz = float(settings["headrest_z"])
+                for side in (-1,1):
+                    cylinder("SEAT | " + label + " headrest post " + str(index) + "_" + str(side),
+                             (hx+side*0.035,back_y, hz-0.075),
+                             0.006,0.095,interior_col,cabin_mats["metal"],"Z",20,0.001)
+                rounded_box("SEAT | " + label + " head restraint " + str(index),
+                            (hx,back_y,hz),
+                            (float(settings["headrest_width"]),float(settings["headrest_depth"]),
+                             float(settings["headrest_height"])),
+                            interior_col,cabin_mats["upholstery"],0.045)
+        else:
+            hz=float(settings["headrest_z"])
+            for side in (-1,1):
+                cylinder("SEAT | " + label + " headrest post " + str(side),
+                         (x+side*0.055,back_y,hz-0.070),
+                         float(settings["headrest_post_radius"]),0.105,
+                         interior_col,cabin_mats["metal"],"Z",24,0.001)
+            rounded_box("SEAT | " + label + " adjustable head restraint",
+                        (x,back_y,hz),
+                        (float(settings["headrest_width"]),float(settings["headrest_depth"]),
+                         float(settings["headrest_height"])),
+                        interior_col,cabin_mats["upholstery"],0.045)
+        for side in (-1,1):
+            rail_x=x+side*width*0.34
+            curve("SEAT | " + label + " lower adjustment rail " + str(side),
+                  [(rail_x,y-cushion_depth*0.40,cushion_z-0.075),
+                   (rail_x,y+cushion_depth*0.40,cushion_z-0.075)],
+                  interior_col,cabin_mats["metal"],float(FSEAT["rail_radius"]))
+    for side in (-1,1):
+        upholstery_seat("Front " + str(side),side*float(FSEAT["center_x"]),
+                        float(FSEAT["seat_y"]),FSEAT,False)
+
+    # Rear bench is a single three-place cushion/backrest with three separate
+    # head restraints, stitched seating zones and a folding centre armrest.
+    rear_x=float(RSEAT["center_x"])
+    rear_y=float(RSEAT["center_y"])
+    rear_w=float(RSEAT["width"])
+    rear_cd=float(RSEAT["cushion_depth"])
+    rear_cz=float(RSEAT["cushion_z"])
+    rear_ch=float(RSEAT["cushion_height"])
+    rear_by=rear_y+float(RSEAT["backrest_y_offset"])
+    rear_bz=float(RSEAT["backrest_z"])
+    rear_bd=float(RSEAT["backrest_depth"])
+    rear_bh=float(RSEAT["backrest_height"])
+    rounded_box("SEAT | Rear continuous three-place cushion",
+                (rear_x,rear_y,rear_cz),(rear_w,rear_cd,rear_ch),
+                interior_col,cabin_mats["upholstery"],0.075)
+    rounded_box("SEAT | Rear cushion central woven panel",
+                (rear_x,rear_y-rear_cd*0.03,rear_cz+rear_ch*0.52),
+                (rear_w*0.78,rear_cd*0.72,0.012),
+                interior_col,cabin_mats["insert"],0.035)
+    rounded_box("SEAT | Rear continuous backrest shell",
+                (rear_x,rear_by,rear_bz),(rear_w,rear_bd,rear_bh),
+                interior_col,cabin_mats["upholstery"],0.085)
+    for seat_index in range(3):
+        sx=(seat_index-1)*float(RSEAT["headrest_spacing"])
+        rounded_box("SEAT | Rear seating insert " + str(seat_index),
+                    (sx,rear_by-rear_bd*0.54,rear_bz),
+                    (float(RSEAT["insert_width"]),0.014,
+                     min(rear_bh*0.77,float(RSEAT["insert_depth"])*1.18)),
+                    interior_col,cabin_mats["insert"],0.035)
+        for row in range(int(RSEAT["stitch_rows"])):
+            z=rear_bz-rear_bh*0.28+row*rear_bh*0.56/max(1,int(RSEAT["stitch_rows"])-1)
+            curve("SEAT | Rear stitched panel " + str(seat_index) + "_" + str(row),
+                  [(sx-RSEAT["insert_width"]*0.40,rear_by-rear_bd*0.55-0.009,z),
+                   (sx,rear_by-rear_bd*0.55-0.011,z+0.002),
+                   (sx+RSEAT["insert_width"]*0.40,rear_by-rear_bd*0.55-0.009,z)],
+                  interior_col,cabin_mats["stitch"],float(RSEAT["stitch_radius"]))
+    for index in range(int(RSEAT["headrest_count"])):
+        hx=(index-(int(RSEAT["headrest_count"])-1)*0.5)*float(RSEAT["headrest_spacing"])
+        for side in (-1,1):
+            cylinder("SEAT | Rear headrest support " + str(index) + "_" + str(side),
+                     (hx+side*0.035,rear_by,float(RSEAT["headrest_z"])-0.073),
+                     0.006,0.095,interior_col,cabin_mats["metal"],"Z",20,0.001)
+        rounded_box("SEAT | Rear adjustable head restraint " + str(index),
+                    (hx,rear_by,float(RSEAT["headrest_z"])),
+                    (float(RSEAT["headrest_width"]),float(RSEAT["headrest_depth"]),
+                     float(RSEAT["headrest_height"])),
+                    interior_col,cabin_mats["upholstery"],0.045)
+    # Centre armrest is a functional-looking fold-down module; the pass-through
+    # door is a separately modelled panel representing the armrest/trunk aperture.
+    if int(RSEAT["armrest_trunk_access"]):
+        rounded_box("INTERIOR | Rear folding armrest",
+                    (0,RSEAT["armrest_center_y"],RSEAT["armrest_center_z"]),
+                    (RSEAT["armrest_width"],RSEAT["armrest_depth"],RSEAT["armrest_height"]),
+                    interior_col,cabin_mats["upholstery"],0.028)
+        rounded_box("INTERIOR | Rear armrest trunk pass-through door",
+                    (0,RSEAT["armrest_center_y"]+RSEAT["armrest_depth"]*0.56,
+                     RSEAT["armrest_center_z"]+0.01),
+                    (RSEAT["armrest_width"]*0.76,0.012,RSEAT["armrest_height"]*0.63),
+                    interior_col,cabin_mats["soft"],0.014)
+        curve("INTERIOR | Rear armrest pass-through latch",
+              [(-0.025,RSEAT["armrest_center_y"]+RSEAT["armrest_depth"]*0.58,
+                RSEAT["armrest_center_z"]+0.015),
+               (0.025,RSEAT["armrest_center_y"]+RSEAT["armrest_depth"]*0.58,
+                RSEAT["armrest_center_z"]+0.015)],
+              interior_col,cabin_mats["metal"],0.003)
+
+    # Four door cards, each with a soft upper rail, wood-effect insert, armrest,
+    # inner release, window controls, speaker grilles and lower storage pocket.
+    for side in (-1,1):
+        for label, door_y, door_len in (
+            ("Front",float(DOOR["front_center_y"]),float(DOOR["front_length"])),
+            ("Rear",float(DOOR["rear_center_y"]),float(DOOR["rear_length"]))
+        ):
+            panel_x=side*float(DOOR["side_inset_offset"])
+            rounded_box("DOOR_CARD | " + label + " inner shell " + str(side),
+                        (panel_x,door_y,float(DOOR["panel_center_z"])),
+                        (float(DOOR["panel_thickness"]),door_len,float(DOOR["panel_height"])),
+                        interior_col,cabin_mats["dash_lower"],float(DOOR["panel_bevel"]))
+            rounded_box("DOOR_CARD | " + label + " padded upper rail " + str(side),
+                        (panel_x-side*0.012,door_y,float(DOOR["panel_top_z"])),
+                        (float(DOOR["panel_thickness"])*0.82,door_len*0.96,0.055),
+                        interior_col,cabin_mats["upholstery"],0.025)
+            curve("DOOR_CARD | " + label + " wood insert " + str(side),
+                  [(panel_x-side*0.043,door_y-door_len*0.36,DOOR["wood_trim_z"]),
+                   (panel_x-side*0.045,door_y,DOOR["wood_trim_z"]+0.006),
+                   (panel_x-side*0.043,door_y+door_len*0.36,DOOR["wood_trim_z"])],
+                  interior_col,cabin_mats["wood_hi"],0.012)
+            rounded_box("DOOR_CARD | " + label + " armrest " + str(side),
+                        (panel_x-side*0.050,door_y,float(DOOR["armrest_z"])),
+                        (float(DOOR["armrest_width"]),door_len*0.44,
+                         float(DOOR["armrest_height"])),
+                        interior_col,cabin_mats["soft"],0.025)
+            curve("DOOR_CARD | " + label + " pull handle " + str(side),
+                  [(panel_x-side*0.080,door_y-door_len*0.10,DOOR["pull_handle_z"]),
+                   (panel_x-side*0.095,door_y+door_len*0.10,DOOR["pull_handle_z"]+0.018)],
+                  interior_col,cabin_mats["metal"],0.010)
+            rounded_box("DOOR_CARD | " + label + " inner release surround " + str(side),
+                        (panel_x-side*0.052,door_y-door_len*0.27,float(DOOR["inner_release_z"])),
+                        (0.018,DOOR["inner_release_width"],0.035),
+                        interior_col,cabin_mats["wood"],0.009)
+            rounded_box("DOOR_CARD | " + label + " inner release lever " + str(side),
+                        (panel_x-side*0.065,door_y-door_len*0.27,float(DOOR["inner_release_z"])),
+                        (0.010,DOOR["inner_release_width"]*0.62,0.012),
+                        interior_col,cabin_mats["metal"],0.004)
+            if label=="Front":
+                for switch in range(int(DOOR["switch_count_front"])):
+                    yy=door_y-door_len*0.20+switch*0.032
+                    rounded_box("DOOR_CARD | Power window switch " + str(side) + "_" + str(switch),
+                                (panel_x-side*0.080,yy,float(DOOR["switch_panel_z"])),
+                                (0.018,float(IN["detail"]["switch_width"]),
+                                 float(IN["detail"]["switch_height"])),
+                                interior_col,cabin_mats["display"],0.003)
+            spk_y=door_y+door_len*0.29
+            spk_x=panel_x-side*0.052
+            cylinder("DOOR_CARD | Speaker cone " + label + " " + str(side),
+                     (spk_x,spk_y,float(DOOR["speaker_center_z"])),
+                     float(DOOR["speaker_radius"])*0.83,0.018,
+                     interior_col,cabin_mats["soft"],"X",48,0.002)
+            for ring_index in range(int(DOOR["speaker_grille_ring_count"])):
+                torus("DOOR_CARD | Speaker grille ring " + label + "_" + str(side) + "_" + str(ring_index),
+                      (spk_x-side*0.012,spk_y,float(DOOR["speaker_center_z"])),
+                      float(DOOR["speaker_radius"])*(0.45+ring_index*0.20),
+                      float(DOOR["speaker_grille_radius"]),interior_col,cabin_mats["metal"],"X")
+            rounded_box("DOOR_CARD | Lower map pocket " + label + " " + str(side),
+                        (panel_x-side*0.045,door_y,float(DOOR["map_pocket_z"])),
+                        (0.030,door_len*0.68,float(DOOR["map_pocket_height"])),
+                        interior_col,cabin_mats["soft"],0.018)
+
+    # Three-point front/rear restraint straps and buckles.
+    for side in (-1,1):
+        curve("BELT | Front three-point webbing " + str(side),
+              [(side*0.62,BELT["front_upper_y"],BELT["front_anchor_z"]),
+               (side*0.55,-0.33,0.98),
+               (side*0.43,BELT["front_lower_y"],0.82)],
+              interior_col,cabin_mats["soft"],float(BELT["strap_width"])*0.5)
+        rounded_box("BELT | Front buckle housing " + str(side),
+                    (side*0.27,BELT["front_lower_y"],BELT["buckle_height"]),
+                    (BELT["buckle_width"],0.035,0.060),interior_col,cabin_mats["metal"],0.010)
+        curve("BELT | Rear three-point webbing " + str(side),
+              [(side*0.62,BELT["rear_upper_y"],BELT["rear_anchor_z"]),
+               (side*0.54,0.55,0.98),
+               (side*0.43,BELT["rear_lower_y"],0.81)],
+              interior_col,cabin_mats["soft"],float(BELT["strap_width"])*0.5)
+        rounded_box("BELT | Rear buckle housing " + str(side),
+                    (side*0.34,BELT["rear_lower_y"],BELT["buckle_height"]),
+                    (BELT["buckle_width"],0.035,0.060),interior_col,cabin_mats["metal"],0.010)
+    curve("BELT | Rear centre lap belt",
+          [(-0.16,BELT["rear_center_lap_y"],0.84),(0,BELT["rear_center_lap_y"]-0.10,0.78),
+           (0.16,BELT["rear_center_lap_y"],0.84)],
+          interior_col,cabin_mats["soft"],float(BELT["strap_width"])*0.5)
+
+    # Headliner, dual sun visors, rear-view mirror, dome lamp and grab handles.
+    headliner_y=ROOF["headliner_length"]*0.5
+    create_grid_surface("INTERIOR | Formed roof headliner",
+                        [(-headliner_y,ROOF["headliner_width"]*0.5,ROOF["headliner_z"],0.018),
+                         (-headliner_y*0.3,ROOF["headliner_width"]*0.5,ROOF["headliner_z"]+0.008,0.028),
+                         ( headliner_y*0.3,ROOF["headliner_width"]*0.5,ROOF["headliner_z"]+0.008,0.028),
+                         ( headliner_y,ROOF["headliner_width"]*0.5,ROOF["headliner_z"],0.018)],
+                        interior_col,cabin_mats["upholstery"],0.012,20)
+    for side in (-1,1):
+        rounded_box("INTERIOR | Sun visor " + str(side),
+                    (side*0.37,ROOF["sunvisor_y"],ROOF["sunvisor_z"]),
+                    (ROOF["sunvisor_width"],0.040,ROOF["sunvisor_height"]),
+                    interior_col,cabin_mats["upholstery"],0.025)
+        for y in (ROOF["grab_handle_y_front"],ROOF["grab_handle_y_rear"]):
+            curve("INTERIOR | Roof grab handle " + str(side) + "_" + str(y),
+                  [(side*ROOF["headliner_width"]*0.46,y,ROOF["grab_handle_z"]),
+                   (side*ROOF["headliner_width"]*0.46,y+ROOF["grab_handle_length"]*0.5,
+                    ROOF["grab_handle_z"]+0.035),
+                   (side*ROOF["headliner_width"]*0.46,y+ROOF["grab_handle_length"],
+                    ROOF["grab_handle_z"])],
+                  interior_col,cabin_mats["soft"],0.009)
+    rounded_box("INTERIOR | Rear-view mirror stem",
+                (0,ROOF["mirror_y"],ROOF["mirror_z"]+0.040),
+                (0.018,0.025,0.080),interior_col,cabin_mats["metal"],0.008)
+    rounded_box("INTERIOR | Rear-view mirror housing",
+                (0,ROOF["mirror_y"]+0.025,ROOF["mirror_z"]),
+                (ROOF["mirror_width"],0.032,ROOF["mirror_height"]),
+                interior_col,cabin_mats["soft"],0.020)
+    rounded_box("INTERIOR | Overhead dome light",
+                (0,ROOF["dome_light_y"],ROOF["dome_light_z"]),
+                (ROOF["dome_light_width"],ROOF["dome_light_length"],0.022),
+                interior_col,cabin_mats["display"],0.012)
+    for side in (-1,1):
+        curve("INTERIOR | Coat hook " + str(side),
+              [(side*0.57,0.55,1.21),(side*0.57,0.55,1.17),(side*0.55,0.57,1.17)],
+              interior_col,cabin_mats["metal"],0.004)
+
+    # Rear parcel shelf with two speaker grilles below the backlight.
+    rounded_box("INTERIOR | Rear parcel shelf",
+                (0,SHELF["center_y"],SHELF["center_z"]),
+                (SHELF["width"],SHELF["depth"],SHELF["thickness"]),
+                interior_col,cabin_mats["carpet"],0.025)
+    for index in range(int(SHELF["speaker_count"])):
+        x=(index-(int(SHELF["speaker_count"])-1)*0.5)*0.58
+        cylinder("INTERIOR | Parcel shelf speaker " + str(index),
+                 (x,SHELF["center_y"],SHELF["center_z"]+SHELF["thickness"]*0.55),
+                 SHELF["speaker_radius"],0.010,interior_col,cabin_mats["soft"],"Z",48,0.001)
+        torus("INTERIOR | Parcel shelf speaker ring " + str(index),
+              (x,SHELF["center_y"],SHELF["center_z"]+SHELF["thickness"]*0.62),
+              SHELF["speaker_radius"]*0.88,SHELF["speaker_grille_radius"],
+              interior_col,cabin_mats["metal"],"Z")
+
+    # Trunk interior: carpeted load floor, side trim, rear bulkhead and spare wheel.
+    rounded_box("TRUNK | Carpeted luggage floor",
+                (0,TRUNK["floor_y"],TRUNK["floor_z"]),
+                (TRUNK["floor_width"],TRUNK["floor_length"],TRUNK["floor_thickness"]),
+                interior_col,cabin_mats["carpet"],0.030)
+    for side in (-1,1):
+        rounded_box("TRUNK | Side inner liner " + str(side),
+                    (side*(TRUNK["floor_width"]*0.5-TRUNK["side_liner_width"]*0.5),
+                     TRUNK["floor_y"],TRUNK["floor_z"]+TRUNK["side_liner_height"]*0.5),
+                    (TRUNK["side_liner_width"],TRUNK["floor_length"]*0.88,
+                     TRUNK["side_liner_height"]),
+                    interior_col,cabin_mats["soft"],0.045)
+    rounded_box("TRUNK | Rear inner bulkhead",
+                (0,TRUNK["rear_panel_y"],TRUNK["rear_panel_z"]),
+                (TRUNK["floor_width"]*0.90,TRUNK["trim_thickness"],0.29),
+                interior_col,cabin_mats["soft"],0.025)
+    torus("TRUNK | Spare wheel tyre",
+          (0,TRUNK["spare_wheel_y"],TRUNK["spare_wheel_z"]),
+          TRUNK["spare_wheel_radius"],TRUNK["spare_wheel_minor"],
+          interior_col,cabin_mats["rubber"],"Z")
+    cylinder("TRUNK | Spare wheel centre",
+             (0,TRUNK["spare_wheel_y"],TRUNK["spare_wheel_z"]),
+             TRUNK["spare_wheel_radius"]*0.42,0.045,
+             interior_col,cabin_mats["metal"],"Z",48,0.004)
+    rounded_box("TRUNK | Jack and tool storage cover",
+                (-TRUNK["floor_width"]*0.30,TRUNK["floor_y"],
+                 TRUNK["floor_z"]+TRUNK["floor_thickness"]*0.60),
+                (TRUNK["tool_compartment_width"],0.28,0.024),
+                interior_col,cabin_mats["soft"],0.018)
+
+    # Three pedals, dead pedal, and small footwell controls.
+    for index in range(3):
+        px=-0.47+index*float(FOOT["pedal_spacing"])
+        rounded_box("INTERIOR | Pedal " + str(index),
+                    (px,FOOT["pedal_y"],FOOT["pedal_z"]),
+                    (FOOT["pedal_width"],0.018,FOOT["pedal_height"]),
+                    interior_col,cabin_mats["rubber"],0.008)
+        for groove in range(4):
+            curve("INTERIOR | Pedal grip " + str(index) + "_" + str(groove),
+                  [(px-FOOT["pedal_width"]*0.38,FOOT["pedal_y"]-0.011,
+                    FOOT["pedal_z"]-FOOT["pedal_height"]*0.32+groove*FOOT["pedal_height"]*0.20),
+                   (px+FOOT["pedal_width"]*0.38,FOOT["pedal_y"]-0.011,
+                    FOOT["pedal_z"]-FOOT["pedal_height"]*0.32+groove*FOOT["pedal_height"]*0.20)],
+                  interior_col,cabin_mats["soft"],0.0018)
+    rounded_box("INTERIOR | Driver dead pedal",
+                (-0.59,FOOT["pedal_y"],FOOT["pedal_z"]),
+                (FOOT["dead_pedal_width"],0.020,FOOT["pedal_height"]*1.10),
+                interior_col,cabin_mats["rubber"],0.008)
+
     rounded_box("CHASSIS | Central undertray", (0, 0, 0.265),
                 (WIDTH*0.68, WHEELBASE*0.90, 0.070), body_col, mats["black"], 0.025)
 
