@@ -244,5 +244,16 @@
       "url": "https://car.ir/481-peugeot-pars-lx-1379-1401",
       "use": "Seat and cabin reference photographs; linked only, not mirrored."
     }
-  ]
+  ],
+  "retry_policy": {
+    "max_attempts": 5,
+    "backoff_seconds": [
+      12,
+      24,
+      36,
+      48,
+      60
+    ],
+    "between_successful_downloads_seconds": 8
+  }
 }
