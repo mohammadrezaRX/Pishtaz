@@ -593,17 +593,18 @@ def add_glazing(bvh, cabin_col, detail_col, mats):
             make_curve("GLASS | " + label + " window seal " + str(side),
                        pts+[pts[0]], cabin_col, mats["black"], 0.0045)
 
-        # Pressed metal pillars are kept narrow; they must not look like tubes.
+        # Structural posts separate the front door, rear door and quarter glass.
+        # The C-post follows the rear edge of the rear-door window; the rear
+        # pillar follows the aft edge of the quarter-light. No diagonal crosses
+        # the quarter-light surface.
         for label, lower, upper, radius in (
             ("A", lower_a, upper_a, .014),
             ("B", lower_b, upper_b, .016),
-            ("C", lower_d, upper_c, .019),
+            ("C", lower_c, upper_c, .017),
+            ("D", lower_d, upper_d, .021),
         ):
             make_curve("PILLAR | " + label + " pillar " + str(side),
                        [lower, upper], cabin_col, mats["paint"], radius)
-
-        make_curve("PILLAR | Rear-quarter return " + str(side),
-                   [upper_c, upper_d, lower_d], cabin_col, mats["paint"], .016)
         make_curve("TRIM | Upper window surround " + str(side),
                    [upper_a, upper_b, upper_c, upper_d],
                    cabin_col, mats["black"], 0.005)
