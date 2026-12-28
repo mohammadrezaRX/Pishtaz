@@ -1,35 +1,51 @@
 # Pishtaz Vehicle Modeling Lab
 
-This is an isolated Blender workspace for building and validating original vehicle assets. It lives on the dedicated branch `work/vehicle-modeling-lab-2026-12-27`; it is not part of the shipped Godot runtime.
+This isolated Blender workspace is for authoring and validating original vehicle geometry. It is not part of the shipped Godot runtime.
 
-## Procedural sedan generator (v0.2)
+## Peugeot Pars surface generator
+
+The active generator is `generate_peugeot_pars.py`. It builds a Peugeot Pars / 405-derived four-door saloon from original Blender geometry and the editable metric profile in `sedan_profile.json`.
 
 Run from the repository root:
 
-```powershell
-blender --background --python Tools/blender/vehicle_modeling_lab/generate_sedan.py
+```bash
+blender --background --python Tools/blender/vehicle_modeling_lab/generate_peugeot_pars.py
 ```
 
-The generator reads `sedan_profile.json` in metres. It builds an original generic four-door sedan with a sculpted lower body, Boolean wheel openings, separate hood and trunk surfaces, an open cabin made from fitted glazing and structural pillars, a crowned roof, four tyre/rim/spoke/brake assemblies, exterior lights and trim, door seams, mirrors, and a visible interior blockout.
+Optional environment variables:
 
-The geometry is authored independently. The reference GLB is never imported into the generated sedan and is not copied or traced.
+- `PISHTAZ_CAR_OUTPUT`: override the output `.blend` path.
+- `PISHTAZ_RENDER_REVIEW=1`: produce the four photographic review views.
+- `PISHTAZ_EXPORT_GLB=1`: export the vehicle-only GLB.
 
-Outputs:
+The longitudinal convention is explicit and validated: **front = -Y, rear = +Y**. The profile uses the manufacturer manual's metric envelope: 4.498 m overall length, 1.704 m body width, 1.410 m height, 2.669 m wheelbase, 0.911 m front overhang and 0.918 m rear overhang. Front and rear wheel centres are derived independently from those overhangs; this prevents a mirrored or reversed axle layout.
+
+## Parameter groups
+
+`sedan_profile.json` contains independent settings for:
+
+- Vehicle envelope, tracks, wheel radius and tyre width.
+- Longitudinal body cross-sections, side shoulder, beltline, deck and cabin floor transition.
+- Bonnet and boot boundaries.
+- Roof length, width, crown, windshield rake, glazing bulge, pillar sizes and seals.
+- Front grille, headlamps, indicators, lower intake, fog lamps and bumper.
+- Rear lamps, registration plate, reflectors and bumper.
+- Door boundaries, handles, side moulding, sill and fuel-filler position.
+- Wheel spoke count, rim proportions, hub and brake dimensions.
+- Interior seat, dashboard, steering and floor placement.
+- Paint/glass materials and render resolution/samples.
+
+The body is a continuous longitudinal loft with a recessed cabin tub and Boolean-cut wheel openings. Hood and boot shut lines are projected onto the same shell rather than added as floating duplicate skins. Glazing and fascia inserts are separately generated curved surfaces fitted to the shell.
+
+## Output
 
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend`
 - `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.png`
-- `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb` (when `PISHTAZ_EXPORT_GLB=1`)
+- Side, front and rear-three-quarter review PNGs.
+- `Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.glb` when GLB export is enabled.
 
-The Blender workflow builds the files, reopens both editable scenes, checks expected geometry groups and object counts, validates PNG/GLB headers and uploads the assets as a GitHub Actions artifact.
+## Quality gates
 
-## Profile parameters
+GitHub Actions compiles the Python generator, validates the JSON profile, runs Blender headlessly, renders four views, saves and reopens the Blender scene, checks expected geometry groups, validates PNG/GLB containers and reimports the GLB.
 
-The profile exposes body length, width, height, wheelbase, track, wheel radius, wheel width, subdivision level, render sample count and paint colour. Geometry uses the metric profile and validates physically impossible dimension combinations before building.
-
-## Reference asset status
-
-The currently stored Innerscene GLB and its source/license manifest remain untouched in `Workspace/VehicleModeling/Reference`. The current import inspection produced only one small text-like mesh with world dimensions around `0.1900 × 0.0026 × 0.0380 m`, rather than the published saloon dimensions. Therefore, it is retained only as a provenance/inspection record and is **not** treated as a usable car-shape reference or used by the generator. A verified vehicle reference can be added later without changing the procedural geometry.
-
-## Quality gates and next work
-
-A successful CI run proves that Blender generated, saved, reopened and exported the files; it does not by itself certify production quality. Human visual review is still required for body surfacing, panel fit, glazing, interior visibility, wheel-arch transitions, material response and game-engine import. Do not merge this branch into the game or label a vehicle production-ready until those reviews pass.
+A passing CI run proves that the generator executed and the files are structurally usable. It does **not** by itself certify photorealistic likeness. The four Blender renders still require visual review against real Peugeot Pars photographs and the technical side/front/rear drawing before the sedan is accepted as complete. Do not start other vehicle body styles until this sedan passes that review.
