@@ -89,6 +89,11 @@ func _audit_procedural_vehicle_geometry() -> void:
 		print("GRASS_TEXTURE_AUDIT_PASS mipmaps=true anisotropic_filter=true full_pbr=true")
 
 	var player := scene.get_node_or_null("PlayerCar")
+	# The wheel spin pivots are created lazily by the controller on its first
+	# visual sync. Invoke that sync explicitly so this audit does not depend on
+	# whether the first rendered process frame has already run.
+	if player != null and player.has_method("_sync_wheel_visuals"):
+		player.call("_sync_wheel_visuals")
 	var geometry: Node3D = null
 	if player != null:
 		geometry = player.get_node_or_null("PlayerCarGeometry") as Node3D
