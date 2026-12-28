@@ -51,7 +51,7 @@ function Test-RedistributableLicense([string]$license) {
 
 function Get-WikimediaPages([string]$url) {
     Write-Host "Querying Wikimedia Commons..."
-    $response = Invoke-RestMethod -Uri $url -Headers $headers -Method Get -TimeoutSec 90
+    $response = Invoke-RestMethod -Uri $url -Headers $headers -Method Get -TimeoutSec 15
     return (Get-PageValues $response)
 }
 
@@ -141,7 +141,7 @@ foreach ($candidate in $config.candidates) {
     $downloadSucceeded = $false
     $downloadError = ""
     foreach ($candidateUrl in $downloadCandidates) {
-        for ($attempt = 1; $attempt -le 2; $attempt++) {
+        for ($attempt = 1; $attempt -le 1; $attempt++) {
             try {
                 Invoke-WebRequest -Uri $candidateUrl -OutFile $destination -Headers $headers -Method Get -TimeoutSec 90
                 $file = Get-Item -LiteralPath $destination
@@ -157,12 +157,10 @@ foreach ($candidate in $config.candidates) {
             catch {
                 $downloadError = $_.Exception.Message
                 if (Test-Path $destination) { Remove-Item -LiteralPath $destination -Force }
-                if ($downloadError -match "429|Too many requests" -and $attempt -eq 1) {
-                    Write-Warning ("CDN throttled {0}; brief retry on the same host." -f $title)
-                    Start-Sleep -Seconds 5
-                } else {
-                    break
+                if ($downloadError -match "429|Too many requests") {
+                    Write-Warning ("CDN throttled {0}; moving to the next Wikimedia host." -f $title)
                 }
+                break
             }
         }
         if ($downloadSucceeded) { break }
@@ -171,7 +169,7 @@ foreach ($candidate in $config.candidates) {
         $skipped.Add([pscustomobject]@{ title=$title; reason=("All Wikimedia image hosts failed: " + $downloadError) })
         continue
     }
-    Start-Sleep -Milliseconds 750
+    Start-Sleep -Milliseconds 400
 
     $artist = Get-TextValue $meta "Artist"
     $credit = Get-TextValue $meta "Credit"
