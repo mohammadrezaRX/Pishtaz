@@ -31,6 +31,20 @@ jobs:
         run: |
           python3 -m py_compile Tools/blender/vehicle_modeling_lab/generate_peugeot_pars.py
           python3 -m json.tool Tools/blender/vehicle_modeling_lab/sedan_profile.json > /dev/null
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path("Tools/blender/vehicle_modeling_lab/sedan_profile.json").read_text())
+          groups = ("palette", "floor", "dashboard", "instrument_cluster", "steering",
+                    "center_stack", "console", "front_seats", "rear_seat", "door_cards",
+                    "belts", "roof_trim", "footwell", "parcel_shelf", "trunk", "detail")
+          missing = [key for key in groups if key not in p["interior"]]
+          assert not missing, f"Missing cabin parameter groups: {missing}"
+          assert len(p["body_surface"]["sections"]) >= 12
+          assert p["interior"]["rear_seat"]["headrest_count"] == 3
+          assert p["interior"]["door_cards"]["switch_count_front"] >= 2
+          print("PARAMETER PROFILE VALIDATED:", len(groups), "interior groups")
+          PY
 
       - name: Install Blender and headless rendering dependencies
         run: |
@@ -82,7 +96,7 @@ jobs:
         env:
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
-          xvfb-run -a blender --background Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend --python-expr "import bpy, math; c=bpy.data.collections.get('PISHTAZ | Original Procedural Sedan'); assert c is not None; o=list(c.all_objects); n=[x.name for x in o]; assert any(x.startswith('BODY |') for x in n); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert sum(x.startswith('PILLAR |') for x in n)>=6; assert any(x.startswith('ROOF |') for x in n); assert any(x.startswith('INTERIOR | Steering wheel') for x in n); assert not any('TEMP_WheelArchCutter' in x for x in n); assert len(o)>=100, len(o); body=next(x for x in o if x.name.startswith('BODY |')); assert len(body.data.vertices)>100; assert all(math.isfinite(v) for vert in body.data.vertices for v in vert.co); print('SEDAN SCENE REOPEN VALIDATION PASSED:',len(o),'objects')"
+          xvfb-run -a blender --background Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend --python-expr "import bpy, math; c=bpy.data.collections.get('PISHTAZ | Original Procedural Sedan'); assert c is not None; o=list(c.all_objects); n=[x.name for x in o]; assert any(x.startswith('BODY |') for x in n); assert sum(x.startswith('TYRE |') for x in n)==4; assert sum(x.startswith('GLASS |') for x in n)>=6; assert sum(x.startswith('PILLAR |') for x in n)>=6; assert any(x.startswith('ROOF |') for x in n); assert any(x.startswith('INTERIOR | Sculpted dashboard upper skin') for x in n); assert any(x.startswith('INTERIOR | Centre stack wood-effect surround') for x in n); assert sum(x.startswith('DOOR_CARD | Front inner shell') for x in n)==2; assert sum(x.startswith('DOOR_CARD | Rear inner shell') for x in n)==2; assert sum(x.startswith('SEAT | Rear adjustable head restraint') for x in n)==3; assert any(x.startswith('INTERIOR | Rear folding armrest') for x in n); assert sum(x.startswith('BELT | Front three-point webbing') for x in n)==2; assert sum(x.startswith('BELT | Rear three-point webbing') for x in n)==2; assert any(x.startswith('INTERIOR | Formed roof headliner') for x in n); assert any(x.startswith('INTERIOR | Rear parcel shelf') for x in n); assert any(x.startswith('TRUNK | Carpeted luggage floor') for x in n); assert sum(x.startswith('INTERIOR | Climate rotary dial') for x in n)==3; assert sum(x.startswith('DOOR_CARD | Power window switch') for x in n)>=8; assert not any('TEMP_WheelArchCutter' in x for x in n); assert len(o)>=180, len(o); body=next(x for x in o if x.name.startswith('BODY |')); assert len(body.data.vertices)>100; assert all(math.isfinite(v) for vert in body.data.vertices for v in vert.co); print('SEDAN + FULL CABIN REOPEN VALIDATION PASSED:',len(o),'objects')"
 
       - name: Reimport and validate exported GLB geometry
         env:
@@ -93,7 +107,7 @@ jobs:
       - name: Upload editable scene, GLB and review render
         uses: actions/upload-artifact@v4
         with:
-          name: Pishtaz-Sedan-Generator-v0.3-Outputs
+          name: Pishtaz-Peugeot-Pars-v3.0-Outputs
           path: |
             Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype.blend
             Workspace/VehicleModeling/Output/Pishtaz_Sedan_Procedural_Prototype*.png
