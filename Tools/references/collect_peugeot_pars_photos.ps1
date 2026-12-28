@@ -26,6 +26,13 @@ function Get-PageValues($response) {
     return @($response.query.pages.PSObject.Properties | ForEach-Object { $_.Value })
 }
 
+function Normalize-PageTitle([string]$value) {
+    if ([string]::IsNullOrWhiteSpace($value)) { return "" }
+    $normalized = $value.Replace("_", " ").Trim()
+    $normalized = [regex]::Replace($normalized, "\s+", " ")
+    return $normalized.ToLowerInvariant()
+}
+
 function Get-TextValue($metadata, [string]$key) {
     if ($null -eq $metadata) { return "" }
     $property = $metadata.PSObject.Properties[$key]
@@ -51,8 +58,13 @@ function Get-WikimediaPages([string]$url) {
 $categoryEncoded = [Uri]::EscapeDataString([string]$config.category)
 $categoryUrl = "https://commons.wikimedia.org/w/api.php?action=query&generator=categorymembers&gcmtitle=$categoryEncoded&gcmtype=file&gcmlimit=500&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&format=json"
 $pages = @{}
-foreach ($page in (Get-WikimediaPages $categoryUrl)) {
-    if ($null -ne $page.title) { $pages[[string]$page.title] = $page }
+$categoryPages = @(Get-WikimediaPages $categoryUrl)
+Write-Host ("Wikimedia Commons category returned {0} file pages." -f $categoryPages.Count)
+foreach ($page in $categoryPages) {
+    if ($null -ne $page.title) {
+        $key = Normalize-PageTitle ([string]$page.title)
+        $pages[$key] = $page
+    }
 }
 
 $extraTitles = @($config.candidates | Where-Object { $_.group -eq "Peugeot 405 platform reference only" } | ForEach-Object { $_.title })
@@ -60,9 +72,13 @@ if ($extraTitles.Count -gt 0) {
     $titlesEncoded = [Uri]::EscapeDataString(($extraTitles -join "|"))
     $extraUrl = "https://commons.wikimedia.org/w/api.php?action=query&titles=$titlesEncoded&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&format=json"
     foreach ($page in (Get-WikimediaPages $extraUrl)) {
-        if ($null -ne $page.title) { $pages[[string]$page.title] = $page }
+        if ($null -ne $page.title) {
+            $key = Normalize-PageTitle ([string]$page.title)
+            $pages[$key] = $page
+        }
     }
 }
+Write-Host ("Indexed {0} normalized Commons titles." -f $pages.Count)
 
 $downloaded = [System.Collections.Generic.List[object]]::new()
 $skipped = [System.Collections.Generic.List[object]]::new()
@@ -70,12 +86,13 @@ $counter = 0
 
 foreach ($candidate in $config.candidates) {
     $title = [string]$candidate.title
-    if (-not $pages.ContainsKey($title)) {
+    $titleKey = Normalize-PageTitle $title
+    if (-not $pages.ContainsKey($titleKey)) {
         $skipped.Add([pscustomobject]@{ title=$title; reason="Not found in Wikimedia Commons response" })
         continue
     }
 
-    $page = $pages[$title]
+    $page = $pages[$titleKey]
     if ($null -eq $page.imageinfo -or $page.imageinfo.Count -lt 1) {
         $skipped.Add([pscustomobject]@{ title=$title; reason="No image file available" })
         continue
@@ -144,6 +161,8 @@ foreach ($candidate in $config.candidates) {
     Write-Host ("Downloaded: {0} ({1}x{2}, {3})" -f $title, $image.width, $image.height, $license)
 }
 
+Write-Host ("Matched and downloaded {0} candidates; {1} skipped. Breakdown:" -f $downloaded.Count, $skipped.Count)
+$skipped | ForEach-Object { Write-Host ("SKIP: {0} -- {1}" -f $_.title, $_.reason) }
 $minimum = [int]$config.minimum_downloads
 if ($downloaded.Count -lt $minimum) {
     throw "Only $($downloaded.Count) redistributable images were downloaded; minimum required is $minimum. No incomplete ZIP will be published."
