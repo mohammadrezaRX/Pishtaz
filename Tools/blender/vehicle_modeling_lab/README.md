@@ -4,7 +4,7 @@ This isolated Blender workspace authors original vehicle geometry. It is not par
 
 ## Peugeot Pars generator
 
-The active script is `generate_peugeot_pars.py`; all metric dimensions and fine controls are read from `sedan_profile.json`.
+The active script is `generate_peugeot_pars.py` (current iteration 3.1); all metric dimensions and fine controls are read from `sedan_profile.json`.
 
 ```bash
 blender --background --python Tools/blender/vehicle_modeling_lab/generate_peugeot_pars.py
@@ -22,7 +22,7 @@ The longitudinal convention is explicit and validated: front = `-Y`, rear = `+Y`
 
 The JSON profile is divided by physical subsystem. The exterior includes longitudinal body stations, hood/boot boundaries, shoulder/belt lines, cabin and roof shaping, wheel dimensions, fascia lamps, intake, grille, bumpers, panel seams, handles and paint.
 
-The cabin is now split into 16 major groups:
+The cabin is now split into 16 major groups. Iteration 3.1 corrects the dashboard/centre-stack position relative to the windscreen and lowers the rear parcel shelf into the interior envelope:
 
 - Palette and interior material response.
 - Floor pan, tunnel, carpets and footwell mats.
