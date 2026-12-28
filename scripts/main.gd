@@ -19,7 +19,7 @@ var _debug_key_was_pressed := false
 var grass_material: StandardMaterial3D
 var asphalt_material: StandardMaterial3D
 var concrete_material: StandardMaterial3D
-var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "brake": false, "handbrake": false, "clutch": false}
+var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "brake": false, "handbrake": false, "clutch": false, "reverse": false}
 
 var _mobile_mode := false
 var _debug_refresh_accumulator := 0.0
@@ -40,6 +40,18 @@ func _ready() -> void:
 	_build_camera()
 	_build_hud()
 	get_viewport().size_changed.connect(_layout_touch_controls)
+	call_deferred("_notify_loading_overlay_gameplay_ready")
+
+
+func _notify_loading_overlay_gameplay_ready() -> void:
+	# Run after the complete main-scene _ready() and allow the first world frames to render.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var loading_overlay := get_tree().root.get_node_or_null("PishtazLoadingOverlay")
+	if loading_overlay != null and loading_overlay.has_method("notify_gameplay_ready"):
+		loading_overlay.call("notify_gameplay_ready")
+	print("PISHTAZ_GAMEPLAY_SCENE_READY")
+
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(player):
@@ -121,7 +133,8 @@ func _physics_process(_delta: float) -> void:
 		1.0 if bool(touch_state["gas"]) else 0.0,
 		1.0 if bool(touch_state["brake"]) else 0.0,
 		1.0 if bool(touch_state["handbrake"]) else 0.0,
-		1.0 if bool(touch_state["clutch"]) else 0.0
+		1.0 if bool(touch_state["clutch"]) else 0.0,
+		bool(touch_state["reverse"])
 	)
 
 func _apply_mobile_runtime_profile(force_mobile: bool = false) -> void:
@@ -678,6 +691,7 @@ func _build_hud() -> void:
 	_create_touch_button(overlay, "GAS", "gas", 1.0, -124.0, -12.0)
 	_create_touch_button(overlay, "HANDBRAKE", "handbrake", 0.5, -216.0, -76.0)
 	_create_touch_button(overlay, "CLUTCH", "clutch", 0.5, 76.0, 216.0)
+	_create_touch_toggle_button(overlay, "R", "reverse", 0.5, -56.0, 56.0)
 
 func _on_asphalt_tile_changed(tile_size_m: float) -> void:
 	if is_instance_valid(asphalt_material):
@@ -736,6 +750,26 @@ func _create_touch_button(parent: Control, button_text: String, action: String, 
 	button.button_down.connect(_set_touch_state.bind(action, true))
 	button.button_up.connect(_set_touch_state.bind(action, false))
 	parent.add_child(button)
+
+func _create_touch_toggle_button(parent: Control, button_text: String, action: String, anchor_x: float, left_offset: float, right_offset: float) -> void:
+	var button := Button.new()
+	button.text = button_text
+	button.anchor_left = anchor_x
+	button.anchor_right = anchor_x
+	button.anchor_top = 1.0
+	button.anchor_bottom = 1.0
+	button.offset_left = left_offset
+	button.offset_right = right_offset
+	button.offset_top = -130.0
+	button.offset_bottom = -18.0
+	button.focus_mode = Control.FOCUS_NONE
+	button.toggle_mode = true
+	button.button_pressed = bool(touch_state.get(action, false))
+	button.add_theme_font_size_override("font_size", 22)
+	button.add_theme_color_override("font_color", Color.WHITE)
+	button.toggled.connect(_set_touch_state.bind(action))
+	parent.add_child(button)
+
 
 func _set_touch_state(action: String, pressed: bool) -> void:
 	touch_state[action] = pressed
