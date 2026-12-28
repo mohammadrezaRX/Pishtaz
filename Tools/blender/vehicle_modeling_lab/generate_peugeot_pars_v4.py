@@ -930,6 +930,7 @@ def build_vehicle():
     cameras = add_studio(scene, studio_col)
     scene["vehicle_generator"] = "Pishtaz Peugeot Pars sculpted surface generator"
     scene["vehicle_generator_version"] = VERSION
+    scene["vehicle_generator_version"] = VERSION
     scene["vehicle_front_axis"] = "-Y"
     scene["vehicle_rear_axis"] = "+Y"
     scene["body_surface_method"] = "Dense longitudinal loft with Catmull-Clark smoothing"
