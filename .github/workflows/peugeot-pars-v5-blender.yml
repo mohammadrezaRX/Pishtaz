@@ -3,7 +3,7 @@ name: Pishtaz Peugeot Pars V5 - Sculpted Exterior
 on:
   push:
     branches:
-      - work/peugeot-pars-realistic-body-v5-2026-12-28
+      - work/peugeot-pars-reference-driven-v5-2026-12-28
     paths:
       - "Tools/blender/vehicle_modeling_lab/**"
       - ".github/workflows/peugeot-pars-v5-blender.yml"
