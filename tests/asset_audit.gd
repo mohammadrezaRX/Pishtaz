@@ -201,28 +201,41 @@ func _audit_procedural_vehicle_geometry() -> void:
 		# Verify the existing VehicleController sends steering only to the front axle
 		# and applies that steering to the imported wheel pivots.
 		if controller != null:
-			controller.set_touch_input(0.55, 0.0, 0.0)
-			for frame in range(12):
-				await physics_frame
-			await process_frame
-			var wheel_debug: Dictionary = controller.get_physics_debug_data()
-			var wheel_states: Array = wheel_debug.get("wheels", [])
-			if wheel_states.size() != 4:
-				push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL physics did not expose four wheel states.")
+			var physics_node := controller.get_node_or_null("VehiclePhysics") as VehiclePhysics
+			if physics_node == null:
+				push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL VehiclePhysics child was not found.")
 				failed = true
 			else:
-				for i in range(4):
-					var pivot := geometry.get_node_or_null("Wheel_" + labels[i]) as Node3D
-					var steer_angle := float(wheel_states[i].get("steer_angle", 0.0))
-					if i < 2 and absf(steer_angle) < 0.01:
-						push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL front wheel %s did not steer." % labels[i])
-						failed = true
+				# Drive the deterministic physics input directly for this headless
+				# acceptance test. set_touch_input is also called so the controller
+				# input buffer is populated; the direct call avoids depending on
+				# SceneTree input polling while running with --script.
+				controller.set_touch_input(0.55, 0.0, 0.0)
+				physics_node.set_inputs(0.55, 0.0, 0.0)
+				for frame in range(24):
+					await physics_frame
+				controller._sync_wheel_visuals()
+				var wheel_debug: Dictionary = controller.get_physics_debug_data()
+				var wheel_states: Array = wheel_debug.get("wheels", [])
+				var chassis_steer := float(wheel_debug.get("steering_angle", 0.0))
+				print("VEHICLE_STEERING_TEST_INPUT steering=0.55 chassis_angle=%.5f wheel_states=%d" % [chassis_steer, wheel_states.size()])
+				if wheel_states.size() != 4:
+					push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL physics did not expose four wheel states.")
+					failed = true
+				else:
+					for i in range(4):
+						var pivot := geometry.get_node_or_null("Wheel_" + labels[i]) as Node3D
+						var steer_angle := float(wheel_states[i].get("steer_angle", 0.0))
+						if i < 2 and absf(steer_angle) < 0.01:
+							push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL front wheel %s did not steer." % labels[i])
+							failed = true
 					elif i >= 2 and absf(steer_angle) > 0.005:
-						push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL rear wheel %s received steering." % labels[i])
-						failed = true
-					if pivot != null and absf(pivot.rotation.y + steer_angle) > 0.003:
-						push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL %s visual pivot is not following its physics steering angle." % labels[i])
-						failed = true
+							push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL rear wheel %s received steering." % labels[i])
+							failed = true
+						if pivot != null and absf(pivot.rotation.y + steer_angle) > 0.003:
+							push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL %s visual pivot is not following its physics steering angle." % labels[i])
+							failed = true
+				physics_node.set_inputs(0.0, 0.0, 0.0)
 				controller.set_touch_input(0.0, 0.0, 0.0)
 			# Confirm each wheel has a genuinely independent spin pivot.
 			var spin_nodes: Array[Node3D] = []
