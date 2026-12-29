@@ -2,6 +2,7 @@ extends SceneTree
 
 # CI inspection for the imported production player-vehicle asset.
 # Retains a headless validation route independent of the Blender authoring application.
+# The raw Blender source is archived under a non-imported source suffix.
 
 const MODEL_PATH := "res://Assets/Vehicles/PeugeotParsLX/Models/Peugeot_Pars_LX.fbx"
 
