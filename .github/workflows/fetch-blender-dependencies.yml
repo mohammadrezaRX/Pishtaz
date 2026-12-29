@@ -1,0 +1,52 @@
+name: Bundle Sollumz offline dependencies
+
+on:
+  push:
+    branches:
+      - assets/peugeot-pars-lx-2007
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download official Windows wheels for Blender Python 3.11
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p wheels
+          curl --fail --location --retry 3 --retry-delay 4 \
+            "https://static.cfx.re/whl/pymateria/pymateria-0.2.1-cp311-cp311-win_amd64.whl" \
+            -o "wheels/pymateria-0.2.1-cp311-cp311-win_amd64.whl"
+          curl --fail --location --retry 3 --retry-delay 4 \
+            "https://files.pythonhosted.org/packages/f2/da/4aa788b94b70c0e100da344f8ab16810d1a40de5487d4fa5a457cf/szio-1.4.0-py3-none-any.whl" \
+            -o "wheels/szio-1.4.0-py3-none-any.whl"
+
+          echo "ea04a825be9c947d99f99ae25e1a5f0d24838b83d8e22a791807418cbf150598  wheels/pymateria-0.2.1-cp311-cp311-win_amd64.whl" | sha256sum -c -
+          echo "eb5f1d3a20aa344a724acef1f01823cf63e35c47e96c1eb4a72d648d51ab32b7  wheels/szio-1.4.0-py3-none-any.whl" | sha256sum -c -
+
+          cat > wheels/README.txt <<'EOF'
+Sollumz offline dependency bundle
+Blender Python: 3.11.x
+Platform: Windows 64-bit (AMD64)
+
+Files:
+- pymateria-0.2.1-cp311-cp311-win_amd64.whl
+- szio-1.4.0-py3-none-any.whl
+
+Place both wheel files directly into the Sollumz offline_index directory.
+In Sollumz dependency installer, select optional PyMateria and install.
+Read the PyMateria license before use:
+https://static.cfx.re/PyMateria-License-Agreement.pdf
+EOF
+
+      - name: Upload offline dependency bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sollumz-Offline-Dependencies-Python311-Windows
+          path: wheels/
+          if-no-files-found: error
+          retention-days: 3
