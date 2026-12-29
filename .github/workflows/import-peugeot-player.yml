@@ -124,15 +124,24 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Discard editor-generated changes in unrelated pre-existing project
+          # resources. Only the newly imported Peugeot sidecars are retained.
+          git restore --worktree -- Assets/Imported/Textures Assets/Splash
+          while IFS= read -r -d '' sidecar; do
+            if ! git ls-files --error-unmatch "$sidecar" >/dev/null 2>&1; then
+              rm -f "$sidecar"
+            fi
+          done < <(find Assets/Imported/Models -type f -name '*.import' -print0)
           # Godot creates .import sidecars after the first import. Keep them
           # with the source asset so future clean checkouts import deterministically.
           git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX
           git status --short
           git commit -m "Import Peugeot Pars LX player vehicle source assets"
           git lfs ls-files
-          # Rebase with a safety autostash for any editor-generated metadata.
+          # The branch may have received a small diagnostic-tool commit while the
+          # importer was running; the working tree is clean before this rebase.
           git fetch origin "$GITHUB_REF_NAME"
-          git rebase --autostash "origin/$GITHUB_REF_NAME"
+          git rebase "origin/$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"
 
       - name: Upload import diagnostics
