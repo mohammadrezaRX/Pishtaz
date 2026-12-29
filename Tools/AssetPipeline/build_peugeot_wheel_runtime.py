@@ -49,8 +49,12 @@ def install_and_register_sollumz():
     if not (addon_dir / "__init__.py").is_file():
         raise RuntimeError(f"Sollumz addon directory is invalid: {addon_dir}")
     sys.path.insert(0, str(addon_dir.parent))
+    # Use Blender's supported add-on activation path so its preferences record
+    # exists before Sollumz registers its preference classes.
+    enable_result = bpy.ops.preferences.addon_enable(module=addon_dir.name)
+    if "FINISHED" not in enable_result:
+        raise RuntimeError(f"Blender could not enable Sollumz add-on {addon_dir.name}: {enable_result}")
     addon = importlib.import_module(addon_dir.name)
-    addon.register()
     if not hasattr(bpy.types.Object, "sollumz_is_physics_child_mesh"):
         raise RuntimeError("Sollumz did not register the Is Wheel Mesh property.")
     if not hasattr(bpy.ops, "sollumz") or not hasattr(bpy.ops.sollumz, "generate_wheel_instances"):
