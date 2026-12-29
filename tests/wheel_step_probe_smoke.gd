@@ -61,6 +61,20 @@ func _run_step_probe_test() -> void:
 		push_error("Wheel step test failed: selected curb contact is outside suspension travel.")
 		quit(1)
 		return
+	var mount_world: Vector3 = chassis.global_transform * PARS_TU5_CONFIG.wheel_positions[wheel.index]
+	var projected_distance := maxf((mount_world - wheel.contact_position).dot(Vector3.UP), 0.0)
+	var expected_suspension_length := clampf(
+		projected_distance - PARS_TU5_CONFIG.wheel_radius,
+		0.0,
+		PARS_TU5_CONFIG.suspension_rest_length + PARS_TU5_CONFIG.suspension_droop
+	)
+	if absf(float(wheel.suspension_length) - expected_suspension_length) > 0.001:
+		push_error("Wheel step test failed: look-ahead offset incorrectly changed vertical suspension travel (actual %.4f expected %.4f)." % [
+			wheel.suspension_length,
+			expected_suspension_length
+		])
+		quit(1)
+		return
 
 	print("WHEEL_STEP_PROBE_PASS contact_y=%.3f suspension_length=%.3f" % [
 		wheel.contact_position.y,
