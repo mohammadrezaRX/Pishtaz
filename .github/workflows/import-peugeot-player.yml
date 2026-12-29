@@ -75,7 +75,10 @@ jobs:
           git lfs install
           git lfs track "Assets/Vehicles/PeugeotParsLX/**/*.fbx"
           git lfs track "SourceAssets/Vehicles/PeugeotParsLX/**/*.blend.source"
-          git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX Tools/inspect_peugeot_fbx.gd.uid
+          git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX
+          if [[ -f Tools/inspect_peugeot_fbx.gd.uid ]]; then
+            git add Tools/inspect_peugeot_fbx.gd.uid
+          fi
 
       - name: Download and verify Godot 4.8
         shell: bash
