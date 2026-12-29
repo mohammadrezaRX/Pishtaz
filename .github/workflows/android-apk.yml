@@ -151,7 +151,7 @@ jobs:
             exit 1
           fi
 
-      # VehicleInputState is loaded through explicit preload in both gameplay scripts.
+      # Pure input helpers stay on VehicleController, avoiding startup-order dependencies.
       - name: Run four-wheel vehicle physics acceptance tests
         shell: bash
         run: |
