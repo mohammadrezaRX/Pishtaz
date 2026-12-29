@@ -295,10 +295,10 @@ def main():
     visual_radius = max(
         math.sqrt(float(v.co.y) ** 2 + float(v.co.z) ** 2) for v in mesh.vertices
     )
-    if len(mesh.vertices) != 16226 or len(mesh.polygons) != 22475:
+    if len(mesh.vertices) != 15489 or len(mesh.polygons) != 21429:
         raise RuntimeError(
-            f"Combined tyre + rim geometry should have 16,226 vertices / 22,475 polygons; "
-            f"got {len(mesh.vertices)} / {len(mesh.polygons)}."
+            f"Runtime wheel must remain the original wheel_lf.child mesh, "
+            f"got {len(mesh.vertices)} vertices / {len(mesh.polygons)} polygons."
         )
     if mesh_center_error > 0.03:
         raise RuntimeError(
