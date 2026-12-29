@@ -5,13 +5,14 @@ on:
   push:
     branches:
       - main
+      - assets/peugeot-pars-lx-2007
     paths:
       - "project.godot"
       - "scenes/**"
       - "scripts/**"
       - "Assets/**"
       - "export_presets.cfg"
-      - ".github/workflows/android-apk.yml"
+      - "Tools/prepare-test-assets.sh"
   workflow_run:
     workflows: ["Pishtaz Asset Import"]
     types: [completed]
