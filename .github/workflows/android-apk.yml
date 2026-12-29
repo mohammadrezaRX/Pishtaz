@@ -156,6 +156,7 @@ jobs:
         run: |
           set -euo pipefail
           "$GODOT_BIN" --headless --path . --script res://tests/vehicle_physics_smoke.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-physics-test.log"
+          grep -q "VEHICLE_GAMEPAD_DEADZONE_PASS" "$RUNNER_TEMP/vehicle-physics-test.log" || { echo "::error::Gamepad steering/camera deadzone test did not pass."; exit 1; }
           grep -q "VEHICLE_TOUCH_FOCUS_RESET_PASS" "$RUNNER_TEMP/vehicle-physics-test.log" || { echo "::error::Touch focus-loss cleanup test did not pass."; exit 1; }
           grep -q "VEHICLE_REVERSE_INPUT_PASS" "$RUNNER_TEMP/vehicle-physics-test.log" || { echo "::error::Latched keyboard/gamepad/mobile reverse input test did not pass."; exit 1; }
           grep -q "VEHICLE_DIRECTION_CHANGE_PASS" "$RUNNER_TEMP/vehicle-physics-test.log" || { echo "::error::Reverse/forward direction-change acceptance test did not pass."; exit 1; }
