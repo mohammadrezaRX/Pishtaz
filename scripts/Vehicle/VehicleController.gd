@@ -3,8 +3,6 @@ class_name VehicleController
 
 @export var vehicle_config: VehicleConfig = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 
-const INPUT_STATE_SCRIPT = preload("res://scripts/Vehicle/VehicleInputState.gd")
-
 var _physics_system: VehiclePhysics
 var _touch_steering := 0.0
 var _touch_throttle := 0.0
@@ -12,7 +10,12 @@ var _touch_brake := 0.0
 var _touch_handbrake := 0.0
 var _touch_clutch := 0.0
 var _touch_reverse := false
-var _input_state = INPUT_STATE_SCRIPT.new()
+var _reverse_input_state: Dictionary = {
+	"touch_previous": false,
+	"requested": false,
+	"key_previous": false,
+	"pad_previous": false
+}
 var _shift_up_was_pressed := false
 var _shift_down_was_pressed := false
 var _wheel_visual_pivots: Array[Node3D] = []
@@ -20,6 +23,37 @@ var _wheel_visual_tilts: Array[Node3D] = []
 var _wheel_visual_spins: Array[Node3D] = []
 var _wheel_visual_sync_usec := 0
 var _active_joypad_id: int = -1
+
+static func apply_gamepad_stick_deadzone(axis_value: float) -> float:
+	const DEADZONE := 0.14
+	var magnitude := absf(clampf(axis_value, -1.0, 1.0))
+	if magnitude <= DEADZONE:
+		return 0.0
+	return signf(axis_value) * clampf((magnitude - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
+
+
+static func resolve_reverse_request(
+	key_pressed: bool,
+	pad_pressed: bool,
+	touch_pressed: bool,
+	state: Dictionary
+) -> bool:
+	# Keyboard/gamepad are edge-trigger toggles; releasing a key doesn't cancel
+	# an engaged reverse gear while the car is still moving backward.
+	var touch_changed: bool = touch_pressed != bool(state.get("touch_previous", false))
+	var toggle_pressed: bool = (
+		(key_pressed and not bool(state.get("key_previous", false)))
+		or (pad_pressed and not bool(state.get("pad_previous", false)))
+	)
+	if touch_changed:
+		state["requested"] = touch_pressed
+	elif toggle_pressed:
+		state["requested"] = not bool(state.get("requested", false))
+	state["touch_previous"] = touch_pressed
+	state["key_previous"] = key_pressed
+	state["pad_previous"] = pad_pressed
+	return bool(state.get("requested", false))
+
 
 func _ready() -> void:
 	if vehicle_config == null:
@@ -109,7 +143,7 @@ func _physics_process(_delta: float) -> void:
 	var gamepad_brake := 0.0
 	if _active_joypad_id >= 0:
 		var pad := _active_joypad_id
-		gamepad_steering = INPUT_STATE_SCRIPT.apply_gamepad_stick_deadzone(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X))
+		gamepad_steering = apply_gamepad_stick_deadzone(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X))
 		gamepad_throttle = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) + 1.0) * 0.5)
 		gamepad_brake = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) + 1.0) * 0.5)
 		handbrake = maxf(handbrake, 1.0 if Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) else 0.0)
@@ -125,7 +159,7 @@ func _physics_process(_delta: float) -> void:
 		shift_down()
 	_shift_up_was_pressed = up_pressed
 	_shift_down_was_pressed = down_pressed
-	var reverse := _input_state.resolve_reverse_request(reverse_key_pressed, reverse_pad_pressed, _touch_reverse)
+	var reverse := resolve_reverse_request(reverse_key_pressed, reverse_pad_pressed, _touch_reverse, _reverse_input_state)
 	_physics_system.set_inputs(steering, throttle, brake, handbrake, reverse, clutch)
 
 func _process(_delta: float) -> void:
