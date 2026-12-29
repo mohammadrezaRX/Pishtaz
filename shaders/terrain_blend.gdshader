@@ -16,6 +16,11 @@ uniform sampler2D soil_roughness : repeat_enable;
 uniform sampler2D leaf_mud_roughness : repeat_enable;
 uniform sampler2D rock_roughness : repeat_enable;
 
+uniform sampler2D grass_ao : repeat_enable;
+uniform sampler2D soil_ao : repeat_enable;
+uniform sampler2D leaf_mud_ao : repeat_enable;
+uniform sampler2D rock_ao : repeat_enable;
+
 uniform float texture_scale = 0.075;
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -54,20 +59,24 @@ void fragment() {
 		+ leaf_mud_color * leaf_weight
 		+ rock_color * rock_weight;
 
-	vec3 grass_n = texture(grass_normal, uv).rgb;
-	vec3 soil_n = texture(soil_normal, uv).rgb;
-	vec3 leaf_n = texture(leaf_mud_normal, uv).rgb;
-	vec3 rock_n = texture(rock_normal, uv).rgb;
-	NORMAL_MAP = normalize(
+	vec3 grass_n = texture(grass_normal, uv).rgb * 2.0 - 1.0;
+	vec3 soil_n = texture(soil_normal, uv).rgb * 2.0 - 1.0;
+	vec3 leaf_n = texture(leaf_mud_normal, uv).rgb * 2.0 - 1.0;
+	vec3 rock_n = texture(rock_normal, uv).rgb * 2.0 - 1.0;
+	vec3 blended_normal = normalize(
 		grass_n * grass_weight
 		+ soil_n * mud_weight
 		+ leaf_n * leaf_weight
 		+ rock_n * rock_weight
 	);
+	NORMAL_MAP = blended_normal * 0.5 + 0.5;
 	ROUGHNESS = texture(grass_roughness, uv).r * grass_weight
 		+ texture(soil_roughness, uv).r * mud_weight
 		+ texture(leaf_mud_roughness, uv).r * leaf_weight
 		+ texture(rock_roughness, uv).r * rock_weight;
-	AO = texture(soil_albedo, uv * 0.2).r * 0.12 + 0.88;
+	AO = texture(grass_ao, uv).r * grass_weight
+		+ texture(soil_ao, uv).r * mud_weight
+		+ texture(leaf_mud_ao, uv).r * leaf_weight
+		+ texture(rock_ao, uv).r * rock_weight;
 	SPECULAR = 0.22;
 }
