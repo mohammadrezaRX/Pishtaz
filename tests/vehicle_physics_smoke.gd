@@ -80,6 +80,29 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: manual shift was rejected with clutch disengaged.")
 		return false
 
+	var reverse_controller: VehicleController = VEHICLE_SCRIPT.new()
+	if not reverse_controller.resolve_reverse_request(true, false, false):
+		push_error("Vehicle test failed: keyboard reverse press did not enable reverse.")
+		return false
+	if not reverse_controller.resolve_reverse_request(true, false, false):
+		push_error("Vehicle test failed: holding reverse toggled the request more than once.")
+		return false
+	if not reverse_controller.resolve_reverse_request(false, false, false):
+		push_error("Vehicle test failed: releasing the keyboard key cancelled the selected reverse gear.")
+		return false
+	if reverse_controller.resolve_reverse_request(true, false, false):
+		push_error("Vehicle test failed: a second keyboard press did not toggle back to forward.")
+		return false
+	if not reverse_controller.resolve_reverse_request(false, true, false) or not reverse_controller.resolve_reverse_request(false, false, false):
+		push_error("Vehicle test failed: gamepad reverse request did not latch.")
+		return false
+	if not reverse_controller.resolve_reverse_request(false, false, true):
+		push_error("Vehicle test failed: mobile reverse toggle did not enable reverse.")
+		return false
+	if reverse_controller.resolve_reverse_request(false, false, false):
+		push_error("Vehicle test failed: mobile reverse toggle did not disable reverse.")
+		return false
+
 	var direction_test := TRANSMISSION_SCRIPT.new()
 	direction_test.select_reverse(true, 4.0, 0.0, config)
 	if not direction_test.direction_change_pending or direction_test.reverse_selected:
