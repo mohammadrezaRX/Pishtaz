@@ -59,7 +59,8 @@ jobs:
           cp -a "$asset_root/Models" Assets/Vehicles/PeugeotParsLX/
           cp -a "$asset_root/Collision" Assets/Vehicles/PeugeotParsLX/
           cp -a "$asset_root/Textures" Assets/Vehicles/PeugeotParsLX/
-          cp -a "$asset_root/Source" Assets/Vehicles/PeugeotParsLX/
+          mkdir -p SourceAssets/Vehicles/PeugeotParsLX
+          cp "$asset_root/Source/Peugeot_LX_Source.blend" SourceAssets/Vehicles/PeugeotParsLX/
           cp -a "$asset_root/Documentation" Assets/Vehicles/PeugeotParsLX/
           cp "$asset_root/ASSET_NOTES.md" Assets/Vehicles/PeugeotParsLX/
           cp "$asset_root/README.txt" Assets/Vehicles/PeugeotParsLX/
@@ -72,8 +73,8 @@ jobs:
           set -euo pipefail
           git lfs install
           git lfs track "Assets/Vehicles/PeugeotParsLX/**/*.fbx"
-          git lfs track "Assets/Vehicles/PeugeotParsLX/**/*.blend"
-          git add .gitattributes Assets/Vehicles/PeugeotParsLX
+          git lfs track "SourceAssets/Vehicles/PeugeotParsLX/**/*.blend"
+          git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX
 
       - name: Download and verify Godot 4.8
         shell: bash
