@@ -107,12 +107,19 @@ foreach ($assetId in $modelIds) {
     $mainName = Get-FileNameFromUrl ([string]$mainEntry.url)
     Save-VerifiedDownload $mainEntry (Join-Path $destination $mainName)
 
-    if (($resolution -is [pscustomobject]) -and ($resolution.PSObject.Properties.Name -contains 'include')) {
-        foreach ($dependency in $resolution.include.PSObject.Properties) {
+    # Poly Haven places external glTF dependencies (binary buffers and texture images)
+    # inside the main file entry's include map, not beside the resolution group.
+    if (($mainEntry -is [pscustomobject]) -and ($mainEntry.PSObject.Properties.Name -contains 'include')) {
+        foreach ($dependency in $mainEntry.include.PSObject.Properties) {
             $relative = $dependency.Name.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
-            if ($relative.StartsWith('..')) { throw "Unsafe external dependency path for $assetId." }
+            if ([System.IO.Path]::IsPathRooted($relative) -or $relative.StartsWith('..')) {
+                throw "Unsafe external dependency path for $assetId."
+            }
             Save-VerifiedDownload $dependency.Value (Join-Path $destination $relative)
         }
+    }
+    else {
+        throw "Poly Haven returned no dependency manifest for glTF model $assetId."
     }
     @"
 Asset: $assetId
