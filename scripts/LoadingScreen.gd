@@ -13,6 +13,7 @@ const BOTTOM_MARGIN := 28.0
 
 var _load_requested := false
 var _transition_started := false
+var _intro_finished := false
 var _selected_splash_path := ""
 var _composition: Control
 var _spinner: Control
@@ -116,6 +117,11 @@ func _start_intro_animation() -> void:
 	var intro := create_tween().set_parallel(true)
 	intro.tween_property(_composition, "modulate:a", 1.0, 0.58).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	intro.tween_property(_composition, "scale", Vector2.ONE, 0.72).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	intro.finished.connect(_on_intro_animation_finished)
+
+
+func _on_intro_animation_finished() -> void:
+	_intro_finished = true
 
 
 func _layout_loading_composition() -> void:
@@ -130,6 +136,8 @@ func _layout_loading_composition() -> void:
 
 func _process(_delta: float) -> void:
 	if not _load_requested or _transition_started:
+		return
+	if not _intro_finished:
 		return
 	var status := ResourceLoader.load_threaded_get_status(GAME_SCENE_PATH)
 	if status == ResourceLoader.THREAD_LOAD_LOADED:
