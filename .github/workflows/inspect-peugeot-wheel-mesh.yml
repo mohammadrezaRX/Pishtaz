@@ -141,6 +141,32 @@ jobs:
               "polygon_count": len(me.polygons),
               "dimensions": [round(float(x), 6) for x in target.dimensions],
               "vertex_groups": [g.name for g in target.vertex_groups],
+              "constraints": [{
+                  "name": c.name,
+                  "type": c.type,
+                  "target": c.target.name if getattr(c, "target", None) else None,
+                  "subtarget": getattr(c, "subtarget", None),
+                  "owner_space": getattr(c, "owner_space", None),
+                  "target_space": getattr(c, "target_space", None),
+                  "use_location_x": getattr(c, "use_location_x", None),
+                  "use_location_y": getattr(c, "use_location_y", None),
+                  "use_location_z": getattr(c, "use_location_z", None),
+                  "use_rotation_x": getattr(c, "use_rotation_x", None),
+                  "use_rotation_y": getattr(c, "use_rotation_y", None),
+                  "use_rotation_z": getattr(c, "use_rotation_z", None),
+                  "use_scale_x": getattr(c, "use_scale_x", None),
+                  "use_scale_y": getattr(c, "use_scale_y", None),
+                  "use_scale_z": getattr(c, "use_scale_z", None),
+              } for c in target.constraints],
+              "custom_properties": {k: str(target[k]) for k in target.keys()},
+              "sollumz_related_rna_properties": [
+                  p.identifier for p in target.bl_rna.properties
+                  if "wheel" in p.identifier.lower() or "sollum" in p.identifier.lower()
+              ],
+              "sollumz_object_property_group": [
+                  name for name in dir(target)
+                  if "wheel" in name.lower() or "sollum" in name.lower()
+              ],
               "armature_modifiers": [{"name":m.name,"object":m.object.name if m.object else None,"use_vertex_groups":m.use_vertex_groups} for m in target.modifiers if m.type=="ARMATURE"],
               "connected_components": len(components),
               "components": sorted(poly_by_component, key=lambda x:x["vertices"], reverse=True),
