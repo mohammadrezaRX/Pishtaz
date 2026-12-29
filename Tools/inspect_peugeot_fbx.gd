@@ -85,9 +85,19 @@ func _inspect_model() -> void:
 			continue
 		print("PEUGEOT_SKELETON name=%s bones=%d" % [skeleton.name, skeleton.get_bone_count()])
 		for bone_index in range(skeleton.get_bone_count()):
+			var bone_name := skeleton.get_bone_name(bone_index)
 			print("PEUGEOT_BONE index=%d name=%s parent=%d" % [
-				bone_index, skeleton.get_bone_name(bone_index), skeleton.get_bone_parent(bone_index)
+				bone_index, bone_name, skeleton.get_bone_parent(bone_index)
 			])
+			if bone_name in [
+				"chassis", "wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr",
+				"hub_lf", "hub_rf", "hub_lr", "hub_rr", "steeringwheel",
+				"bonnet", "boot", "door_dside_f", "door_pside_f"
+			]:
+				var global_rest := skeleton.get_bone_global_rest(bone_index)
+				print("PEUGEOT_BONE_REST name=%s origin=%s euler=%s" % [
+					bone_name, str(global_rest.origin), str(global_rest.basis.get_euler())
+				])
 
 	var required_tokens := ["bodyshell", "bonnet", "boot", "steeringwheel", "wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr"]
 	var discovered_names := PackedStringArray()
