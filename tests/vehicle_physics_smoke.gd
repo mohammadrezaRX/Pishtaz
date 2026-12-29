@@ -81,17 +81,20 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: manual shift was rejected with clutch disengaged.")
 		return false
 
-	var touch_reset_root: Node3D = MAIN_SCRIPT.new()
+	var touch_reset_root = MAIN_SCRIPT.new()
+	var touch_reset_state: Dictionary = touch_reset_root.get("touch_state")
 	for action in ["left", "right", "gas", "brake", "handbrake", "clutch"]:
-		touch_reset_root.touch_state[action] = true
-	touch_reset_root.touch_state["reverse"] = true
-	touch_reset_root._reset_momentary_touch_controls()
+		touch_reset_state[action] = true
+	touch_reset_state["reverse"] = true
+	touch_reset_root.set("touch_state", touch_reset_state)
+	touch_reset_root.call("_reset_momentary_touch_controls")
+	touch_reset_state = touch_reset_root.get("touch_state")
 	for action in ["left", "right", "gas", "brake", "handbrake", "clutch"]:
-		if bool(touch_reset_root.touch_state[action]):
+		if bool(touch_reset_state[action]):
 			push_error("Vehicle test failed: touch action %s remained held after focus loss." % action)
 			touch_reset_root.free()
 			return false
-	if not bool(touch_reset_root.touch_state["reverse"]):
+	if not bool(touch_reset_state["reverse"]):
 		push_error("Vehicle test failed: focus reset discarded the selected reverse gear.")
 		touch_reset_root.free()
 		return false
