@@ -1,5 +1,7 @@
 extends SceneTree
 
+# CI inspection for the imported production player-vehicle asset.
+
 const MODEL_PATH := "res://Assets/Vehicles/PeugeotParsLX/Models/Peugeot_Pars_LX.fbx"
 
 func _initialize() -> void:
