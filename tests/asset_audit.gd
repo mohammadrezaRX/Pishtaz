@@ -164,10 +164,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 				var manifest: Dictionary = manifest_value
 				var expected_bones := ["wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr"]
 				var collisions: Array = manifest.get("collision_meshes", [])
-				var hub_records: Array = manifest.get("source_hub_alignment", [])
+				var hub_records: Array = manifest.get("separate_hub_components", [])
 				var operator_report: Dictionary = manifest.get("official_generate_wheel_instances_operator", {})
 				if manifest.get("sollumz_is_wheel_mesh", false) != true or manifest.get("wheel_bones", []) != expected_bones:
 					push_error("VEHICLE_ASSET_AUDIT_FAIL Sollumz wheel flag or four bone map is incomplete.")
+					failed = true
+				if int(manifest.get("source_vertex_count", 0)) != 15489 or int(manifest.get("source_polygon_count", 0)) != 21429:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL runtime spinning mesh is not the original wheel_lf.child geometry.")
+					failed = true
+				if manifest.get("wheel_mesh_source_only", false) != true or manifest.get("runtime_mesh_geometry_includes_original_tyre_and_hub", true) != false:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL separate hub parts were incorrectly merged into the spinning wheel mesh.")
 					failed = true
 				if collisions.size() != 4:
 					push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent source collision meshes, got %d." % collisions.size())
@@ -177,17 +183,14 @@ func _audit_procedural_vehicle_geometry() -> void:
 						if float(collision_record.get("bone_to_collision_center_error_m", 999.0)) > 0.03:
 							push_error("VEHICLE_ASSET_AUDIT_FAIL collision is not aligned with its wheel bone: %s." % str(collision_record.get("collision_object", "unknown")))
 							failed = true
-				if hub_records.size() != 4 or manifest.get("runtime_mesh_geometry_includes_original_tyre_and_hub", false) != true:
-					push_error("VEHICLE_ASSET_AUDIT_FAIL the four original rim/hub meshes were not included in the runtime wheel geometry.")
+				if hub_records.size() != 4:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL four separate hub_* source components were not preserved.")
 					failed = true
 				else:
 					for hub_record in hub_records:
-						if int(hub_record.get("vertices", 0)) != 737 or int(hub_record.get("polygons", 0)) != 1046 or float(hub_record.get("bone_to_hub_radial_center_error_m", 999.0)) > 0.03:
-							push_error("VEHICLE_ASSET_AUDIT_FAIL source hub alignment/topology is invalid: %s." % str(hub_record.get("hub_object", "unknown")))
+						if int(hub_record.get("vertices", 0)) != 737 or int(hub_record.get("polygons", 0)) != 1046 or hub_record.get("kept_separate_from_spinning_wheel_mesh", false) != true or hub_record.get("armature_modifier_target", "") != "oracle2":
+							push_error("VEHICLE_ASSET_AUDIT_FAIL separate source hub component is missing or malformed: %s." % str(hub_record.get("object", "unknown")))
 							failed = true
-				if int(manifest.get("combined_tyre_and_rim_vertex_count", 0)) != 16226 or int(manifest.get("combined_tyre_and_rim_polygon_count", 0)) != 22475:
-					push_error("VEHICLE_ASSET_AUDIT_FAIL combined wheel mesh geometry does not contain the source tyre and hub topology.")
-					failed = true
 				if operator_report.get("operator_id", "") != "sollumz.generate_wheel_instances" or operator_report.get("preview_instances", []).size() != 3 or operator_report.get("instances_share_source_mesh_data", false) != true:
 					push_error("VEHICLE_ASSET_AUDIT_FAIL official Sollumz wheel preview did not validate all three generated instances.")
 					failed = true

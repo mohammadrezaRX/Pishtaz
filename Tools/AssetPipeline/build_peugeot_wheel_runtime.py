@@ -247,28 +247,17 @@ def main():
                 "wheel collision alignment is outside the 3 cm acceptance tolerance."
             )
 
-    # Evaluate the one source tyre mesh and all four weighted hub meshes.
-    # Hub visuals are real source geometry (737 vertices / 1,046 polygons each),
-    # and are part of the final rim appearance; do not silently omit them.
-    evaluated_wheel = wheel.evaluated_get(depsgraph)
-    evaluated_wheel_mesh = evaluated_wheel.to_mesh(preserve_all_data_layers=True, depsgraph=depsgraph)
-    if evaluated_wheel_mesh is None or len(evaluated_wheel_mesh.vertices) != 15489 or len(evaluated_wheel_mesh.polygons) != 21429:
-        raise RuntimeError("Evaluated source wheel topology does not match the inspected 15,489 / 21,429 mesh.")
-    tire_mesh_copy = evaluated_wheel_mesh.copy()
-    tire_world = evaluated_wheel.matrix_world.copy()
-    evaluated_wheel.to_mesh_clear()
-
-    hub_objects = {}
-    hub_mesh_copies = {}
-    hub_world_matrices = {}
-    hub_alignment_records = []
-    reference_hub_dimensions = None
+    # Only wheel_lf.child is the spinning visual tyre/rim assembly in the
+    # standard GTA hierarchy. The hub_* meshes are distinct armature-driven
+    # source parts and remain untouched in the full FBX/source scene; they are
+    # deliberately NOT merged into the rotating mesh.
+    static_hub_records = []
     for wheel_bone in BONES:
         side = wheel_bone.removeprefix("wheel_")
         hub_name = f"hub_{side}"
         hub_obj = bpy.data.objects.get(hub_name)
         if hub_obj is None or hub_obj.type != "MESH":
-            raise RuntimeError(f"Missing original rim/hub mesh object: {hub_name}")
+            raise RuntimeError(f"Missing original separate hub component: {hub_name}")
         if len(hub_obj.data.vertices) != 737 or len(hub_obj.data.polygons) != 1046:
             raise RuntimeError(f"{hub_name} topology differs from the inspected 737 / 1,046 source mesh.")
         if hub_obj.vertex_groups.get(hub_name) is None:
@@ -276,88 +265,30 @@ def main():
         armature_modifiers = [m for m in hub_obj.modifiers if m.type == "ARMATURE" and m.object == armature]
         if len(armature_modifiers) != 1:
             raise RuntimeError(f"{hub_name} is not driven by the original oracle2 armature.")
-
-        evaluated_hub = hub_obj.evaluated_get(depsgraph)
-        evaluated_hub_mesh = evaluated_hub.to_mesh(preserve_all_data_layers=True, depsgraph=depsgraph)
-        if evaluated_hub_mesh is None:
-            raise RuntimeError(f"Could not evaluate original rim/hub mesh: {hub_name}")
-        hub_world = evaluated_hub.matrix_world.copy()
-        hub_mesh_copies[hub_name] = evaluated_hub_mesh.copy()
-        hub_world_matrices[hub_name] = hub_world
-        evaluated_hub.to_mesh_clear()
-        hub_objects[hub_name] = hub_obj
-
-        target_bone = armature.pose.bones[wheel_bone]
-        target_bone_world = armature.matrix_world @ target_bone.matrix
-        hub_to_bone = target_bone_world.inverted_safe() @ hub_world
-        transformed_hub_verts = [hub_to_bone @ vertex.co for vertex in hub_mesh_copies[hub_name].vertices]
-        hub_mins = [min(float(v[k]) for v in transformed_hub_verts) for k in range(3)]
-        hub_maxs = [max(float(v[k]) for v in transformed_hub_verts) for k in range(3)]
-        hub_center = [(hub_mins[k] + hub_maxs[k]) * 0.5 for k in range(3)]
-        hub_dimensions = [hub_maxs[k] - hub_mins[k] for k in range(3)]
-        # The hub/rim is intentionally mounted on the outside wheel face.
-        # Its axial X offset is part of the source model, while its radial Y/Z
-        # centre must align with the corresponding wheel rotation axis.
-        radial_center_error = math.sqrt(hub_center[1] ** 2 + hub_center[2] ** 2)
-        if radial_center_error > 0.03:
-            raise RuntimeError(
-                f"{hub_name} radial centre is offset by {radial_center_error:.4f} m from {wheel_bone}."
-            )
-        if reference_hub_dimensions is None:
-            reference_hub_dimensions = hub_dimensions
-        elif any(abs(hub_dimensions[k] - reference_hub_dimensions[k]) > 0.015 for k in range(3)):
-            raise RuntimeError(f"{hub_name} dimensions do not match the other original rim/hub meshes.")
-        hub_alignment_records.append({
-            "hub_object": hub_name,
-            "target_wheel_bone": wheel_bone,
-            "vertices": len(hub_mesh_copies[hub_name].vertices),
-            "polygons": len(hub_mesh_copies[hub_name].polygons),
-            "bone_local_dimensions": [round(v, 6) for v in hub_dimensions],
-            "bone_local_center": [round(v, 6) for v in hub_center],
-            "bone_to_hub_radial_center_error_m": round(radial_center_error, 6),
-            "hub_axial_x_offset_m": round(hub_center[0], 6),
+        static_hub_records.append({
+            "object": hub_name,
+            "vertices": len(hub_obj.data.vertices),
+            "polygons": len(hub_obj.data.polygons),
             "vertex_group": hub_name,
             "armature_modifier_target": armature.name,
+            "kept_separate_from_spinning_wheel_mesh": True,
         })
 
-    # The source hub variants must occupy matching local positions. They are
-    # then represented by the same shared mesh and mirrored for the opposite side.
-    hub_reference = hub_mesh_copies["hub_lf"]
-    hub_reference_dims = reference_hub_dimensions
-    # Join the actual evaluated tyre and left-front hub geometry without
-    # applying destructive edits to the source objects or their mesh datablocks.
-    temp_collection = bpy.data.collections.new("PeugeotWheelGeometryJoin_TEMP")
-    bpy.context.scene.collection.children.link(temp_collection)
-    tire_temp_obj = bpy.data.objects.new("PeugeotWheel_Tire_TEMP", tire_mesh_copy)
-    temp_collection.objects.link(tire_temp_obj)
-    tire_temp_obj.matrix_world = tire_world
-    hub_temp_obj = bpy.data.objects.new("PeugeotWheel_Hub_TEMP", hub_reference.copy())
-    temp_collection.objects.link(hub_temp_obj)
-    hub_temp_obj.matrix_world = hub_world_matrices["hub_lf"]
+    # Bake only the evaluated source wheel mesh into wheel_lf's local pivot space.
+    evaluated_wheel = wheel.evaluated_get(depsgraph)
+    evaluated_mesh = evaluated_wheel.to_mesh(preserve_all_data_layers=True, depsgraph=depsgraph)
+    if evaluated_mesh is None or len(evaluated_mesh.vertices) != 15489 or len(evaluated_mesh.polygons) != 21429:
+        raise RuntimeError("Evaluated source wheel topology does not match the inspected 15,489 / 21,429 mesh.")
+    mesh = evaluated_mesh.copy()
+    source_world = evaluated_wheel.matrix_world.copy()
+    evaluated_wheel.to_mesh_clear()
 
-    bpy.ops.object.select_all(action="DESELECT")
-    tire_temp_obj.select_set(True)
-    hub_temp_obj.select_set(True)
-    bpy.context.view_layer.objects.active = tire_temp_obj
-    join_result = bpy.ops.object.join()
-    if "FINISHED" not in join_result:
-        raise RuntimeError(f"Could not combine original tyre and hub geometry: {join_result}")
-    mesh = tire_temp_obj.data.copy()
-    joined_world = tire_temp_obj.matrix_world.copy()
     pose_bone = armature.pose.bones["wheel_lf"]
     bone_world = armature.matrix_world @ pose_bone.matrix
-    world_to_bone = bone_world.inverted_safe()
+    world_to_bone = bone_world.inverted_safe() @ source_world
     for vertex in mesh.vertices:
-        vertex.co = world_to_bone @ joined_world @ vertex.co
+        vertex.co = world_to_bone @ vertex.co
     mesh.update()
-
-    bpy.data.objects.remove(tire_temp_obj, do_unlink=True)
-    for obj in list(temp_collection.objects):
-        bpy.data.objects.remove(obj, do_unlink=True)
-    bpy.data.collections.remove(temp_collection)
-    for copied_mesh in (tire_mesh_copy, *hub_mesh_copies.values()):
-        if copied_mesh.users == 0:
-            bpy.data.meshes.remove(copied_mesh)
 
     mins, maxs, local_center, dimensions = bounds_of_mesh_local(mesh)
     mesh_center_error = math.sqrt(sum(v * v for v in local_center))
@@ -448,11 +379,10 @@ def main():
         "asset": "Peugeot Pars LX 2007",
         "source_blend": "Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX.blend",
         "source_mesh": SOURCE_MESH,
-        "source_tyre_vertex_count": 15489,
-        "source_tyre_polygon_count": 21429,
-        "source_hub_alignment": hub_alignment_records,
-        "combined_tyre_and_rim_vertex_count": len(mesh.vertices),
-        "combined_tyre_and_rim_polygon_count": len(mesh.polygons),
+        "source_vertex_count": len(mesh.vertices),
+        "source_polygon_count": len(mesh.polygons),
+        "separate_hub_components": static_hub_records,
+        "wheel_mesh_source_only": True,
         "source_connected_components_note": "Loose components are retained; they are not split into separate wheel objects.",
         "blender_version": bpy.app.version_string,
         "sollumz_version": ".".join(str(v) for v in addon.bl_info.get("version", ())),
@@ -497,7 +427,7 @@ def main():
         ),
         "runtime_mesh": "Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX_Wheel.glb",
         "runtime_mesh_bytes": args["output-glb"].stat().st_size,
-        "runtime_mesh_geometry_includes_original_tyre_and_hub": True,
+        "runtime_mesh_geometry_includes_original_tyre_and_hub": False,
         "runtime_mesh_geometry_is_single_shared_resource": True,
         "source_blend_was_not_overwritten": True,
     }

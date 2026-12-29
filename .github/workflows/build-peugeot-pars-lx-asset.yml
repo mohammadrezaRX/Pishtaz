@@ -84,13 +84,14 @@ jobs:
           ## Runtime wheel integration
 
           - The original Peugeot_LX.blend remains unchanged and is included under Source.
-          - Peugeot_LX_Wheel.glb is one pivot-centred visual mesh resource, shared by four separate runtime wheel instances.
-          - The source wheel is marked Is Wheel Mesh and the official Sollumz 2.9.1 Generate Wheel Instances operator is run and validated.
-          - Four bone targets (wheel_lf, wheel_rf, wheel_lr, wheel_rr) and four independent collision meshes are checked against the source scene.
-          - Runtime mesh geometry is uniformly scaled to the game's configured 195/60 R15 wheel radius (0.3075 m); the source preview and collision FBX retain the original Blender dimensions.
-          - The game attaches the shared mesh to independent suspension, steering and spin pivots. Its four-wheel raycast physics remains the runtime collision system.
-          - The RAGE DDS material maps are retained in the source .blend. The GLB uses a PBR-compatible fallback wherever the source DDS pixels are unavailable to the Blender scene.
-          - Documentation/wheel_runtime_manifest.json records the generated preview, bone/collision alignment and runtime dimensions.
+          - Peugeot_LX_Wheel.glb contains the original wheel_lf.child geometry only, pivot-centred and shared by four independent runtime wheel instances.
+          - The source wheel is marked Is Wheel Mesh and the official Sollumz 2.9.1 Generate Wheel Instances operator is run and validated for the three additional GTA wheel placements.
+          - The four hub_* meshes are retained as separate armature-driven vehicle parts; they are not merged into the rotating tyre mesh.
+          - Four wheel bones (wheel_lf, wheel_rf, wheel_lr, wheel_rr) and four independent source collision meshes are checked against the Blender scene.
+          - Runtime wheel geometry is uniformly scaled to the game's configured 195/60 R15 radius (0.3075 m); the source .blend and source collision FBX retain their original dimensions.
+          - The game attaches the shared wheel mesh to four independent suspension, steering and spin pivots. Its existing four-wheel raycast physics remains the Godot runtime collision system.
+          - The original RAGE DDS references remain in the source .blend/.ytd. The GLB uses PBR-compatible materials where source texture pixels are available; missing DDS references are reported and not claimed as pixel-identical.
+          - Documentation/wheel_runtime_manifest.json records the four source collisions, separate hub parts, wheel instances, bone alignment and runtime scale.
           EOF
 
           cd Build
