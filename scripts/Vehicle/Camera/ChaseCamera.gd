@@ -175,6 +175,14 @@ func _process(delta: float) -> void:
 	target_fov = clampf(target_fov, base_fov, 88.0)
 	fov = lerpf(fov, target_fov, 1.0 - exp(-3.5 * delta))
 
+func apply_gamepad_stick_deadzone(axis_value: float) -> float:
+	const DEADZONE := 0.14
+	var magnitude := absf(clampf(axis_value, -1.0, 1.0))
+	if magnitude <= DEADZONE:
+		return 0.0
+	return signf(axis_value) * clampf((magnitude - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
+
+
 func _poll_camera_input() -> void:
 	var keyboard := Vector2.ZERO
 	if Input.is_key_pressed(KEY_J):
@@ -187,8 +195,8 @@ func _poll_camera_input() -> void:
 		keyboard.y += 1.0
 	var gamepad := Vector2.ZERO
 	if _active_joypad_id >= 0:
-		gamepad.x = Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_X)
-		gamepad.y = Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_Y)
+		gamepad.x = apply_gamepad_stick_deadzone(Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_X))
+		gamepad.y = apply_gamepad_stick_deadzone(Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_Y))
 	_look_input = (keyboard + gamepad).limit_length(1.0)
 
 func set_look_input(value: Vector2) -> void:
