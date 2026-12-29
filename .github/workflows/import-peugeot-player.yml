@@ -60,10 +60,11 @@ jobs:
           cp -a "$asset_root/Collision" Assets/Vehicles/PeugeotParsLX/
           cp -a "$asset_root/Textures" Assets/Vehicles/PeugeotParsLX/
           mkdir -p SourceAssets/Vehicles/PeugeotParsLX
-          cp "$asset_root/Source/Peugeot_LX_Source.blend" SourceAssets/Vehicles/PeugeotParsLX/
+          cp "$asset_root/Source/Peugeot_LX_Source.blend" SourceAssets/Vehicles/PeugeotParsLX/Peugeot_LX_Source.blend.source
           cp -a "$asset_root/Documentation" Assets/Vehicles/PeugeotParsLX/
           cp "$asset_root/ASSET_NOTES.md" Assets/Vehicles/PeugeotParsLX/
           cp "$asset_root/README.txt" Assets/Vehicles/PeugeotParsLX/
+          printf '%s\n' 'The original Blender source is stored byte-for-byte as Peugeot_LX_Source.blend.source because Godot scans .blend files project-wide. Rename it to Peugeot_LX_Source.blend before opening in Blender.' > SourceAssets/Vehicles/PeugeotParsLX/README.md
           echo "PEUGEOT_SOURCE_ASSET_ROOT=$asset_root" >> "$GITHUB_ENV"
           find Assets/Vehicles/PeugeotParsLX -type f -printf '%p %s bytes\n' | sort
 
@@ -73,7 +74,7 @@ jobs:
           set -euo pipefail
           git lfs install
           git lfs track "Assets/Vehicles/PeugeotParsLX/**/*.fbx"
-          git lfs track "SourceAssets/Vehicles/PeugeotParsLX/**/*.blend"
+          git lfs track "SourceAssets/Vehicles/PeugeotParsLX/**/*.blend.source"
           git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX
 
       - name: Download and verify Godot 4.8
