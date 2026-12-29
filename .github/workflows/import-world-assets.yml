@@ -54,7 +54,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Could not commit imported world assets.' }
             git fetch origin $env:GITHUB_REF_NAME
             if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the latest world branch.' }
-            git rebase "origin/$env:GITHUB_REF_NAME"
+            git rebase --autostash "origin/$env:GITHUB_REF_NAME"
             if ($LASTEXITCODE -ne 0) { throw 'Could not rebase imported assets onto the latest world branch.' }
             git lfs push origin HEAD
             if ($LASTEXITCODE -ne 0) { throw 'Could not upload Git LFS objects.' }
