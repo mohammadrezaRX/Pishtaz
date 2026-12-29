@@ -15,6 +15,12 @@ var _flatten_pads: Array[Vector3] = [
 	Vector3(-78.0, 82.0, 29.0)
 ]
 
+func set_texture_scale(tile_size_m: float) -> void:
+	if _terrain_material == null:
+		return
+	_terrain_material.set_shader_parameter("texture_scale", 1.0 / maxf(tile_size_m, 0.1))
+
+
 func build() -> void:
 	_configure_noise()
 	_terrain_material = _create_terrain_material()
@@ -96,7 +102,11 @@ func _create_terrain_material() -> ShaderMaterial:
 		"grass_roughness": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_Roughness.jpg",
 		"soil_roughness": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_Roughness.jpg",
 		"leaf_mud_roughness": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_Roughness.jpg",
-		"rock_roughness": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_Roughness.jpg"
+		"rock_roughness": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_Roughness.jpg",
+		"grass_ao": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_AmbientOcclusion.jpg",
+		"soil_ao": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_AmbientOcclusion.jpg",
+		"leaf_mud_ao": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_AmbientOcclusion.jpg",
+		"rock_ao": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_AmbientOcclusion.jpg"
 	}
 	for uniform_name in texture_paths:
 		var texture := load(texture_paths[uniform_name]) as Texture2D
