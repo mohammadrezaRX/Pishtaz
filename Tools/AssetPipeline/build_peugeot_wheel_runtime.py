@@ -295,9 +295,14 @@ def main():
         hub_maxs = [max(float(v[k]) for v in transformed_hub_verts) for k in range(3)]
         hub_center = [(hub_mins[k] + hub_maxs[k]) * 0.5 for k in range(3)]
         hub_dimensions = [hub_maxs[k] - hub_mins[k] for k in range(3)]
-        center_error = math.sqrt(sum(v * v for v in hub_center))
-        if center_error > 0.03:
-            raise RuntimeError(f"{hub_name} pivot is offset by {center_error:.4f} m from {wheel_bone}.")
+        # The hub/rim is intentionally mounted on the outside wheel face.
+        # Its axial X offset is part of the source model, while its radial Y/Z
+        # centre must align with the corresponding wheel rotation axis.
+        radial_center_error = math.sqrt(hub_center[1] ** 2 + hub_center[2] ** 2)
+        if radial_center_error > 0.03:
+            raise RuntimeError(
+                f"{hub_name} radial centre is offset by {radial_center_error:.4f} m from {wheel_bone}."
+            )
         if reference_hub_dimensions is None:
             reference_hub_dimensions = hub_dimensions
         elif any(abs(hub_dimensions[k] - reference_hub_dimensions[k]) > 0.015 for k in range(3)):
@@ -309,7 +314,8 @@ def main():
             "polygons": len(hub_mesh_copies[hub_name].polygons),
             "bone_local_dimensions": [round(v, 6) for v in hub_dimensions],
             "bone_local_center": [round(v, 6) for v in hub_center],
-            "bone_to_hub_center_error_m": round(center_error, 6),
+            "bone_to_hub_radial_center_error_m": round(radial_center_error, 6),
+            "hub_axial_x_offset_m": round(hub_center[0], 6),
             "vertex_group": hub_name,
             "armature_modifier_target": armature.name,
         })

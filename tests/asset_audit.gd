@@ -182,7 +182,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 					failed = true
 				else:
 					for hub_record in hub_records:
-						if int(hub_record.get("vertices", 0)) != 737 or int(hub_record.get("polygons", 0)) != 1046 or float(hub_record.get("bone_to_hub_center_error_m", 999.0)) > 0.03:
+						if int(hub_record.get("vertices", 0)) != 737 or int(hub_record.get("polygons", 0)) != 1046 or float(hub_record.get("bone_to_hub_radial_center_error_m", 999.0)) > 0.03:
 							push_error("VEHICLE_ASSET_AUDIT_FAIL source hub alignment/topology is invalid: %s." % str(hub_record.get("hub_object", "unknown")))
 							failed = true
 				if int(manifest.get("combined_tyre_and_rim_vertex_count", 0)) != 16226 or int(manifest.get("combined_tyre_and_rim_polygon_count", 0)) != 22475:

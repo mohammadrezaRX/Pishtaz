@@ -104,6 +104,11 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The branch may have received source/runtime fixes while Blender was
+          # processing the model. Rebase the artifact-only commit on the latest
+          # branch head while keeping the newly generated files in the worktree.
+          git fetch origin refs/heads/assets/peugeot-pars-lx-2007
+          git reset --mixed FETCH_HEAD
           git add -- \
             Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX_Wheel.glb \
             Assets/ThirdParty/PeugeotParsLX2007/wheel_runtime_manifest.json
