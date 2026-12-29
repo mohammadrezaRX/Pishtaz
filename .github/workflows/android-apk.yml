@@ -12,6 +12,7 @@ on:
       - fix/vehicle-handling-grass-2026-12-27
       - fix/force-based-vehicle-physics-2026-12-28
       - world/realistic-city-environment-2026-12-29
+      - integration/peugeot-pars-player-2026-12-29
     paths:
       - "project.godot"
       - "scenes/**"
