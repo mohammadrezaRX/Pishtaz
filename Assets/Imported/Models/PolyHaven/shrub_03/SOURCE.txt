@@ -1,0 +1,4 @@
+Asset: shrub_03
+Source: https://polyhaven.com/a/shrub_03
+License: CC0 1.0 Universal
+Format: glTF/GLB, 1K delivery where available

@@ -1,0 +1,4 @@
+Asset: modular_urban_apartments_facade
+Source: https://polyhaven.com/a/modular_urban_apartments_facade
+License: CC0 1.0 Universal
+Format: glTF/GLB, 1K delivery where available
