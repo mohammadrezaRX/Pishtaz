@@ -148,7 +148,7 @@ func _build_factory_block() -> void:
 		if column == 3 or column == 4:
 			part = "wall_window_centered_large_01"
 		_add_module(building, _factory_source, part,
-			Vector3(float(column) * 3.0, 0.0, -6.0))
+			Vector3(float(column + 1) * 3.0, 0.0, -6.0))
 	_add_module(building, _factory_source, "wall_door_garage_centered_01", Vector3(24.0, 0.0, -6.0))
 
 	# Upper storey is assembled from complete factory wall modules.
