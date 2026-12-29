@@ -187,9 +187,32 @@ func _audit_procedural_vehicle_geometry() -> void:
 	if player != null:
 		geometry = player.get_node_or_null("PlayerCarGeometry") as Node3D
 	if geometry == null:
-		push_error("VEHICLE_ASSET_AUDIT_FAIL player geometric body is missing.")
+		push_error("VEHICLE_ASSET_AUDIT_FAIL PlayerCarGeometry root is missing.")
 		failed = true
 	else:
+		var imported_model := geometry.get_node_or_null("PeugeotModelRoot/PeugeotParsLXImported") as Node3D
+		if imported_model == null:
+			push_error("VEHICLE_ASSET_AUDIT_FAIL imported Peugeot Pars LX model is missing.")
+			failed = true
+		else:
+			var visual_meshes := imported_model.find_children("*", "MeshInstance3D", true, false)
+			var skeletons := imported_model.find_children("*", "Skeleton3D", true, false)
+			if visual_meshes.size() != 46:
+				push_error("VEHICLE_ASSET_AUDIT_FAIL expected 46 imported Peugeot meshes; got %d." % visual_meshes.size())
+				failed = true
+			if skeletons.size() != 1 or (skeletons[0] as Skeleton3D).get_bone_count() != 81:
+				var found_bones := 0 if skeletons.is_empty() else (skeletons[0] as Skeleton3D).get_bone_count()
+				push_error("VEHICLE_ASSET_AUDIT_FAIL expected one 81-bone Peugeot skeleton; got skeletons=%d bones=%d." % [skeletons.size(), found_bones])
+				failed = true
+			if imported_model.find_child("bodyshell2", true, false) == null:
+				push_error("VEHICLE_ASSET_AUDIT_FAIL Peugeot bodyshell mesh is missing.")
+				failed = true
+			if geometry.find_child("MainBody", true, false) != null:
+				push_error("VEHICLE_ASSET_AUDIT_FAIL old procedural player body is still present.")
+				failed = true
+			if not failed:
+				print("PEUGEOT_PLAYER_ASSET_AUDIT_PASS imported_meshes=%d skeleton_bones=81 bodyshell=true procedural_placeholder=false" % visual_meshes.size())
+
 		var wheel_count := 0
 		var tire_count := 0
 		var rim_count := 0
@@ -212,10 +235,10 @@ func _audit_procedural_vehicle_geometry() -> void:
 						if wheel_spin.get_node_or_null("WheelHub") is MeshInstance3D:
 							hub_count += 1
 		if wheel_count != 4 or tilt_count != 4 or spin_count != 4 or tire_count != 4 or rim_count != 4 or hub_count != 4:
-			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent wheel/tilt/spin/tire/rim/hub assemblies; got wheels=%d tilts=%d spins=%d tires=%d rims=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
+			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent Peugeot wheel/tilt/spin/tire/rim/hub assemblies; got wheels=%d tilts=%d spins=%d tires=%d rims=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
 			failed = true
 		else:
-			print("VEHICLE_ASSET_AUDIT_PASS player_body=procedural wheel_assemblies=%d camber_pivots=%d spin_pivots=%d tire_meshes=%d rim_meshes=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
+			print("VEHICLE_ASSET_AUDIT_PASS player_body=peugeot_pars_lx wheel_assemblies=%d camber_pivots=%d spin_pivots=%d tire_meshes=%d rim_meshes=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
 
 	for batch_name in EXPECTED_BATCHES:
 		var batch := scene.get_node_or_null(batch_name) as MultiMeshInstance3D
