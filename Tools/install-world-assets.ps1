@@ -80,6 +80,8 @@ $modelIds = @(
     'shrub_03',
     'weed_plant_02',
     'quiver_tree_01',
+    'pachira_aquatica_01',
+    'jacaranda_tree',
     'modular_urban_apartments_facade',
     'modular_factory_facade',
     'modular_fire_escape',
