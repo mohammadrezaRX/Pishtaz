@@ -25,6 +25,18 @@ var _mobile_mode := false
 var _debug_refresh_accumulator := 0.0
 var _last_displayed_speed := -1
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_reset_momentary_touch_controls()
+
+
+func _reset_momentary_touch_controls() -> void:
+	for action in ["left", "right", "gas", "brake", "handbrake", "clutch"]:
+		touch_state[action] = false
+	# Reverse is a latched transmission selection, so it deliberately survives
+	# focus loss and app pause while all momentary pedal/steering inputs are cleared.
+
+
 func _ready() -> void:
 	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
 	get_viewport().use_debanding = true
