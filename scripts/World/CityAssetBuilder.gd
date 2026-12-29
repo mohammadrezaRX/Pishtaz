@@ -9,6 +9,7 @@ var _terrain: TerrainGenerator
 var _apartment_source: Node3D
 var _factory_source: Node3D
 var _concrete_material: StandardMaterial3D
+var _placed_model_count := 0
 
 
 func build(terrain: TerrainGenerator) -> void:
@@ -19,17 +20,32 @@ func build(terrain: TerrainGenerator) -> void:
 
 	_build_apartment_block()
 	_build_factory_block()
+
+	# The modular kit roots are only temporary source libraries. Mesh resources
+	# and materials are already referenced by the assembled building instances.
+	_apartment_source.free()
+	_factory_source.free()
+	_apartment_source = null
+	_factory_source = null
+
 	_build_vegetation()
 	_build_rocks()
-	print("PISHTAZ_CITY_ASSETS_READY buildings=2 trees=4 shrubs=6 plants=8 rock_clusters=2")
+	print("PISHTAZ_CITY_ASSETS_READY buildings=2 placed_models=%d" % _placed_model_count)
 
 
-func _load_model_root(path: String) -> Node3D:
-	assert(ResourceLoader.exists(path), "Missing imported city asset: " + path)
+func _load_model_root(path: String, required: bool = true) -> Node3D:
+	if not ResourceLoader.exists(path):
+		if required:
+			push_error("Missing required city asset: " + path)
+		return null
 	var packed := load(path) as PackedScene
-	assert(packed != null, "Could not import glTF as PackedScene: " + path)
+	if packed == null:
+		if required:
+			push_error("Could not import glTF as PackedScene: " + path)
+		return null
 	var instance := packed.instantiate() as Node3D
-	assert(instance != null, "Imported glTF scene root must be Node3D: " + path)
+	if instance == null and required:
+		push_error("Imported glTF scene root must be Node3D: " + path)
 	return instance
 
 
@@ -181,7 +197,10 @@ func _build_factory_block() -> void:
 func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 		yaw: float = 0.0, far_distance: float = 150.0, cast_shadows: bool = false) -> Node3D:
 	var path := MODEL_ROOT + asset_name + "/" + asset_name + "_1k.gltf"
-	var instance := _load_model_root(path)
+	var instance := _load_model_root(path, false)
+	if instance == null:
+		push_warning("Optional city model is not imported yet; skipping: " + asset_name)
+		return null
 	instance.name = asset_name
 	instance.position = Vector3(x, _terrain.height_at(x, z), z)
 	instance.rotation.y = yaw
@@ -194,6 +213,7 @@ func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 			if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		)
 	add_child(instance)
+	_placed_model_count += 1
 	return instance
 
 
