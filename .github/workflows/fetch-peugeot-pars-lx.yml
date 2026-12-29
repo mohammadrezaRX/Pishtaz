@@ -13,21 +13,35 @@ jobs:
   fetch-model:
     runs-on: ubuntu-latest
     steps:
+      - name: Install RAR extraction utility
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+
       - name: Download original mod archive
         shell: bash
         run: |
           set -euo pipefail
-          url="https://www.gta5-mods.com/vehicles/2007-peugeot-pars-lx-oiv-replace/download/123524"
+          url="https://files.gtainside.com/202108/1629134364_Peugeot%20Pars%20Lx%20By%20GTArman.rar"
           curl --fail --location --retry 3 --retry-delay 5 \
             --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
-            "$url" -o PeugeotParsLX2007.zip
-          file PeugeotParsLX2007.zip
-          test "$(stat -c%s PeugeotParsLX2007.zip)" -gt 1000000
-          unzip -tq PeugeotParsLX2007.zip
-      - name: Upload archive as workflow artifact
+            --referer "https://www.gtainside.com/gta5/cars/168389-2007-peugeot-pars-lx-oiv-replace/" \
+            "$url" -o PeugeotParsLX2007.rar
+          file PeugeotParsLX2007.rar
+          test "$(stat -c%s PeugeotParsLX2007.rar)" -gt 10000000
+          7z t PeugeotParsLX2007.rar
+          mkdir -p extracted
+          7z x -y PeugeotParsLX2007.rar -oextracted
+          echo "Extracted files:"
+          find extracted -type f -printf '%p (%s bytes)\n' | head -100
+          test -n "$(find extracted -type f -print -quit)"
+
+      - name: Upload archive and extracted model files
         uses: actions/upload-artifact@v4
         with:
           name: PeugeotParsLX2007
-          path: PeugeotParsLX2007.zip
+          path: |
+            PeugeotParsLX2007.rar
+            extracted/
           if-no-files-found: error
           retention-days: 3
