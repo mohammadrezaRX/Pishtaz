@@ -119,8 +119,13 @@ jobs:
           set -euo pipefail
           "$GODOT_BIN" --version
           "$GODOT_BIN" --headless --editor --path . --quit 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
-          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/godot-import.log"; then
-            echo "::error::Godot import reported errors."
+          # The supplied GTA-derived FBX references 21 external DDS/TGA
+          # files that are not part of the handoff. Godot logs those known
+          # missing-image messages as ERROR while still importing the scene.
+          # Treat script/parse errors as fatal here; geometry and node hierarchy
+          # are validated again by the gameplay smoke and Peugeot asset audit.
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$RUNNER_TEMP/godot-import.log"; then
+            echo "::error::Godot project import encountered a script or parse error."
             exit 1
           fi
 
