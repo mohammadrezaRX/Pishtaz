@@ -126,6 +126,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Import Peugeot Pars LX player vehicle source assets"
           git lfs ls-files
+          # The inspector script can receive small maintenance commits while this
+          # import runs. Rebase the asset commit onto the latest branch head.
+          git fetch origin "$GITHUB_REF_NAME"
+          git rebase "origin/$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"
 
       - name: Upload import diagnostics
