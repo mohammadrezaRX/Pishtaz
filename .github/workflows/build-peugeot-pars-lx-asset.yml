@@ -1,0 +1,58 @@
+name: Build Peugeot Pars LX asset handoff
+
+on:
+  push:
+    branches:
+      - assets/peugeot-pars-lx-2007
+    paths:
+      - Tools/AssetPipeline/export_peugeot_pars_lx.py
+      - .github/workflows/build-peugeot-pars-lx-asset.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-asset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout asset branch
+        uses: actions/checkout@v4
+        with:
+          ref: assets/peugeot-pars-lx-2007
+
+      - name: Download Blender 5.0.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 4 \
+            https://download.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz \
+            -o /tmp/blender.tar.xz
+          mkdir -p /tmp/blender
+          tar -xf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
+          /tmp/blender/blender --version | head -n 3
+
+      - name: Export FBX, collision and textures
+        shell: bash
+        run: |
+          set -euo pipefail
+          /tmp/blender/blender -b \
+            Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX.blend \
+            --python Tools/AssetPipeline/export_peugeot_pars_lx.py -- \
+            --out "$GITHUB_WORKSPACE/Build/Peugeot_Pars_LX_Asset"
+
+          test -s Build/Peugeot_Pars_LX_Asset/Models/Peugeot_Pars_LX.fbx
+          test -s Build/Peugeot_Pars_LX_Asset/ASSET_NOTES.md
+          test -s Build/Peugeot_Pars_LX_Asset/Documentation/asset_manifest.json
+
+          cd Build
+          zip -qr Peugeot_Pars_LX_Asset_Package.zip Peugeot_Pars_LX_Asset
+          test -s Peugeot_Pars_LX_Asset_Package.zip
+
+      - name: Upload final asset package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Peugeot_Pars_LX_Asset_Package
+          path: Build/Peugeot_Pars_LX_Asset_Package.zip
+          if-no-files-found: error
+          retention-days: 7
