@@ -10,6 +10,10 @@ var _touch_brake := 0.0
 var _touch_handbrake := 0.0
 var _touch_clutch := 0.0
 var _touch_reverse := false
+var _touch_reverse_previous := false
+var _reverse_requested := false
+var _reverse_key_was_pressed := false
+var _reverse_pad_was_pressed := false
 var _shift_up_was_pressed := false
 var _shift_down_was_pressed := false
 var _wheel_visual_pivots: Array[Node3D] = []
@@ -71,6 +75,24 @@ func set_touch_input(
 	_touch_clutch = clampf(clutch, 0.0, 1.0)
 	_touch_reverse = reverse
 
+func resolve_reverse_request(key_pressed: bool, pad_pressed: bool, touch_pressed: bool) -> bool:
+	# Keyboard and gamepad are edge-triggered toggles: releasing the button must
+	# not silently cancel reverse while the car is already moving backward.
+	var touch_changed := touch_pressed != _touch_reverse_previous
+	var toggle_pressed := (
+		(key_pressed and not _reverse_key_was_pressed)
+		or (pad_pressed and not _reverse_pad_was_pressed)
+	)
+	if touch_changed:
+		_reverse_requested = touch_pressed
+	elif toggle_pressed:
+		_reverse_requested = not _reverse_requested
+	_touch_reverse_previous = touch_pressed
+	_reverse_key_was_pressed = key_pressed
+	_reverse_pad_was_pressed = pad_pressed
+	return _reverse_requested
+
+
 func get_speed_kmh() -> float:
 	# Exclude chassis heave/bounce from the speedometer; only ground-plane motion is road speed.
 	var chassis_up := global_transform.basis.y.normalized()
@@ -99,7 +121,8 @@ func _physics_process(_delta: float) -> void:
 	var keyboard_brake := 1.0 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0.0
 	var handbrake := maxf(_touch_handbrake, 1.0 if Input.is_key_pressed(KEY_SPACE) else 0.0)
 	var clutch := maxf(_touch_clutch, 1.0 if Input.is_key_pressed(KEY_C) else 0.0)
-	var reverse := Input.is_key_pressed(KEY_R) or _touch_reverse
+	var reverse_key_pressed := Input.is_key_pressed(KEY_R)
+	var reverse_pad_pressed := false
 	var gamepad_steering := 0.0
 	var gamepad_throttle := 0.0
 	var gamepad_brake := 0.0
@@ -109,7 +132,7 @@ func _physics_process(_delta: float) -> void:
 		gamepad_throttle = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) + 1.0) * 0.5)
 		gamepad_brake = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) + 1.0) * 0.5)
 		handbrake = maxf(handbrake, 1.0 if Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) else 0.0)
-		reverse = reverse or Input.is_joy_button_pressed(pad, JOY_BUTTON_B)
+		reverse_pad_pressed = Input.is_joy_button_pressed(pad, JOY_BUTTON_B)
 	var steering := clampf(keyboard_steering + gamepad_steering + _touch_steering, -1.0, 1.0)
 	var throttle := maxf(keyboard_throttle, maxf(gamepad_throttle, _touch_throttle))
 	var brake := maxf(keyboard_brake, maxf(gamepad_brake, _touch_brake))
@@ -121,6 +144,7 @@ func _physics_process(_delta: float) -> void:
 		shift_down()
 	_shift_up_was_pressed = up_pressed
 	_shift_down_was_pressed = down_pressed
+	var reverse := resolve_reverse_request(reverse_key_pressed, reverse_pad_pressed, _touch_reverse)
 	_physics_system.set_inputs(steering, throttle, brake, handbrake, reverse, clutch)
 
 func _process(_delta: float) -> void:
