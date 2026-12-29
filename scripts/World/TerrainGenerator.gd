@@ -112,7 +112,7 @@ func _create_terrain_material() -> ShaderMaterial:
 		var texture := load(texture_paths[uniform_name]) as Texture2D
 		assert(texture != null, "Missing terrain PBR texture: " + texture_paths[uniform_name])
 		material.set_shader_parameter(uniform_name, texture)
-	material.set_shader_parameter("texture_scale", 0.075)
+	material.set_shader_parameter("texture_scale", 0.125)
 	return material
 
 
