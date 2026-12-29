@@ -1,0 +1,371 @@
+{
+  "asset": "Peugeot Pars LX",
+  "source_blend": "Peugeot_LX.blend",
+  "blender_version": "5.0.1",
+  "scene_units": {
+    "system": "METRIC",
+    "scale_length": 1.0,
+    "length_unit": "METERS"
+  },
+  "model": {
+    "mesh_objects": 46,
+    "vertices": 116966,
+    "polygons": 148742,
+    "names": [
+      "bodyshell",
+      "bonnet",
+      "boot",
+      "brakelight_l",
+      "brakelight_r",
+      "bumper_f",
+      "bumper_r",
+      "chassis",
+      "dials",
+      "door_dside_f",
+      "door_dside_r",
+      "door_pside_f",
+      "door_pside_r",
+      "extralight_1",
+      "extralight_2",
+      "headlight_l",
+      "headlight_r",
+      "hub_lf",
+      "hub_lr",
+      "hub_rf",
+      "hub_rr",
+      "indicator_lf",
+      "indicator_lr",
+      "indicator_rf",
+      "indicator_rr",
+      "misc_a",
+      "misc_b",
+      "misc_c",
+      "misc_d",
+      "misc_e",
+      "reversinglight_l",
+      "reversinglight_r",
+      "steeringwheel",
+      "suspension_lf",
+      "suspension_lr",
+      "suspension_rf",
+      "suspension_rr",
+      "taillight_l",
+      "taillight_r",
+      "wheel_lf.child",
+      "window_lf",
+      "window_lr",
+      "window_rf",
+      "window_rr",
+      "windscreen",
+      "windscreen_r"
+    ]
+  },
+  "collision": {
+    "mesh_objects": 25,
+    "vertices": 601,
+    "polygons": 856,
+    "names": [
+      "bonnet.col",
+      "boot.col",
+      "bumper_f.col",
+      "bumper_r.col",
+      "chassis.col",
+      "chassis_dummy.col",
+      "chassis_lowlod.col",
+      "door_dside_f.col",
+      "door_dside_r.col",
+      "door_pside_f.col",
+      "door_pside_r.col",
+      "misc_b.col",
+      "misc_c.col",
+      "misc_d.col",
+      "misc_e.col",
+      "wheel_lf.col",
+      "wheel_lr.col",
+      "wheel_rf.col",
+      "wheel_rr.col",
+      "window_lf.col",
+      "window_lr.col",
+      "window_rf.col",
+      "window_rr.col",
+      "windscreen.col",
+      "windscreen_r.col"
+    ]
+  },
+  "armatures": [
+    {
+      "name": "oracle2",
+      "bones": 81
+    }
+  ],
+  "total_bones": 81,
+  "materials": 46,
+  "texture_exports": [
+    {
+      "source_name": "Backlight.dds",
+      "output": "Textures/Backlight.png",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//Backlight.dds"
+    },
+    {
+      "source_name": "carpet.dds",
+      "output": "Textures/carpet.png",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//carpet.dds"
+    },
+    {
+      "source_name": "emis.dds",
+      "output": "Textures/emis.png",
+      "width": 256,
+      "height": 256,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//emis.dds"
+    },
+    {
+      "source_name": "env.dds",
+      "output": "Textures/env.png",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//env.dds"
+    },
+    {
+      "source_name": "GlassDirt.dds",
+      "output": "Textures/GlassDirt.png",
+      "width": 4096,
+      "height": 4096,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//GlassDirt.dds"
+    },
+    {
+      "source_name": "grill.dds",
+      "output": "Textures/grill.png",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//grill.dds"
+    },
+    {
+      "source_name": "maintexture.dds",
+      "output": "Textures/maintexture.png",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//maintexture.dds"
+    },
+    {
+      "source_name": "NormalMap3.dds",
+      "output": "Textures/NormalMap3.png",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//NormalMap3.dds"
+    },
+    {
+      "source_name": "NormalMap4.dds",
+      "output": "Textures/NormalMap4.png",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//NormalMap4.dds"
+    },
+    {
+      "source_name": "script_rt_dials_gen_taxi.dds",
+      "output": "Textures/script_rt_dials_gen_taxi.png",
+      "width": 512,
+      "height": 256,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//script_rt_dials_gen_taxi.dds"
+    },
+    {
+      "source_name": "SpecularMap.dds",
+      "output": "Textures/SpecularMap.png",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//SpecularMap.dds"
+    },
+    {
+      "source_name": "SpecularMap3.dds",
+      "output": "Textures/SpecularMap3.png",
+      "width": 1024,
+      "height": 1024,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//SpecularMap3.dds"
+    },
+    {
+      "source_name": "steering.dds",
+      "output": "Textures/steering.png",
+      "width": 256,
+      "height": 256,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//steering.dds"
+    },
+    {
+      "source_name": "vehiclelights128.dds",
+      "output": "Textures/vehiclelights128.png",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//vehiclelights128.dds"
+    },
+    {
+      "source_name": "xd.dds",
+      "output": "Textures/xd.png",
+      "width": 512,
+      "height": 512,
+      "channels": 4,
+      "was_packed": true,
+      "source_reference": "//xd.dds"
+    }
+  ],
+  "missing_or_unavailable_texture_references": [
+    {
+      "name": "black",
+      "reference": "//black.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "blank_normal",
+      "reference": "//blank_normal.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "carbon_mesh_shader_spec",
+      "reference": "//carbon_mesh_shader_spec.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "plate01",
+      "reference": "//plate01.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "plate01_n",
+      "reference": "//plate01_n.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_alloy_silver_spec",
+      "reference": "//vehicle_generic_alloy_silver_spec.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_detail2",
+      "reference": "//vehicle_generic_detail2.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_detail2_normal",
+      "reference": "//vehicle_generic_detail2_normal.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_detail_spec",
+      "reference": "//vehicle_generic_detail_spec.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_doorshut",
+      "reference": "//vehicle_generic_doorshut.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_doorshut_normal",
+      "reference": "//vehicle_generic_doorshut_normal.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_glassdirt",
+      "reference": "//vehicle_generic_glassdirt.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_glasswindows2",
+      "reference": "//vehicle_generic_glasswindows2.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_plate_font",
+      "reference": "//vehicle_generic_plate_font.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_plate_font_n",
+      "reference": "//vehicle_generic_plate_font_n.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_smallspecmap",
+      "reference": "//vehicle_generic_smallspecmap.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_tyrewall_dirt",
+      "reference": "//vehicle_generic_tyrewall_dirt.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_tyrewall_normal",
+      "reference": "//vehicle_generic_tyrewall_normal.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_tyrewall_spec",
+      "reference": "//vehicle_generic_tyrewall_spec.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_generic_tyrewallblack",
+      "reference": "//vehicle_generic_tyrewallblack.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    },
+    {
+      "name": "vehicle_genericmud_car",
+      "reference": "//vehicle_genericmud_car.dds",
+      "reason": "Image datablock has no loaded pixel data in the supplied .blend."
+    }
+  ],
+  "lod_tokens_detected_in_mesh_datablocks": [
+    "very_high"
+  ],
+  "fbx": {
+    "model": {
+      "path": "Models/Peugeot_Pars_LX.fbx",
+      "operator_result": [
+        "FINISHED"
+      ],
+      "size_bytes": 25618332
+    },
+    "collision": {
+      "path": "Collision/Peugeot_Pars_LX_Collision.fbx",
+      "operator_result": [
+        "FINISHED"
+      ],
+      "size_bytes": 176972
+    },
+    "axis_forward": "-Z",
+    "axis_up": "Y",
+    "embedded_media_requested": true,
+    "animations_baked": false,
+    "leaf_bones_added": false
+  }
+}

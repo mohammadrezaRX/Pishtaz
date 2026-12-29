@@ -1,0 +1,1 @@
+Peugeot Pars LX asset handoff. Start with ASSET_NOTES.md. Use Models/Peugeot_Pars_LX.fbx for the visual model and Collision/Peugeot_Pars_LX_Collision.fbx for separate collision geometry. Textures and original editable scene are included.

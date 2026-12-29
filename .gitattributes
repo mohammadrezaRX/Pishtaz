@@ -4,3 +4,5 @@
 *.png filter=lfs diff=lfs merge=lfs -text
 *.bin filter=lfs diff=lfs merge=lfs -text
 *.exr filter=lfs diff=lfs merge=lfs -text
+Assets/Vehicles/PeugeotParsLX/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+SourceAssets/Vehicles/PeugeotParsLX/**/*.blend.source filter=lfs diff=lfs merge=lfs -text
