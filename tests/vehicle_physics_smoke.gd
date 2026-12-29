@@ -102,6 +102,7 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if reverse_controller.resolve_reverse_request(false, false, false):
 		push_error("Vehicle test failed: mobile reverse toggle did not disable reverse.")
 		return false
+	print("VEHICLE_REVERSE_INPUT_PASS keyboard_toggle=true gamepad_latch=true mobile_toggle=true")
 
 	var direction_test := TRANSMISSION_SCRIPT.new()
 	direction_test.select_reverse(true, 4.0, 0.0, config)
