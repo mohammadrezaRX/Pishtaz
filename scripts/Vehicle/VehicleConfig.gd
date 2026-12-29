@@ -38,6 +38,8 @@ class_name VehicleConfig
 @export_range(5000.0, 40000.0, 10.0) var anti_roll_front: float = 11000.0
 @export_range(3000.0, 30000.0, 10.0) var anti_roll_rear: float = 7500.0
 @export_range(8000.0, 50000.0, 10.0) var maximum_suspension_force: float = 28000.0
+@export_range(0.0, 0.35, 0.005) var wheel_step_height: float = 0.18
+@export_range(0.0, 0.60, 0.005) var wheel_step_probe_distance: float = 0.22
 # Lightweight kinematic alignment changes. Values are tuning inputs, not factory measurements.
 @export var wheel_camber_static_rad: PackedFloat32Array = PackedFloat32Array()
 @export var wheel_camber_gain_rad_per_m: PackedFloat32Array = PackedFloat32Array()

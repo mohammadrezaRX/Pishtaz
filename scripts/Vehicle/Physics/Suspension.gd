@@ -11,7 +11,45 @@ func update_wheel(chassis: RigidBody3D, config: VehicleConfig, wheel: VehicleWhe
 	query.collision_mask = chassis.collision_mask
 	query.exclude = [chassis.get_rid()]
 	query.collide_with_areas = false
-	var hit := chassis.get_world_3d().direct_space_state.intersect_ray(query)
+	var space_state := chassis.get_world_3d().direct_space_state
+	var hit: Dictionary = space_state.intersect_ray(query)
+
+	# A vertical ray can miss the top of a kerb while the wheel is still just
+	# behind its edge. Probe a short distance in the actual rolling direction,
+	# from slightly above the tyre, so small raised surfaces become suspension
+	# contacts before the chassis collider reaches the vertical face.
+	var step_height := maxf(config.wheel_step_height, 0.0)
+	var probe_distance := maxf(config.wheel_step_probe_distance, 0.0)
+	if step_height > 0.0 and probe_distance > 0.0:
+		var wheel_forward := -chassis.global_transform.basis.z
+		wheel_forward = wheel_forward.rotated(chassis_up, -wheel.steer_angle)
+		wheel_forward = (wheel_forward - chassis_up * wheel_forward.dot(chassis_up)).normalized()
+		var travel_sign := signf(chassis.linear_velocity.dot(wheel_forward))
+		if absf(chassis.linear_velocity.dot(wheel_forward)) < 0.2:
+			travel_sign = -1.0 if wheel.angular_velocity < -0.5 else 1.0
+		wheel_forward *= travel_sign
+		var probe_start := mount_world + wheel_forward * probe_distance + chassis_up * step_height
+		var probe_end := probe_start - chassis_up * (ray_length + step_height)
+		var probe_query := PhysicsRayQueryParameters3D.create(probe_start, probe_end)
+		probe_query.collision_mask = chassis.collision_mask
+		probe_query.exclude = [chassis.get_rid()]
+		probe_query.collide_with_areas = false
+		var probe_hit: Dictionary = space_state.intersect_ray(probe_query)
+		if not probe_hit.is_empty():
+			var probe_contact: Vector3 = probe_hit["position"]
+			var probe_suspension_distance := maxf((mount_world - probe_contact).dot(chassis_up), 0.0)
+			var probe_suspension_length := probe_suspension_distance - config.wheel_radius
+			var probe_in_range := (
+				probe_suspension_length >= -0.02
+				and probe_suspension_length <= config.suspension_rest_length + config.suspension_droop + 0.02
+			)
+			var use_probe := hit.is_empty()
+			if not hit.is_empty():
+				var primary_contact: Vector3 = hit["position"]
+				var height_gain := (probe_contact - primary_contact).dot(chassis_up)
+				use_probe = height_gain > 0.025 and height_gain <= step_height + 0.025
+			if use_probe and probe_in_range:
+				hit = probe_hit
 
 	wheel.is_grounded = not hit.is_empty()
 	wheel.normal_load = 0.0
@@ -28,7 +66,10 @@ func update_wheel(chassis: RigidBody3D, config: VehicleConfig, wheel: VehicleWhe
 		return
 
 	var contact: Vector3 = hit["position"]
-	var distance := mount_world.distance_to(contact)
+	# Suspension travel is measured along the strut axis. Step-probe contacts are
+	# intentionally ahead of the wheel, so Euclidean distance would add the probe
+	# offset and falsely report extra droop.
+	var distance := maxf((mount_world - contact).dot(chassis_up), 0.0)
 	var suspension_length := clampf(distance - config.wheel_radius, 0.0, config.suspension_rest_length + config.suspension_droop)
 	var compression := clampf(config.suspension_rest_length - suspension_length, -config.suspension_droop, config.suspension_max_compression)
 	var compression_velocity := (compression - wheel.previous_compression) / maxf(delta, 0.0001)

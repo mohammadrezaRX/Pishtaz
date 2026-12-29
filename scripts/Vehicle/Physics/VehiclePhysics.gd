@@ -124,20 +124,26 @@ func _simulate_vehicle(delta: float) -> void:
 	# A manual car cannot transmit idle-control torque at a standstill without
 	# either creeping or stalling. Use a gentle anti-stall clutch assist until
 	# the driver requests throttle; the normal clutch model resumes on launch.
-	_idle_clutch_assist_active = (
-		not config.automatic_transmission
-		and absf(forward_speed) < config.clutch_idle_hold_speed
-		and _throttle_input < config.clutch_idle_hold_throttle
-	)
-	var clutch_driver_pedal := 0.0 if _idle_clutch_assist_active else (1.0 - _clutch_input)
-	_clutch.update(forward_speed, config, delta, clutch_driver_pedal)
 	_transmission.select_reverse(_reverse_input, forward_speed, _clutch.engagement, config)
-	_transmission.update(_engine.rpm, delta, config, _throttle_input)
+	var direction_change_pending := _transmission.direction_change_pending
+	var effective_throttle := 0.0 if direction_change_pending else _throttle_input
+	_idle_clutch_assist_active = (
+		not direction_change_pending
+		and not config.automatic_transmission
+		and absf(forward_speed) < config.clutch_idle_hold_speed
+		and effective_throttle < config.clutch_idle_hold_throttle
+	)
+	# Open the clutch during a direction change so engine torque cannot fight the brakes.
+	var clutch_driver_pedal := 0.0 if direction_change_pending or _idle_clutch_assist_active else (1.0 - _clutch_input)
+	_clutch.update(forward_speed, config, delta, clutch_driver_pedal)
+	_transmission.update(_engine.rpm, delta, config, effective_throttle)
 	var gear_ratio := _transmission.get_ratio(config)
 	_engine.set_gear_ratio(gear_ratio)
-	_engine.update(_throttle_input, average_omega, _clutch.engagement, config, delta)
+	_engine.update(effective_throttle, average_omega, _clutch.engagement, config, delta)
 	var clutch_torque := _clutch.transmit_torque(_engine.output_torque, config)
-	var total_torque := clutch_torque * gear_ratio * config.final_drive * config.drivetrain_efficiency * _transmission.get_torque_scale(config)
+	var total_torque := 0.0
+	if not direction_change_pending:
+		total_torque = clutch_torque * gear_ratio * config.final_drive * config.drivetrain_efficiency * _transmission.get_torque_scale(config)
 	var axle_torques := _differential.distribute_torque(total_torque, config)
 
 	# Speed-sensitive steering and Ackermann angles are computed from the same
@@ -173,13 +179,16 @@ func _simulate_vehicle(delta: float) -> void:
 		(config.handbrake_apply_rate if _handbrake_input > _handbrake_state else config.handbrake_release_rate) * delta
 	)
 
+	var direction_service_brake := 1.0 if direction_change_pending else 0.0
+	var effective_service_brake := maxf(_brake_input, direction_service_brake)
 	for wheel in _wheels:
 		wheel.drive_torque = axle_torques[wheel.index]
 		wheel.abs_active = false
 		wheel.tcs_active = false
 		wheel.esc_active = esc_brakes[wheel.index] > 0.0
+		wheel.esc_brake_torque = esc_brakes[wheel.index]
 		var brake_split := _brakes.get_wheel_brake_torques(
-			_brake_input, _handbrake_state, wheel.index, config
+			effective_service_brake, _handbrake_state, wheel.index, config
 		)
 		var requested_service_brake := brake_split.x + esc_brakes[wheel.index]
 		var requested_handbrake := brake_split.y
@@ -228,7 +237,19 @@ func _simulate_vehicle(delta: float) -> void:
 		var wheel_surface_speed := wheel.angular_velocity * config.wheel_radius
 		var slip_denominator := maxf(maxf(absf(vx), absf(wheel_surface_speed)), config.tire_slip_reference_speed)
 		wheel.slip_ratio = clampf((wheel_surface_speed - vx) / slip_denominator, -3.0, 3.0)
-		wheel.slip_angle = clampf(atan2(vy, maxf(absf(vx), 1.0)), -1.2, 1.2)
+		# The tyre's lateral axis reverses when the wheel is rolling backwards.
+		# Without this sign correction, reverse motion produces a self-reinforcing
+		# lateral force instead of a force opposing the contact-patch slip.
+		var rolling_direction := signf(vx)
+		if absf(vx) < 0.15:
+			rolling_direction = signf(wheel.angular_velocity)
+		if is_zero_approx(rolling_direction):
+			rolling_direction = 1.0
+		wheel.slip_angle = clampf(
+			atan2(vy * rolling_direction, maxf(absf(vx), config.tire_slip_reference_speed)),
+			-1.2,
+			1.2
+		)
 
 		# Tyre carcass relaxation distance prevents instantaneous peak-force jumps.
 		var relaxation_speed := maxf(absf(vx), config.tire_slip_reference_speed)
@@ -264,15 +285,15 @@ func _simulate_vehicle(delta: float) -> void:
 			config,
 			wheel.surface_friction_scale
 		)
-		# At crawl speed, a full steady-state tyre force for a large slip angle can
-		# create an unrealistic pivot spin. Blend lateral response into the normal
-		# tyre model over a measured low-speed transition, based on chassis speed.
+		# At very low road speed the steady-state slip-angle model is not fully
+		# conditioned. Fade its lateral response smoothly through the calibrated
+		# crawl-speed range, while retaining the same contact-patch force path.
 		var low_speed_lateral_blend := smoothstep(
 			0.0,
 			maxf(config.tire_low_speed_lateral_transition_speed, 0.1),
-			_vehicle_speed
+			absf(vx)
 		)
-		var net_lateral_force := tire_force.y * low_speed_lateral_blend
+		var net_lateral_force := tire_force.y * rolling_direction * low_speed_lateral_blend
 		# Model tyre rolling resistance as a resisting wheel torque. Applying a
 		# separate chassis force as well creates a false positive tyre reaction
 		# that can spin the wheel back up and partially cancel the intended drag.
@@ -448,6 +469,8 @@ func get_debug_data() -> Dictionary:
 		"rpm": _engine.rpm,
 		"engine_torque": _engine.output_torque,
 		"gear": -1 if _transmission.reverse_selected else _transmission.gear_index + 1,
+		"direction_change_pending": _transmission.direction_change_pending,
+		"signed_speed_mps": chassis.linear_velocity.dot(-chassis.global_transform.basis.z.normalized()),
 		"shift_remaining": _transmission.shift_remaining,
 		"grounded_wheels": _grounded_count,
 		"steering_angle": _steering_angle,

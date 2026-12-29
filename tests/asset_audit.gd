@@ -89,6 +89,11 @@ func _audit_procedural_vehicle_geometry() -> void:
 		print("GRASS_TEXTURE_AUDIT_PASS mipmaps=true anisotropic_filter=true full_pbr=true")
 
 	var player := scene.get_node_or_null("PlayerCar")
+	# The wheel spin pivots are created lazily by the controller on its first
+	# visual sync. Invoke that sync explicitly so this audit does not depend on
+	# whether the first rendered process frame has already run.
+	if player != null and player.has_method("_sync_wheel_visuals"):
+		player.call("_sync_wheel_visuals")
 	var geometry: Node3D = null
 	if player != null:
 		geometry = player.get_node_or_null("PlayerCarGeometry") as Node3D
@@ -99,22 +104,29 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var wheel_count := 0
 		var tire_count := 0
 		var rim_count := 0
+		var hub_count := 0
 		var tilt_count := 0
+		var spin_count := 0
 		for child in geometry.get_children():
 			if child is Node3D and str(child.name).begins_with("Wheel_"):
 				wheel_count += 1
 				var wheel_tilt := child.get_node_or_null("WheelTilt") as Node3D
 				if wheel_tilt != null:
 					tilt_count += 1
-					if wheel_tilt.get_node_or_null("TireMesh") is MeshInstance3D:
-						tire_count += 1
-					if wheel_tilt.get_node_or_null("RimMesh") is MeshInstance3D:
-						rim_count += 1
-		if wheel_count != 4 or tilt_count != 4 or tire_count != 4 or rim_count != 4:
-			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent wheel/tilt/tire/rim assemblies; got wheels=%d tilts=%d tires=%d rims=%d" % [wheel_count, tilt_count, tire_count, rim_count])
+					var wheel_spin := wheel_tilt.get_node_or_null("WheelSpin") as Node3D
+					if wheel_spin != null:
+						spin_count += 1
+						if wheel_spin.get_node_or_null("TireMesh") is MeshInstance3D:
+							tire_count += 1
+						if wheel_spin.get_node_or_null("RimMesh") is MeshInstance3D:
+							rim_count += 1
+						if wheel_spin.get_node_or_null("WheelHub") is MeshInstance3D:
+							hub_count += 1
+		if wheel_count != 4 or tilt_count != 4 or spin_count != 4 or tire_count != 4 or rim_count != 4 or hub_count != 4:
+			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent wheel/tilt/spin/tire/rim/hub assemblies; got wheels=%d tilts=%d spins=%d tires=%d rims=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
 			failed = true
 		else:
-			print("VEHICLE_ASSET_AUDIT_PASS player_body=procedural wheel_assemblies=%d camber_pivots=%d tire_meshes=%d rim_meshes=%d" % [wheel_count, tilt_count, tire_count, rim_count])
+			print("VEHICLE_ASSET_AUDIT_PASS player_body=procedural wheel_assemblies=%d camber_pivots=%d spin_pivots=%d tire_meshes=%d rim_meshes=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
 
 	for batch_name in EXPECTED_BATCHES:
 		var batch := scene.get_node_or_null(batch_name) as MultiMeshInstance3D
