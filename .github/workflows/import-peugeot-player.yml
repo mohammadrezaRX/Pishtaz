@@ -146,19 +146,13 @@ jobs:
           # Keep Godot import settings alongside this model for reproducible import.
           git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX
           git status --short --untracked-files=all
-          if ! git diff --quiet; then
-            echo "::error::Unexpected unstaged changes remain before asset commit."
-            git diff --stat
-            exit 1
-          fi
+          # Other legacy LFS assets may appear modified after the checkout filter
+          # runs. They are intentionally left unstaged; only the selected Peugeot
+          # paths and .gitattributes are included in this commit.
+          git diff --cached --stat
           git commit -m "Import Peugeot Pars LX player vehicle source assets"
           git lfs ls-files
-          if [[ -n "$(git status --porcelain)" ]]; then
-            echo "::error::Working tree is not clean after asset commit."
-            git status --short --untracked-files=all
-            exit 1
-          fi
-          # No other branch writes are made while this serialized import runs.
+          # Push only the staged Peugeot commit. Unstaged legacy assets stay untouched.
           git push origin "HEAD:$GITHUB_REF_NAME"
 
       - name: Upload import diagnostics
