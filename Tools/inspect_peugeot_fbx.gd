@@ -46,12 +46,31 @@ func _inspect_model() -> void:
 		var world_bounds: AABB = mesh_instance.global_transform * mesh_instance.get_aabb()
 		aggregate = world_bounds if not has_bounds else aggregate.merge(world_bounds)
 		has_bounds = true
-		print("PEUGEOT_MESH name=%s surfaces=%d local_origin=%s size=%s" % [
+		print("PEUGEOT_MESH name=%s surfaces=%d local_origin=%s size=%s global_origin=%s" % [
 			str(mesh_instance.name),
 			mesh_instance.mesh.get_surface_count(),
 			str(mesh_instance.position),
-			str(mesh_instance.get_aabb().size)
+			str(mesh_instance.get_aabb().size),
+			str(mesh_instance.global_position)
 		])
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var surface_material := mesh_instance.get_surface_override_material(surface_index)
+			if surface_material == null:
+				surface_material = mesh_instance.mesh.surface_get_material(surface_index)
+			var material_label := "null"
+			var albedo_path := ""
+			var normal_path := ""
+			if surface_material != null:
+				material_label = surface_material.get_class() + ":" + str(surface_material.resource_name)
+				if surface_material is StandardMaterial3D:
+					var standard := surface_material as StandardMaterial3D
+					if standard.albedo_texture != null:
+						albedo_path = standard.albedo_texture.resource_path
+					if standard.normal_texture != null:
+						normal_path = standard.normal_texture.resource_path
+			print("PEUGEOT_SURFACE mesh=%s index=%d material=%s albedo=%s normal=%s" % [
+				str(mesh_instance.name), surface_index, material_label, albedo_path, normal_path
+			])
 
 	if has_bounds:
 		print("PEUGEOT_IMPORT_AUDIT_BOUNDS origin=%s size=%s" % [str(aggregate.position), str(aggregate.size)])
