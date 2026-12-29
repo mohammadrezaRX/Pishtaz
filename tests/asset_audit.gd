@@ -206,14 +206,19 @@ func _audit_procedural_vehicle_geometry() -> void:
 				push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL VehiclePhysics child was not found.")
 				failed = true
 			else:
-				# Drive the deterministic physics input directly for this headless
-				# acceptance test. set_touch_input is also called so the controller
-				# input buffer is populated; the direct call avoids depending on
-				# SceneTree input polling while running with --script.
+				# SceneTree --script mode does not reliably schedule physics callbacks
+				# for a dynamically-instantiated gameplay scene. Call the exact
+				# VehiclePhysics callback deterministically to exercise the runtime
+				# simulation path (including Ackermann angles and wheel state).
+				controller.set_physics_process(false)
+				physics_node.set_physics_process(false)
 				controller.set_touch_input(0.55, 0.0, 0.0)
 				physics_node.set_inputs(0.55, 0.0, 0.0)
+				if not is_equal_approx(physics_node._steering_input, 0.55):
+					push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL deterministic steering command did not reach VehiclePhysics.")
+					failed = true
 				for frame in range(24):
-					await physics_frame
+					physics_node._physics_process(1.0 / 60.0)
 				controller._sync_wheel_visuals()
 				var wheel_debug: Dictionary = controller.get_physics_debug_data()
 				var wheel_states: Array = wheel_debug.get("wheels", [])
