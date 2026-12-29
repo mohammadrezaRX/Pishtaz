@@ -3,6 +3,8 @@ class_name VehicleController
 
 @export var vehicle_config: VehicleConfig = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 
+const INPUT_STATE_SCRIPT = preload("res://scripts/Vehicle/VehicleInputState.gd")
+
 var _physics_system: VehiclePhysics
 var _touch_steering := 0.0
 var _touch_throttle := 0.0
@@ -10,7 +12,7 @@ var _touch_brake := 0.0
 var _touch_handbrake := 0.0
 var _touch_clutch := 0.0
 var _touch_reverse := false
-var _input_state := VehicleInputState.new()
+var _input_state = INPUT_STATE_SCRIPT.new()
 var _shift_up_was_pressed := false
 var _shift_down_was_pressed := false
 var _wheel_visual_pivots: Array[Node3D] = []
@@ -107,7 +109,7 @@ func _physics_process(_delta: float) -> void:
 	var gamepad_brake := 0.0
 	if _active_joypad_id >= 0:
 		var pad := _active_joypad_id
-		gamepad_steering = VehicleInputState.apply_gamepad_stick_deadzone(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X))
+		gamepad_steering = INPUT_STATE_SCRIPT.apply_gamepad_stick_deadzone(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X))
 		gamepad_throttle = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) + 1.0) * 0.5)
 		gamepad_brake = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) + 1.0) * 0.5)
 		handbrake = maxf(handbrake, 1.0 if Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) else 0.0)
