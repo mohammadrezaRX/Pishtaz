@@ -43,8 +43,12 @@ jobs:
             "https://github.com/Sollumz/Sollumz/releases/download/v2.9.1/Sollumz.zip" \
             -o "$RUNNER_TEMP/Sollumz.zip"
           unzip -q "$RUNNER_TEMP/Sollumz.zip" -d "$RUNNER_TEMP/sollumz"
-          ADDON_INIT="$(find "$RUNNER_TEMP/sollumz" -maxdepth 3 -type f -name __init__.py -print | head -n 1)"
-          test -n "$ADDON_INIT"
+          ADDON_INIT="$(find "$RUNNER_TEMP/sollumz" -type f -path '*/Sollumz/__init__.py' -print -quit)"
+          if [[ -z "$ADDON_INIT" ]]; then
+            echo "::error::Could not find the Sollumz add-on root package."
+            find "$RUNNER_TEMP/sollumz" -maxdepth 3 -type f -name __init__.py -print
+            exit 1
+          fi
           ADDON_DIR="$(dirname "$ADDON_INIT")"
           echo "SOLLUMZ_ADDON_DIR=$ADDON_DIR" >> "$GITHUB_ENV"
           echo "Sollumz package: $ADDON_DIR"
