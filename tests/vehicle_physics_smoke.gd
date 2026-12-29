@@ -13,7 +13,7 @@ const STABILITY_SCRIPT = preload("res://scripts/Vehicle/Physics/StabilityControl
 const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
 const PARS_TU5_CONFIG = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 const MAIN_SCRIPT = preload("res://scripts/main.gd")
-const INPUT_STATE_SCRIPT = preload("res://scripts/Vehicle/VehicleInputState.gd")
+
 
 func _initialize() -> void:
 	call_deferred("_run_vehicle_test")
@@ -102,7 +102,7 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	touch_reset_root.free()
 	print("VEHICLE_TOUCH_FOCUS_RESET_PASS momentary_inputs_cleared=true reverse_selection_preserved=true")
 
-	if absf(INPUT_STATE_SCRIPT.apply_gamepad_stick_deadzone(0.08)) > 0.0001:
+	if absf(VEHICLE_SCRIPT.apply_gamepad_stick_deadzone(0.08)) > 0.0001:
 		push_error("Vehicle test failed: gamepad steering noise inside the deadzone was not removed.")
 		return false
 	var expected_axis := (0.64 - 0.14) / (1.0 - 0.14)
@@ -117,11 +117,16 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		return false
 	print("VEHICLE_GAMEPAD_DEADZONE_PASS steering=true camera=true full_range=true")
 
-	var reverse_controller = INPUT_STATE_SCRIPT.new()
-	if not reverse_controller.resolve_reverse_request(true, false, false):
+	var reverse_input_state: Dictionary = {
+		"touch_previous": false,
+		"requested": false,
+		"key_previous": false,
+		"pad_previous": false
+	}
+	if not VEHICLE_SCRIPT.resolve_reverse_request(true, false, false, reverse_input_state):
 		push_error("Vehicle test failed: keyboard reverse press did not enable reverse.")
 		return false
-	if not reverse_controller.resolve_reverse_request(true, false, false):
+	if not VEHICLE_SCRIPT.resolve_reverse_request(true, false, false, reverse_input_state):
 		push_error("Vehicle test failed: holding reverse toggled the request more than once.")
 		return false
 	if not reverse_controller.resolve_reverse_request(false, false, false):
