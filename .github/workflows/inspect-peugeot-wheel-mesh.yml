@@ -1,0 +1,173 @@
+name: Inspect Peugeot Pars LX wheel mesh topology
+
+on:
+  push:
+    branches:
+      - assets/peugeot-pars-lx-2007
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout asset branch
+        uses: actions/checkout@v4
+        with:
+          ref: assets/peugeot-pars-lx-2007
+
+      - name: Download Blender 5.0.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 4 \
+            https://download.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz \
+            -o /tmp/blender.tar.xz
+          mkdir -p /tmp/blender
+          tar -xf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
+
+      - name: Inspect wheel mesh components and rig
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/wheels.py <<'PY'
+          import bpy, json, math
+          from collections import deque, Counter
+          from pathlib import Path
+          from mathutils import Vector
+
+          target = bpy.data.objects.get("wheel_lf.child")
+          if target is None or target.type != "MESH":
+              raise RuntimeError("wheel_lf.child mesh is missing")
+          me = target.data
+          me.calc_loop_triangles()
+
+          adjacency = [set() for _ in me.vertices]
+          for e in me.edges:
+              a, b = e.vertices
+              adjacency[a].add(b)
+              adjacency[b].add(a)
+
+          seen = set()
+          components = []
+          for start in range(len(me.vertices)):
+              if start in seen:
+                  continue
+              q = [start]
+              seen.add(start)
+              comp = []
+              while q:
+                  v = q.pop()
+                  comp.append(v)
+                  for nb in adjacency[v]:
+                      if nb not in seen:
+                          seen.add(nb)
+                          q.append(nb)
+              components.append(comp)
+
+          poly_by_component = []
+          vertex_to_component = {}
+          for ci, comp in enumerate(components):
+              for vi in comp:
+                  vertex_to_component[vi] = ci
+              verts = [me.vertices[i] for i in comp]
+              coords = [v.co for v in verts]
+              lo = [min(float(v[k]) for v in coords) for k in range(3)]
+              hi = [max(float(v[k]) for v in coords) for k in range(3)]
+              center = [(lo[k] + hi[k]) * 0.5 for k in range(3)]
+              world_lo = [float("inf")] * 3
+              world_hi = [float("-inf")] * 3
+              for co in coords:
+                  w = target.matrix_world @ co
+                  for k in range(3):
+                      world_lo[k] = min(world_lo[k], float(w[k]))
+                      world_hi[k] = max(world_hi[k], float(w[k]))
+              poly_ids = [p.index for p in me.polygons if p.vertices and vertex_to_component[p.vertices[0]] == ci]
+              mats = Counter(me.polygons[pi].material_index for pi in poly_ids)
+              poly_by_component.append({
+                  "component": ci,
+                  "vertices": len(comp),
+                  "polygons": len(poly_ids),
+                  "local_bounds_min": [round(x, 6) for x in lo],
+                  "local_bounds_max": [round(x, 6) for x in hi],
+                  "local_center": [round(x, 6) for x in center],
+                  "world_bounds_min": [round(x, 6) for x in world_lo],
+                  "world_bounds_max": [round(x, 6) for x in world_hi],
+                  "material_indices": dict(mats),
+              })
+
+          arm = bpy.data.objects.get("oracle2")
+          bones = []
+          if arm and arm.type == "ARMATURE":
+              for b in arm.data.bones:
+                  if any(t in b.name.lower() for t in ["wheel", "hub", "suspension", "chassis"]):
+                      bones.append({
+                          "name": b.name,
+                          "parent": b.parent.name if b.parent else None,
+                          "head_local": [round(float(x), 6) for x in b.head_local],
+                          "tail_local": [round(float(x), 6) for x in b.tail_local],
+                          "matrix_local": [[round(float(v), 6) for v in row] for row in b.matrix_local],
+                      })
+
+          weights = {}
+          for obj in bpy.data.objects:
+              if obj.type != "MESH":
+                  continue
+              relevant = [g for g in obj.vertex_groups if any(t in g.name.lower() for t in ["wheel", "hub", "suspension"])]
+              if relevant:
+                  groups = []
+                  for g in relevant:
+                      indices = []
+                      for v in obj.data.vertices:
+                          try:
+                              w = g.weight(v.index)
+                              if w > 0:
+                                  indices.append(v.index)
+                          except RuntimeError:
+                              pass
+                      groups.append({"name": g.name, "weighted_vertices": len(indices)})
+                  weights[obj.name] = groups
+
+          report = {
+              "blender_version": bpy.app.version_string,
+              "mesh_object": target.name,
+              "mesh_data": me.name,
+              "parent": target.parent.name if target.parent else None,
+              "vertex_count": len(me.vertices),
+              "edge_count": len(me.edges),
+              "polygon_count": len(me.polygons),
+              "dimensions": [round(float(x), 6) for x in target.dimensions],
+              "vertex_groups": [g.name for g in target.vertex_groups],
+              "armature_modifiers": [{"name":m.name,"object":m.object.name if m.object else None,"use_vertex_groups":m.use_vertex_groups} for m in target.modifiers if m.type=="ARMATURE"],
+              "connected_components": len(components),
+              "components": sorted(poly_by_component, key=lambda x:x["vertices"], reverse=True),
+              "relevant_rig_bones": bones,
+              "relevant_vertex_weights_on_all_meshes": weights,
+              "other_wheelish_mesh_objects": [
+                  {"name":o.name,"data":o.data.name,"vertices":len(o.data.vertices),"polygons":len(o.data.polygons),"groups":[g.name for g in o.vertex_groups]}
+                  for o in bpy.data.objects if o.type=="MESH" and o != target and any(t in (o.name+" "+o.data.name).lower() for t in ["wheel","tyre","tire","hub"])
+              ],
+          }
+          Path("wheel_topology_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+          print("WHEEL_TOPOLOGY_REPORT", json.dumps({
+              "mesh": target.name,
+              "verts": len(me.vertices),
+              "polygons": len(me.polygons),
+              "connected_components": len(components),
+              "components": [{"component":x["component"],"vertices":x["vertices"],"polygons":x["polygons"],"world_bounds_min":x["world_bounds_min"],"world_bounds_max":x["world_bounds_max"]} for x in sorted(poly_by_component,key=lambda x:x["vertices"],reverse=True)],
+              "bones": [x["name"] for x in bones],
+              "wheel_weights": weights,
+              "other_wheelish_mesh_objects": report["other_wheelish_mesh_objects"],
+          },sort_keys=True))
+          PY
+          /tmp/blender/blender -b Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX.blend --python /tmp/wheels.py
+
+      - name: Upload wheel topology report
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeugeotParsLX-WheelTopology
+          path: wheel_topology_report.json
+          if-no-files-found: error
+          retention-days: 7
