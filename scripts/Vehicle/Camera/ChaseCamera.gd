@@ -1,6 +1,8 @@
 extends Camera3D
 class_name PishtazChaseCamera
 
+const INPUT_STATE_SCRIPT = preload("res://scripts/Vehicle/VehicleInputState.gd")
+
 @export var target: Node3D
 @export_range(7.0, 20.0, 0.1) var base_distance: float = 10.8
 @export_range(2.0, 9.0, 0.1) var base_height: float = 4.4
@@ -187,7 +189,7 @@ func _poll_camera_input() -> void:
 		keyboard.y += 1.0
 	var gamepad := Vector2.ZERO
 	if _active_joypad_id >= 0:
-		gamepad.x = VehicleInputState.apply_gamepad_stick_deadzone(Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_X))
+		gamepad.x = INPUT_STATE_SCRIPT.apply_gamepad_stick_deadzone(Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_X))
 		gamepad.y = VehicleInputState.apply_gamepad_stick_deadzone(Input.get_joy_axis(_active_joypad_id, JOY_AXIS_RIGHT_Y))
 	_look_input = (keyboard + gamepad).limit_length(1.0)
 
