@@ -12,6 +12,7 @@ const TRANSMISSION_SCRIPT = preload("res://scripts/Vehicle/Physics/Transmission.
 const STABILITY_SCRIPT = preload("res://scripts/Vehicle/Physics/StabilityControl.gd")
 const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
 const PARS_TU5_CONFIG = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
+const MAIN_SCRIPT = preload("res://scripts/main.gd")
 
 func _initialize() -> void:
 	call_deferred("_run_vehicle_test")
@@ -79,6 +80,23 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if not valid_shift or transmission.gear_index != 1:
 		push_error("Vehicle test failed: manual shift was rejected with clutch disengaged.")
 		return false
+
+	var touch_reset_root: Node3D = MAIN_SCRIPT.new()
+	for action in ["left", "right", "gas", "brake", "handbrake", "clutch"]:
+		touch_reset_root.touch_state[action] = true
+	touch_reset_root.touch_state["reverse"] = true
+	touch_reset_root._reset_momentary_touch_controls()
+	for action in ["left", "right", "gas", "brake", "handbrake", "clutch"]:
+		if bool(touch_reset_root.touch_state[action]):
+			push_error("Vehicle test failed: touch action %s remained held after focus loss." % action)
+			touch_reset_root.free()
+			return false
+	if not bool(touch_reset_root.touch_state["reverse"]):
+		push_error("Vehicle test failed: focus reset discarded the selected reverse gear.")
+		touch_reset_root.free()
+		return false
+	touch_reset_root.free()
+	print("VEHICLE_TOUCH_FOCUS_RESET_PASS momentary_inputs_cleared=true reverse_selection_preserved=true")
 
 	var reverse_controller: VehicleController = VEHICLE_SCRIPT.new()
 	if not reverse_controller.resolve_reverse_request(true, false, false):
