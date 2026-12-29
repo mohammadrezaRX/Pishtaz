@@ -1,0 +1,154 @@
+name: Inspect Peugeot Pars LX Blender scene
+
+on:
+  push:
+    branches:
+      - assets/peugeot-pars-lx-2007
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout asset branch
+        uses: actions/checkout@v4
+        with:
+          ref: assets/peugeot-pars-lx-2007
+
+      - name: Download Blender 5.0.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://download.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz \
+            -o /tmp/blender.tar.xz
+          mkdir -p /tmp/blender
+          tar -xf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
+          /tmp/blender/blender --version | head -n 3
+
+      - name: Inspect scene and assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/inspect.py <<'PY'
+          import bpy, json, os
+          from pathlib import Path
+
+          root = Path(os.getcwd())
+          blend = root / "Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX.blend"
+          if not blend.is_file():
+              raise SystemExit(f"Blend file not found: {blend}")
+
+          def obj_info(o):
+              mesh = o.data if o.type == "MESH" else None
+              return {
+                  "name": o.name,
+                  "type": o.type,
+                  "data": o.data.name if o.data else None,
+                  "parent": o.parent.name if o.parent else None,
+                  "collections": sorted(c.name for c in o.users_collection),
+                  "hide_viewport": o.hide_viewport,
+                  "hide_render": o.hide_render,
+                  "dimensions": [round(float(v), 6) for v in o.dimensions],
+                  "vertices": len(mesh.vertices) if mesh else None,
+                  "polygons": len(mesh.polygons) if mesh else None,
+                  "material_slots": [
+                      {"name": s.name, "material": s.material.name if s.material else None}
+                      for s in o.material_slots
+                  ],
+                  "vertex_groups": [g.name for g in o.vertex_groups],
+                  "modifiers": [{"name": m.name, "type": m.type} for m in o.modifiers],
+              }
+
+          materials = []
+          for m in bpy.data.materials:
+              item = {"name": m.name, "use_nodes": m.use_nodes, "nodes": []}
+              if m.node_tree:
+                  for n in m.node_tree.nodes:
+                      d = {"name": n.name, "type": n.type}
+                      if n.type == "TEX_IMAGE" and n.image:
+                          im = n.image
+                          d["image"] = {
+                              "name": im.name, "filepath": im.filepath,
+                              "packed": bool(im.packed_file),
+                              "size": list(im.size), "source": im.source,
+                          }
+                      item["nodes"].append(d)
+              materials.append(item)
+
+          images = []
+          for im in bpy.data.images:
+              images.append({
+                  "name": im.name, "filepath": im.filepath,
+                  "packed": bool(im.packed_file),
+                  "size": list(im.size), "channels": im.channels,
+                  "source": im.source, "format": im.file_format,
+                  "users": im.users,
+              })
+
+          collections = []
+          def walk(c, depth=0):
+              collections.append({
+                  "name": c.name, "depth": depth,
+                  "hide_viewport": c.hide_viewport,
+                  "hide_render": c.hide_render,
+                  "objects": sorted(o.name for o in c.objects),
+              })
+              for child in c.children:
+                  walk(child, depth + 1)
+          for c in bpy.context.scene.collection.children:
+              walk(c)
+
+          objects = [obj_info(o) for o in bpy.data.objects]
+          report = {
+              "blender_version": bpy.app.version_string,
+              "blend_file": blend.name,
+              "scene": bpy.context.scene.name,
+              "active_object": bpy.context.view_layer.objects.active.name if bpy.context.view_layer.objects.active else None,
+              "objects_total": len(objects),
+              "objects_by_type": {},
+              "objects": objects,
+              "collections": collections,
+              "materials": materials,
+              "images": images,
+              "armatures": [
+                  {"name": o.name, "bones": [b.name for b in o.data.bones]}
+                  for o in bpy.data.objects if o.type == "ARMATURE"
+              ],
+              "source_files": {
+                  p.name: p.stat().st_size
+                  for p in (blend.parent / "oracle2.yft",
+                            blend.parent / "oracle2_hi.yft",
+                            blend.parent / "oracle2.ytd")
+                  if p.exists()
+              },
+          }
+          for o in objects:
+              report["objects_by_type"][o["type"]] = report["objects_by_type"].get(o["type"], 0) + 1
+
+          out = root / "peugeot_scene_report.json"
+          out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+          print("INSPECTION_REPORT", out)
+          print("OBJECTS", report["objects_total"])
+          print("OBJECTS_BY_TYPE", report["objects_by_type"])
+          print("IMAGES", len(images), "PACKED", sum(1 for x in images if x["packed"]))
+          print("MATERIALS", len(materials), "ARMATURES", len(report["armatures"]))
+          PY
+          /tmp/blender/blender -b "Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX.blend" --python /tmp/inspect.py
+
+      - name: Upload inspection report and editable source scene
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeugeotParsLX-SceneInspection
+          path: |
+            Peugeot_LX.blend
+            Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX.blend
+            Assets/ThirdParty/PeugeotParsLX2007/oracle2.yft
+            Assets/ThirdParty/PeugeotParsLX2007/oracle2_hi.yft
+            Assets/ThirdParty/PeugeotParsLX2007/oracle2.ytd
+            peugeot_scene_report.json
+          if-no-files-found: error
+          retention-days: 3
