@@ -46,13 +46,25 @@ func _inspect_model() -> void:
 		var world_bounds: AABB = mesh_instance.global_transform * mesh_instance.get_aabb()
 		aggregate = world_bounds if not has_bounds else aggregate.merge(world_bounds)
 		has_bounds = true
-		print("PEUGEOT_MESH name=%s surfaces=%d local_origin=%s size=%s global_origin=%s" % [
+		var mesh_bounds := mesh_instance.get_aabb()
+		print("PEUGEOT_MESH name=%s surfaces=%d local_origin=%s aabb_position=%s size=%s global_origin=%s skeleton_path=%s skin=%s" % [
 			str(mesh_instance.name),
 			mesh_instance.mesh.get_surface_count(),
 			str(mesh_instance.position),
-			str(mesh_instance.get_aabb().size),
-			str(mesh_instance.global_position)
+			str(mesh_bounds.position),
+			str(mesh_bounds.size),
+			str(mesh_instance.global_position),
+			str(mesh_instance.skeleton),
+			str(mesh_instance.skin != null)
 		])
+		if mesh_instance.skin != null:
+			var mesh_skin := mesh_instance.skin
+			for bind_index in range(mesh_skin.get_bind_count()):
+				var bind_bone := mesh_skin.get_bind_bone(bind_index)
+				print("PEUGEOT_SKIN_BIND mesh=%s index=%d bone=%d name=%s" % [
+					str(mesh_instance.name), bind_index, bind_bone,
+					str(mesh_skin.get_bind_name(bind_index))
+				])
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
 			var surface_material := mesh_instance.get_surface_override_material(surface_index)
 			if surface_material == null:
