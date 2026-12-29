@@ -1,0 +1,135 @@
+name: Import Peugeot Pars LX Player Asset
+
+on:
+  push:
+    branches:
+      - integration/peugeot-pars-player-2026-12-29
+    paths:
+      - "Tools/inspect_peugeot_fbx.gd"
+      - ".github/workflows/import-peugeot-player.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: peugeot-player-import
+  cancel-in-progress: false
+
+jobs:
+  import-and-inspect:
+    name: Import licensed project asset and inspect Godot scene
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GODOT_VERSION: "4.8-stable"
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          persist-credentials: true
+
+      - name: Download the verified Peugeot asset handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/peugeot-download" "$RUNNER_TEMP/peugeot-outer" "$RUNNER_TEMP/peugeot-package"
+          gh run download 52569441048 \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "Peugeot_Pars_LX_Asset_Package" \
+            --dir "$RUNNER_TEMP/peugeot-download"
+          outer_zip="$(find "$RUNNER_TEMP/peugeot-download" -type f -name '*.zip' -print -quit)"
+          test -n "$outer_zip"
+          unzip -q "$outer_zip" -d "$RUNNER_TEMP/peugeot-outer"
+          inner_zip="$(find "$RUNNER_TEMP/peugeot-outer" -type f -name 'Peugeot_Pars_LX_Asset_Package.zip' -print -quit || true)"
+          if [[ -n "$inner_zip" ]]; then
+            unzip -q "$inner_zip" -d "$RUNNER_TEMP/peugeot-package"
+            source_root="$RUNNER_TEMP/peugeot-package"
+          else
+            source_root="$RUNNER_TEMP/peugeot-outer"
+          fi
+          asset_root="$(find "$source_root" -type f -path '*/Models/Peugeot_Pars_LX.fbx' -print -quit | sed 's#/Models/Peugeot_Pars_LX.fbx$##')"
+          test -n "$asset_root"
+          test -s "$asset_root/Models/Peugeot_Pars_LX.fbx"
+          test -s "$asset_root/Collision/Peugeot_Pars_LX_Collision.fbx"
+          test -s "$asset_root/Source/Peugeot_LX_Source.blend"
+          mkdir -p Assets/Vehicles/PeugeotParsLX
+          cp -a "$asset_root/Models" Assets/Vehicles/PeugeotParsLX/
+          cp -a "$asset_root/Collision" Assets/Vehicles/PeugeotParsLX/
+          cp -a "$asset_root/Textures" Assets/Vehicles/PeugeotParsLX/
+          cp -a "$asset_root/Source" Assets/Vehicles/PeugeotParsLX/
+          cp -a "$asset_root/Documentation" Assets/Vehicles/PeugeotParsLX/
+          cp "$asset_root/ASSET_NOTES.md" Assets/Vehicles/PeugeotParsLX/
+          cp "$asset_root/README.txt" Assets/Vehicles/PeugeotParsLX/
+          echo "PEUGEOT_SOURCE_ASSET_ROOT=$asset_root" >> "$GITHUB_ENV"
+          find Assets/Vehicles/PeugeotParsLX -type f -printf '%p %s bytes\n' | sort
+
+      - name: Configure Git LFS for editable and exported vehicle models
+        shell: bash
+        run: |
+          set -euo pipefail
+          git lfs install
+          git lfs track "Assets/Vehicles/PeugeotParsLX/**/*.fbx"
+          git lfs track "Assets/Vehicles/PeugeotParsLX/**/*.blend"
+          git add .gitattributes Assets/Vehicles/PeugeotParsLX
+
+      - name: Download and verify Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          curl --fail --location --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" \
+            -o godot.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip" | sha256sum --check
+          unzip -q godot.zip
+          GODOT_BIN="$(find . -maxdepth 2 -type f -name 'Godot_v4.8-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$RUNNER_TEMP/godot/$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Import FBX resources with Godot 4.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --editor --path . --quit 2>&1 | tee "$RUNNER_TEMP/peugeot-import.log"
+          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/peugeot-import.log"; then
+            echo "::error::Godot reported import errors for Peugeot Pars FBX."
+            exit 1
+          fi
+
+      - name: Inspect imported mesh hierarchy, bounds, and skeleton
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . --script res://Tools/inspect_peugeot_fbx.gd 2>&1 | tee "$RUNNER_TEMP/peugeot-inspection.log"
+          grep -q "PEUGEOT_IMPORT_AUDIT_COMPLETE" "$RUNNER_TEMP/peugeot-inspection.log"
+          grep -q "PEUGEOT_IMPORT_AUDIT_COUNTS meshes=" "$RUNNER_TEMP/peugeot-inspection.log"
+          if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/peugeot-inspection.log"; then
+            echo "::error::Peugeot FBX hierarchy inspection reported errors."
+            exit 1
+          fi
+
+      - name: Commit source asset package with LFS
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import Peugeot Pars LX player vehicle source assets"
+          git lfs ls-files
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      - name: Upload import diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: peugeot-pars-godot-import-diagnostics
+          path: |
+            ${{ runner.temp }}/peugeot-import.log
+            ${{ runner.temp }}/peugeot-inspection.log
+          if-no-files-found: warn
+          retention-days: 14
