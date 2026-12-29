@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - assets/peugeot-pars-lx-2007
-    paths:
-      - .github/workflows/fetch-peugeot-pars-lx.yml
   workflow_dispatch:
 
 permissions:
