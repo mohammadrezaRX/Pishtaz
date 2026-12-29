@@ -75,6 +75,14 @@ func set_touch_input(
 	_touch_clutch = clampf(clutch, 0.0, 1.0)
 	_touch_reverse = reverse
 
+func apply_gamepad_stick_deadzone(axis_value: float) -> float:
+	const DEADZONE := 0.14
+	var magnitude := absf(clampf(axis_value, -1.0, 1.0))
+	if magnitude <= DEADZONE:
+		return 0.0
+	return signf(axis_value) * clampf((magnitude - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
+
+
 func resolve_reverse_request(key_pressed: bool, pad_pressed: bool, touch_pressed: bool) -> bool:
 	# Keyboard and gamepad are edge-triggered toggles: releasing the button must
 	# not silently cancel reverse while the car is already moving backward.
@@ -128,7 +136,7 @@ func _physics_process(_delta: float) -> void:
 	var gamepad_brake := 0.0
 	if _active_joypad_id >= 0:
 		var pad := _active_joypad_id
-		gamepad_steering = Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
+			gamepad_steering = apply_gamepad_stick_deadzone(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X))
 		gamepad_throttle = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) + 1.0) * 0.5)
 		gamepad_brake = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) + 1.0) * 0.5)
 		handbrake = maxf(handbrake, 1.0 if Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) else 0.0)
