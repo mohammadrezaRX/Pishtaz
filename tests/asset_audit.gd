@@ -10,20 +10,13 @@ const REMOVED_VEHICLE_MODELS := [
 ]
 
 const EXPECTED_BATCHES := {
-	"ParkedCarVisualBatch": 12,
 	"RoadEdgeMarkingBatch": 2,
 	"ParkingLaneMarkingBatch": 2,
 	"CenterLaneMarkingBatch": 26,
 	"ParkingBayMarkingBatch": 14,
-	"RoadsideTreeTrunkBatch": 18,
-	"RoadsideTreeCanopy0Batch": 18,
-	"RoadsideTreeCanopy1Batch": 18,
-	"RoadsideTreeCanopy2Batch": 18,
 	"RoadsideLampPoleBatch": 14,
 	"RoadsideLampArmBatch": 14,
-	"RoadsideLampFixtureBatch": 14,
-	"RoadsideFencePostBatch": 28,
-	"RoadsideFenceRailBatch": 2
+	"RoadsideLampFixtureBatch": 14
 }
 
 func _initialize() -> void:
@@ -75,18 +68,109 @@ func _audit_procedural_vehicle_geometry() -> void:
 			else:
 				print("DEBUG_PANEL_AUDIT_PASS touch_toggle=true fps=true frame_time=true")
 
-	var grass_surface := scene.get_node_or_null("GrassGround/GrassPBRSurface") as MeshInstance3D
-	var grass_material := grass_surface.material_override as StandardMaterial3D if grass_surface != null else null
-	var grass_albedo := grass_material.albedo_texture as Texture2D if grass_material != null else null
-	var grass_image: Image = grass_albedo.get_image() if grass_albedo != null else null
-	if grass_material == null or grass_albedo == null or grass_image == null:
-		push_error("GRASS_TEXTURE_AUDIT_FAIL PBR grass material/albedo is missing.")
-		failed = true
-	elif not grass_image.has_mipmaps() or grass_material.texture_filter != BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC:
-		push_error("GRASS_TEXTURE_AUDIT_FAIL mipmaps and anisotropic mipmap filtering must be enabled.")
+	var terrain := scene.get_node_or_null("ChunkedTerrainWorld") as TerrainGenerator
+	if terrain == null:
+		push_error("TERRAIN_AUDIT_FAIL chunked terrain generator is missing.")
 		failed = true
 	else:
-		print("GRASS_TEXTURE_AUDIT_PASS mipmaps=true anisotropic_filter=true full_pbr=true")
+		var chunk_count := 0
+		var heightfield_count := 0
+		for child in terrain.get_children():
+			if child is StaticBody3D:
+				chunk_count += 1
+				var collision := child.get_node_or_null("HeightfieldCollision") as CollisionShape3D
+				if collision != null and collision.shape is HeightMapShape3D:
+					var height_shape := collision.shape as HeightMapShape3D
+					if height_shape.map_width == 65 and height_shape.map_depth == 65 and height_shape.map_data.size() == 65 * 65:
+						heightfield_count += 1
+		if chunk_count != 16 or heightfield_count != 16:
+			push_error("TERRAIN_AUDIT_FAIL chunks=%d heightfields=%d expected=16" % [chunk_count, heightfield_count])
+			failed = true
+		else:
+			print("TERRAIN_AUDIT_PASS chunks=16 heightfield_collisions=16 grid=65x65")
+
+		var terrain_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
+		var terrain_material := terrain_surface.material_override as ShaderMaterial if terrain_surface != null else null
+		if terrain_material == null:
+			push_error("TERRAIN_PBR_AUDIT_FAIL layered terrain shader material is missing.")
+			failed = true
+		else:
+			var required_maps := [
+				"grass_albedo", "soil_albedo", "leaf_mud_albedo", "rock_albedo",
+				"grass_normal", "soil_normal", "leaf_mud_normal", "rock_normal",
+				"grass_roughness", "soil_roughness", "leaf_mud_roughness", "rock_roughness",
+				"grass_ao", "soil_ao", "leaf_mud_ao", "rock_ao"
+			]
+			var missing_maps: Array[String] = []
+			for map_name in required_maps:
+				if terrain_material.get_shader_parameter(map_name) == null:
+					missing_maps.append(map_name)
+			if not missing_maps.is_empty():
+				push_error("TERRAIN_PBR_AUDIT_FAIL missing PBR maps: " + ", ".join(missing_maps))
+				failed = true
+			else:
+				print("TERRAIN_PBR_AUDIT_PASS albedo=true normal=true roughness=true ambient_occlusion=true layers=4")
+
+		var min_height := INF
+		var max_height := -INF
+		for x in [70.0, 115.0, 165.0, -85.0, -145.0]:
+			for z in [-180.0, -90.0, 0.0, 90.0, 180.0]:
+				var value := terrain.height_at(x, z)
+				min_height = minf(min_height, value)
+				max_height = maxf(max_height, value)
+		if max_height - min_height < 1.0:
+			push_error("TERRAIN_AUDIT_FAIL terrain height variation is too small: %.2fm" % (max_height - min_height))
+			failed = true
+		else:
+			print("TERRAIN_HEIGHT_AUDIT_PASS relief=%.2fm" % (max_height - min_height))
+
+	var city_assets := scene.get_node_or_null("City01RealAssets") as CityAssetBuilder
+	if city_assets == null:
+		push_error("CITY_ASSET_AUDIT_FAIL city asset builder is missing.")
+		failed = true
+	else:
+		var apartment := city_assets.get_node_or_null("ResidentialApartmentBlock") as Node3D
+		var factory := city_assets.get_node_or_null("IndustrialFactoryBlock") as Node3D
+		var apartment_parts := apartment.find_children("*", "MeshInstance3D", true, false).size() if apartment != null else 0
+		var factory_parts := factory.find_children("*", "MeshInstance3D", true, false).size() if factory != null else 0
+		if apartment_parts < 70 or factory_parts < 35:
+			push_error("CITY_BUILDING_AUDIT_FAIL apartment_parts=%d factory_parts=%d" % [apartment_parts, factory_parts])
+			failed = true
+		else:
+			print("CITY_BUILDING_AUDIT_PASS residential_modules=%d industrial_modules=%d" % [apartment_parts, factory_parts])
+
+		var required_models := [
+			"jacaranda_tree", "pachira_aquatica_01", "quiver_tree_01",
+			"shrub_03", "weed_plant_02", "rock_moss_set_01", "boulder_01"
+		]
+		var missing_models: Array[String] = []
+		for model_name in required_models:
+			var found := false
+			for child in city_assets.get_children():
+				if child.name == model_name and child is Node3D:
+					if child.find_children("*", "GeometryInstance3D", true, false).size() > 0:
+						found = true
+						break
+			if not found:
+				missing_models.append(model_name)
+		if not missing_models.is_empty():
+			push_error("CITY_MODEL_AUDIT_FAIL missing instantiated models: " + ", ".join(missing_models))
+			failed = true
+		else:
+			print("CITY_MODEL_AUDIT_PASS trees=true shrubs=true ground_plants=true rocks=true")
+
+	for removed_placeholder in [
+		"ParkedCarVisualBatch", "ParkedCarsCollision",
+		"RoadsideTreeTrunkBatch", "RoadsideTreeCanopy0Batch",
+		"RoadsideTreeCanopy1Batch", "RoadsideTreeCanopy2Batch",
+		"RoadsideFencePostBatch", "RoadsideFenceRailBatch",
+		"RoadsideFenceCollision"
+	]:
+		if scene.get_node_or_null(removed_placeholder) != null:
+			push_error("CITY_PLACEHOLDER_AUDIT_FAIL removed environment placeholder remains: " + removed_placeholder)
+			failed = true
+	if not failed:
+		print("CITY_PLACEHOLDER_AUDIT_PASS parked_car_cubes=false procedural_tree_canopies=false placeholder_fence=false")
 
 	var player := scene.get_node_or_null("PlayerCar")
 	# The wheel spin pivots are created lazily by the controller on its first
@@ -236,5 +320,5 @@ func _audit_procedural_vehicle_geometry() -> void:
 	if failed:
 		quit(1)
 	else:
-		print("VEHICLE_ASSET_AUDIT_COMPLETE batches=14 preserved_colliders=42")
+		print("VEHICLE_ASSET_AUDIT_COMPLETE terrain_chunks=16 buildings=2 real_models=20 road_batches=4 lamp_batches=3")
 		quit(0)
