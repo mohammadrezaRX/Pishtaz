@@ -502,7 +502,9 @@ func _build_geometric_player_car() -> void:
 	_add_box(geometry, "LeftTailLamp", Vector3(0.38, 0.12, 0.045), Vector3(-0.59, 0.105, 2.005), tail)
 	_add_box(geometry, "RightTailLamp", Vector3(0.38, 0.12, 0.045), Vector3(0.59, 0.105, 2.005), tail)
 	var config := (player as VehicleController).vehicle_config
-	var source_wheel_mesh := _load_peugeot_wheel_mesh_resource()
+	var wheel_asset := _load_peugeot_wheel_mesh_resource()
+	var source_wheel_mesh: Mesh = wheel_asset.get("mesh") if not wheel_asset.is_empty() else null
+	var source_wheel_transform: Transform3D = wheel_asset.get("transform", Transform3D.IDENTITY)
 	var labels := ["FL", "FR", "RL", "RR"]
 	for i in range(config.wheel_positions.size()):
 		var mount: Vector3 = config.wheel_positions[i]
@@ -527,6 +529,7 @@ func _build_geometric_player_car() -> void:
 			var wheel_instance := MeshInstance3D.new()
 			wheel_instance.name = "PeugeotWheelMesh"
 			wheel_instance.mesh = source_wheel_mesh
+			wheel_instance.transform = source_wheel_transform
 			wheel_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			wheel_orientation.add_child(wheel_instance)
 		else:
