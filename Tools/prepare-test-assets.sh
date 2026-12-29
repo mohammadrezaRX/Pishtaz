@@ -89,5 +89,12 @@ echo "Texture source data before: $before_bytes bytes"
 echo "Texture source data after:  $after_bytes bytes"
 echo "Source data excluded from this test APK build: $saved_bytes bytes"
 
-# Ensure no model, scene, script, or non-texture asset is touched by this step.
+# Prove the source was staged outside the Godot project without being deleted.
+STAGED_SOURCE="$RUNNER_TEMP/pishtaz-source-assets/Peugeot_LX.blend"
+if [[ -e "$SOURCE_BLEND" || ! -s "$STAGED_SOURCE" ]]; then
+  echo "::error::Blender source staging failed or altered the project source path."
+  exit 1
+fi
+
+# Ensure no model, scene, script, or non-texture asset is touched by texture pruning.
 test -s Assets/Imported/LICENSES.txt
