@@ -1,18 +1,21 @@
 extends CanvasLayer
 
-const SPINNER_SIZE := 88.0
+const SPINNER_SIZE := 94.0
 const RIGHT_MARGIN := 28.0
 const BOTTOM_MARGIN := 28.0
-const READY_HOLD_SECONDS := 2.0
-const FADE_SECONDS := 0.62
+const READY_HOLD_SECONDS := 5.0
+const FADE_SECONDS := 0.78
+const SPLASH_FALLBACK_PATH := "res://Assets/Splash/file_0000000024a8924696a8c1d9bb1b0c10.png"
 
-var _spinner: Control
+var splash_image_path: String = SPLASH_FALLBACK_PATH
+var initial_alpha: float = 1.0
+var initial_scale: Vector2 = Vector2.ONE
+var _composition: Control
 var _exit_started := false
 
 
 class CircularSpinner extends Control:
 	var _angle := 0.0
-	var _accent := Color(0.35, 0.80, 1.0, 1.0)
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -26,20 +29,47 @@ class CircularSpinner extends Control:
 		var center := size * 0.5
 		var radius := minf(size.x, size.y) * 0.39
 		draw_arc(center, radius, 0.0, TAU, 72, Color(1.0, 1.0, 1.0, 0.18), 6.0, true)
-		draw_arc(center, radius, _angle, _angle + TAU * 0.72, 72, _accent, 7.0, true)
+		draw_arc(center, radius, _angle, _angle + TAU * 0.72, 72, Color(0.35, 0.80, 1.0), 7.0, true)
 		var dot_angle := _angle + TAU * 0.72
-		var dot := center + Vector2(cos(dot_angle), sin(dot_angle)) * radius
-		draw_circle(dot, 4.0, _accent)
+		draw_circle(center + Vector2(cos(dot_angle), sin(dot_angle)) * radius, 4.0, Color(0.35, 0.80, 1.0))
 
 
 func _ready() -> void:
 	layer = 120
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var viewport_overlay := Control.new()
-	viewport_overlay.name = "SpinnerOverlay"
+	viewport_overlay.name = "LoadingComposition"
 	viewport_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	viewport_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	viewport_overlay.modulate.a = clampf(initial_alpha, 0.0, 1.0)
+	viewport_overlay.scale = initial_scale
+	viewport_overlay.pivot_offset = get_viewport().get_visible_rect().size * 0.5
 	add_child(viewport_overlay)
+	_composition = viewport_overlay
+
+	var splash_texture := load(splash_image_path) as Texture2D
+	if splash_texture == null:
+		splash_texture = load(SPLASH_FALLBACK_PATH) as Texture2D
+	if splash_texture == null:
+		push_error("PISHTAZ_LOADING_OVERLAY_IMAGE_MISSING path=%s" % splash_image_path)
+		return
+
+	var background := TextureRect.new()
+	background.name = "SplashBackground"
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	background.texture = splash_texture
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	background.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	viewport_overlay.add_child(background)
+
+	var tint := ColorRect.new()
+	tint.name = "SplashTint"
+	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tint.color = Color(0.012, 0.022, 0.034, 0.10)
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	viewport_overlay.add_child(tint)
 
 	var spinner := CircularSpinner.new()
 	spinner.name = "LoadingSpinner"
@@ -53,33 +83,34 @@ func _ready() -> void:
 	spinner.offset_right = -RIGHT_MARGIN
 	spinner.offset_bottom = -BOTTOM_MARGIN
 	spinner.pivot_offset = Vector2(SPINNER_SIZE * 0.5, SPINNER_SIZE * 0.5)
-	spinner.modulate.a = 0.0
-	spinner.scale = Vector2(0.82, 0.82)
 	viewport_overlay.add_child(spinner)
-	_spinner = spinner
-
-	var intro := create_tween().set_parallel(true)
-	intro.tween_property(_spinner, "modulate:a", 1.0, 0.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	intro.tween_property(_spinner, "scale", Vector2.ONE, 0.58).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	get_viewport().size_changed.connect(_on_viewport_size_changed)
 	print("PISHTAZ_LOADING_OVERLAY_ACTIVE")
+	print("PISHTAZ_LOADING_OVERLAY_BACKGROUND_ACTIVE image=%s" % splash_image_path.get_file())
+
+
+func _on_viewport_size_changed() -> void:
+	if not is_instance_valid(_composition):
+		return
+	_composition.pivot_offset = get_viewport().get_visible_rect().size * 0.5
 
 
 func notify_gameplay_ready() -> void:
-	if _exit_started:
+	if _exit_started or not is_instance_valid(_composition):
 		return
 	_exit_started = true
-
-	# Let the newly-created world render before starting the minimum visible hold.
+	# Main scene sends this only after its full _ready() construction and first frames.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	print("PISHTAZ_GAMEPLAY_READY")
 	await get_tree().create_timer(READY_HOLD_SECONDS).timeout
-	if not is_instance_valid(_spinner):
+	if not is_instance_valid(_composition):
 		return
 
+	# One parent tween fades the background, tint, and spinner as a single unit.
 	var outro := create_tween()
-	outro.tween_property(_spinner, "modulate:a", 0.0, FADE_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	outro.parallel().tween_property(_spinner, "scale", Vector2(0.88, 0.88), FADE_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	outro.tween_property(_composition, "modulate:a", 0.0, FADE_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	outro.parallel().tween_property(_composition, "scale", initial_scale + Vector2(0.012, 0.012), FADE_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	outro.finished.connect(_on_fade_out_finished)
 
 
