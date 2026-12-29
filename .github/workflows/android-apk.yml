@@ -126,14 +126,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "${GODOT_BIN}" --headless --path . --quit-after 420 2>&1 | tee "$RUNNER_TEMP/godot-smoke.log"
+          "${GODOT_BIN}" --headless --path . --quit-after 900 2>&1 | tee "$RUNNER_TEMP/godot-smoke.log"
           grep -q "PISHTAZ_LOADING_SCREEN_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Custom splash screen did not start."; exit 1; }
+          grep -q "PISHTAZ_LOADING_BACKGROUND_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Splash background image was not loaded."; exit 1; }
           grep -q "PISHTAZ_LOADING_SCREEN_COMPLETE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Custom splash screen did not finish loading the game scene."; exit 1; }
-          grep -q "PISHTAZ_LOADING_OVERLAY_ACTIVE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent spinner overlay was not created."; exit 1; }
-          grep -q "PISHTAZ_LOADING_OVERLAY_HANDOFF" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Loading spinner was not retained across scene replacement."; exit 1; }
+          grep -q "PISHTAZ_LOADING_OVERLAY_ACTIVE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent loading composition was not created."; exit 1; }
+          grep -q "PISHTAZ_LOADING_OVERLAY_BACKGROUND_ACTIVE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent splash background did not survive scene replacement."; exit 1; }
+          grep -q "PISHTAZ_LOADING_OVERLAY_HANDOFF" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Image and spinner were not retained across scene replacement."; exit 1; }
           grep -q "PISHTAZ_GAMEPLAY_SCENE_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Main gameplay scene did not finish initialization."; exit 1; }
-          grep -q "PISHTAZ_GAMEPLAY_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent overlay did not receive the gameplay-ready signal."; exit 1; }
-          grep -q "PISHTAZ_LOADING_OVERLAY_FADE_OUT" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Loading spinner did not fade out after gameplay readiness."; exit 1; }
+          grep -q "PISHTAZ_GAMEPLAY_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent composition did not receive gameplay-ready signal."; exit 1; }
+          grep -q "PISHTAZ_LOADING_OVERLAY_FADE_OUT" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Unified splash image and spinner did not fade out."; exit 1; }
           if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/godot-smoke.log"; then
             echo "::error::Godot gameplay smoke test reported errors."
             exit 1
@@ -154,6 +156,7 @@ jobs:
         run: |
           set -euo pipefail
           "$GODOT_BIN" --headless --path . --script res://tests/vehicle_physics_smoke.gd 2>&1 | tee "$RUNNER_TEMP/vehicle-physics-test.log"
+          grep -q "VEHICLE_REVERSE_INPUT_PASS" "$RUNNER_TEMP/vehicle-physics-test.log" || { echo "::error::Latched keyboard/gamepad/mobile reverse input test did not pass."; exit 1; }
           grep -q "VEHICLE_DIRECTION_CHANGE_PASS" "$RUNNER_TEMP/vehicle-physics-test.log" || { echo "::error::Reverse/forward direction-change acceptance test did not pass."; exit 1; }
           if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/vehicle-physics-test.log"; then
             echo "::error::Vehicle physics acceptance test reported errors."
