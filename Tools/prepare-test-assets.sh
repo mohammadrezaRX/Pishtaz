@@ -3,6 +3,18 @@
 # only inside the temporary GitHub Actions runner for the lightweight test APK.
 set -euo pipefail
 
+# The Blender source is a development/editing asset, not a Godot runtime
+# resource. Keeping it inside the project makes Godot invoke its optional
+# Blender importer during headless CI; that importer needs a GUI-configured
+# Blender path. Move it outside the temporary runner checkout only. The Git
+# source file is untouched and remains available to Blender/AssetPipeline.
+SOURCE_BLEND="Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX.blend"
+if [[ -f "$SOURCE_BLEND" ]]; then
+  mkdir -p "$RUNNER_TEMP/pishtaz-source-assets"
+  mv -- "$SOURCE_BLEND" "$RUNNER_TEMP/pishtaz-source-assets/Peugeot_LX.blend"
+  echo "Temporarily excluded the original Blender source from the Godot runtime import scan; Git source remains unchanged."
+fi
+
 ROOT="Assets/Imported/Textures"
 REMOVE_FILES=(
   "$ROOT/Asphalt033/Asphalt033_1K-JPG_Displacement.jpg"
