@@ -502,6 +502,7 @@ func _build_geometric_player_car() -> void:
 	_add_box(geometry, "LeftTailLamp", Vector3(0.38, 0.12, 0.045), Vector3(-0.59, 0.105, 2.005), tail)
 	_add_box(geometry, "RightTailLamp", Vector3(0.38, 0.12, 0.045), Vector3(0.59, 0.105, 2.005), tail)
 	var config := (player as VehicleController).vehicle_config
+	var source_wheel_mesh := _load_peugeot_wheel_mesh_resource()
 	var labels := ["FL", "FR", "RL", "RR"]
 	for i in range(config.wheel_positions.size()):
 		var mount: Vector3 = config.wheel_positions[i]
@@ -512,39 +513,88 @@ func _build_geometric_player_car() -> void:
 		var wheel_tilt := Node3D.new()
 		wheel_tilt.name = "WheelTilt"
 		pivot.add_child(wheel_tilt)
-		var tire := MeshInstance3D.new()
-		tire.name = "TireMesh"
-		var tire_mesh := CylinderMesh.new()
-		tire_mesh.top_radius = config.wheel_radius
-		tire_mesh.bottom_radius = config.wheel_radius
-		tire_mesh.height = 0.26
-		tire_mesh.radial_segments = 24
-		tire.mesh = tire_mesh
-		tire.rotation.z = PI * 0.5
-		tire.material_override = rubber
-		wheel_tilt.add_child(tire)
-		var rim_instance := MeshInstance3D.new()
-		rim_instance.name = "RimMesh"
-		var rim_mesh := CylinderMesh.new()
-		rim_mesh.top_radius = config.wheel_radius * 0.59
-		rim_mesh.bottom_radius = config.wheel_radius * 0.59
-		rim_mesh.height = 0.272
-		rim_mesh.radial_segments = 20
-		rim_instance.mesh = rim_mesh
-		rim_instance.rotation.z = PI * 0.5
-		rim_instance.material_override = rim
-		wheel_tilt.add_child(rim_instance)
-		var hub := MeshInstance3D.new()
-		hub.name = "WheelHub"
-		var hub_mesh := CylinderMesh.new()
-		hub_mesh.top_radius = 0.075
-		hub_mesh.bottom_radius = 0.075
-		hub_mesh.height = 0.285
-		hub_mesh.radial_segments = 16
-		hub.mesh = hub_mesh
-		hub.rotation.z = PI * 0.5
-		hub.material_override = trim
-		wheel_tilt.add_child(hub)
+		if source_wheel_mesh != null:
+			var wheel_spin_pivot := Node3D.new()
+			wheel_spin_pivot.name = "WheelSpinPivot"
+			wheel_tilt.add_child(wheel_spin_pivot)
+			var wheel_orientation := Node3D.new()
+			wheel_orientation.name = "WheelModelOrientation"
+			# The GTA/Sollumz preview rotates the shared left-side wheel mesh
+			# 180 degrees for the opposite side. Keep that per-instance transform.
+			if i == 1 or i == 3:
+				wheel_orientation.rotation.y = PI
+			wheel_spin_pivot.add_child(wheel_orientation)
+			var wheel_instance := MeshInstance3D.new()
+			wheel_instance.name = "PeugeotWheelMesh"
+			wheel_instance.mesh = source_wheel_mesh
+			wheel_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			wheel_orientation.add_child(wheel_instance)
+		else:
+			# Retain a visible fallback for development scenes where the generated
+			# GLB is intentionally absent; release validation requires the real mesh.
+			var tire := MeshInstance3D.new()
+			tire.name = "TireMesh"
+			var tire_mesh := CylinderMesh.new()
+			tire_mesh.top_radius = config.wheel_radius
+			tire_mesh.bottom_radius = config.wheel_radius
+			tire_mesh.height = 0.26
+			tire_mesh.radial_segments = 24
+			tire.mesh = tire_mesh
+			tire.rotation.z = PI * 0.5
+			tire.material_override = rubber
+			wheel_tilt.add_child(tire)
+			var rim_instance := MeshInstance3D.new()
+			rim_instance.name = "RimMesh"
+			var rim_mesh := CylinderMesh.new()
+			rim_mesh.top_radius = config.wheel_radius * 0.59
+			rim_mesh.bottom_radius = config.wheel_radius * 0.59
+			rim_mesh.height = 0.272
+			rim_mesh.radial_segments = 20
+			rim_instance.mesh = rim_mesh
+			rim_instance.rotation.z = PI * 0.5
+			rim_instance.material_override = rim
+			wheel_tilt.add_child(rim_instance)
+			var hub := MeshInstance3D.new()
+			hub.name = "WheelHub"
+			var hub_mesh := CylinderMesh.new()
+			hub_mesh.top_radius = 0.075
+			hub_mesh.bottom_radius = 0.075
+			hub_mesh.height = 0.285
+			hub_mesh.radial_segments = 16
+			hub.mesh = hub_mesh
+			hub.rotation.z = PI * 0.5
+			hub.material_override = trim
+			wheel_tilt.add_child(hub)
+
+func _load_peugeot_wheel_mesh_resource() -> Dictionary:
+	const wheel_path := "res://Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX_Wheel.glb"
+	var wheel_scene := load(wheel_path) as PackedScene
+	if wheel_scene == null:
+		push_warning("Peugeot Pars LX wheel GLB is unavailable; using development fallback geometry.")
+		return {}
+	var instance := wheel_scene.instantiate()
+	var wheel_asset := _find_first_mesh_instance(instance)
+	instance.free()
+	if wheel_asset.is_empty():
+		push_error("Peugeot wheel GLB imported, but it contains no MeshInstance3D geometry.")
+	return wheel_asset
+
+
+func _find_first_mesh_instance(node: Node, parent_transform: Transform3D = Transform3D.IDENTITY) -> Dictionary:
+	var accumulated_transform := parent_transform
+	if node is Node3D:
+		accumulated_transform = parent_transform * (node as Node3D).transform
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		return {
+			"mesh": (node as MeshInstance3D).mesh,
+			"transform": accumulated_transform
+		}
+	for child in node.get_children():
+		var found := _find_first_mesh_instance(child, accumulated_transform)
+		if not found.is_empty():
+			return found
+	return {}
+
 
 func _build_camera() -> void:
 	follow_camera = Camera3D.new()

@@ -14,6 +14,8 @@ var _shift_down_was_pressed := false
 var _wheel_visual_pivots: Array[Node3D] = []
 var _wheel_visual_tilts: Array[Node3D] = []
 var _wheel_visual_meshes: Array = []
+var _wheel_visual_spin_pivots: Array[Node3D] = []
+var _wheel_visual_spin_signs: Array[float] = []
 var _wheel_visual_sync_usec := 0
 var _active_joypad_id: int = -1
 
@@ -148,9 +150,14 @@ func _sync_wheel_visuals() -> void:
 		pivot.rotation.y = -values.y
 		tilt.rotation.z = geometry.x
 		var spin := values.z
-		for mesh in _wheel_visual_meshes[i]:
-			if is_instance_valid(mesh):
-				mesh.rotation = Vector3(spin, 0.0, PI * 0.5)
+		if i < _wheel_visual_spin_pivots.size() and is_instance_valid(_wheel_visual_spin_pivots[i]):
+			# The right-side instances are flipped 180 degrees to keep the outer
+			# wheel face outward, so their local axle-spin sign is reversed.
+			_wheel_visual_spin_pivots[i].rotation.x = spin * _wheel_visual_spin_signs[i]
+		else:
+			for mesh in _wheel_visual_meshes[i]:
+				if is_instance_valid(mesh):
+					mesh.rotation = Vector3(spin, 0.0, PI * 0.5)
 
 func _cache_wheel_visual_nodes() -> void:
 	var geometry := get_node_or_null("PlayerCarGeometry") as Node3D
@@ -160,17 +167,24 @@ func _cache_wheel_visual_nodes() -> void:
 	_wheel_visual_pivots.clear()
 	_wheel_visual_tilts.clear()
 	_wheel_visual_meshes.clear()
+	_wheel_visual_spin_pivots.clear()
+	_wheel_visual_spin_signs.clear()
 	for label in labels:
 		var pivot := geometry.get_node_or_null("Wheel_" + label) as Node3D
 		_wheel_visual_pivots.append(pivot)
 		var tilt: Node3D = null
 		var meshes: Array[MeshInstance3D] = []
+		var spin_pivot: Node3D = null
 		if pivot != null:
 			tilt = pivot.get_node_or_null("WheelTilt") as Node3D
 		_wheel_visual_tilts.append(tilt)
 		if tilt != null:
-			for mesh_name in ["TireMesh", "RimMesh", "WheelHub"]:
-				var mesh := tilt.get_node_or_null(mesh_name) as MeshInstance3D
-				if mesh != null:
-					meshes.append(mesh)
+			spin_pivot = tilt.get_node_or_null("WheelSpinPivot") as Node3D
+			if spin_pivot == null:
+				for mesh_name in ["TireMesh", "RimMesh", "WheelHub"]:
+					var mesh := tilt.get_node_or_null(mesh_name) as MeshInstance3D
+					if mesh != null:
+						meshes.append(mesh)
+		_wheel_visual_spin_pivots.append(spin_pivot)
+		_wheel_visual_spin_signs.append(-1.0 if label.ends_with("R") else 1.0)
 		_wheel_visual_meshes.append(meshes)

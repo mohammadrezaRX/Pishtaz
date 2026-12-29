@@ -83,25 +83,169 @@ func _audit_procedural_vehicle_geometry() -> void:
 		push_error("VEHICLE_ASSET_AUDIT_FAIL player geometric body is missing.")
 		failed = true
 	else:
+		var labels := ["FL", "FR", "RL", "RR"]
+		var shared_wheel_mesh: Mesh = null
 		var wheel_count := 0
-		var tire_count := 0
-		var rim_count := 0
-		var tilt_count := 0
-		for child in geometry.get_children():
-			if child is Node3D and str(child.name).begins_with("Wheel_"):
-				wheel_count += 1
-				var wheel_tilt := child.get_node_or_null("WheelTilt") as Node3D
-				if wheel_tilt != null:
-					tilt_count += 1
-					if wheel_tilt.get_node_or_null("TireMesh") is MeshInstance3D:
-						tire_count += 1
-					if wheel_tilt.get_node_or_null("RimMesh") is MeshInstance3D:
-						rim_count += 1
-		if wheel_count != 4 or tilt_count != 4 or tire_count != 4 or rim_count != 4:
-			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent wheel/tilt/tire/rim assemblies; got wheels=%d tilts=%d tires=%d rims=%d" % [wheel_count, tilt_count, tire_count, rim_count])
+		var wheel_tilt_count := 0
+		var spin_pivot_count := 0
+		var visual_instance_count := 0
+		var pivot_ids: Array[int] = []
+		var spin_ids: Array[int] = []
+		var controller := player as VehicleController
+		var runtime_config: VehicleConfig = controller.vehicle_config if controller != null else null
+		for i in range(labels.size()):
+			var label: String = labels[i]
+			var pivot := geometry.get_node_or_null("Wheel_" + label) as Node3D
+			if pivot == null:
+				continue
+			wheel_count += 1
+			pivot_ids.append(pivot.get_instance_id())
+			var wheel_tilt := pivot.get_node_or_null("WheelTilt") as Node3D
+			if wheel_tilt == null:
+				continue
+			wheel_tilt_count += 1
+			var spin_pivot := wheel_tilt.get_node_or_null("WheelSpinPivot") as Node3D
+			if spin_pivot == null:
+				continue
+			spin_pivot_count += 1
+			spin_ids.append(spin_pivot.get_instance_id())
+			var orientation := spin_pivot.get_node_or_null("WheelModelOrientation") as Node3D
+			var wheel_mesh_instance := orientation.get_node_or_null("PeugeotWheelMesh") as MeshInstance3D if orientation != null else null
+			if wheel_mesh_instance == null or wheel_mesh_instance.mesh == null:
+				continue
+			visual_instance_count += 1
+			if shared_wheel_mesh == null:
+				shared_wheel_mesh = wheel_mesh_instance.mesh
+			elif wheel_mesh_instance.mesh != shared_wheel_mesh:
+				push_error("VEHICLE_ASSET_AUDIT_FAIL wheel instances do not share one source mesh resource.")
+				failed = true
+			var expected_side_yaw := PI if label == "FR" or label == "RR" else 0.0
+			if not is_equal_approx(orientation.rotation.y, expected_side_yaw):
+				push_error("VEHICLE_ASSET_AUDIT_FAIL %s wheel side orientation is incorrect." % label)
+				failed = true
+			if runtime_config != null:
+				var wheel_aabb := wheel_mesh_instance.mesh.get_aabb()
+				var measured_radius := maxf(wheel_aabb.size.y, wheel_aabb.size.z) * 0.5
+				if absf(measured_radius - runtime_config.wheel_radius) > 0.008:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL %s runtime radius %.4f does not match physics %.4f." % [
+						label, measured_radius, runtime_config.wheel_radius
+					])
+					failed = true
+		if wheel_count != 4 or wheel_tilt_count != 4 or spin_pivot_count != 4 or visual_instance_count != 4:
+			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent real wheel instances; got pivots=%d tilts=%d spin_pivots=%d mesh_instances=%d" % [
+				wheel_count, wheel_tilt_count, spin_pivot_count, visual_instance_count
+			])
 			failed = true
 		else:
-			print("VEHICLE_ASSET_AUDIT_PASS player_body=procedural wheel_assemblies=%d camber_pivots=%d tire_meshes=%d rim_meshes=%d" % [wheel_count, tilt_count, tire_count, rim_count])
+			var unique_pivot_ids := {}
+			var unique_spin_ids := {}
+			for instance_id in pivot_ids:
+				unique_pivot_ids[instance_id] = true
+			for instance_id in spin_ids:
+				unique_spin_ids[instance_id] = true
+			if unique_pivot_ids.size() != 4 or unique_spin_ids.size() != 4:
+				push_error("VEHICLE_ASSET_AUDIT_FAIL wheel pivots or spin pivots are not independent nodes.")
+				failed = true
+			else:
+				print("VEHICLE_ASSET_AUDIT_PASS real_wheel_mesh_shared=true instances=%d independent_pivots=%d independent_spin_pivots=%d" % [
+					visual_instance_count, pivot_ids.size(), spin_ids.size()
+				])
+
+		var manifest_path := "res://Assets/ThirdParty/PeugeotParsLX2007/wheel_runtime_manifest.json"
+		if not FileAccess.file_exists(manifest_path):
+			push_error("VEHICLE_ASSET_AUDIT_FAIL wheel runtime manifest is missing.")
+			failed = true
+		else:
+			var manifest_value: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
+			if not manifest_value is Dictionary:
+				push_error("VEHICLE_ASSET_AUDIT_FAIL wheel runtime manifest is invalid JSON.")
+				failed = true
+			else:
+				var manifest: Dictionary = manifest_value
+				var expected_bones := ["wheel_lf", "wheel_rf", "wheel_lr", "wheel_rr"]
+				var collisions: Array = manifest.get("collision_meshes", [])
+				var hub_records: Array = manifest.get("source_hub_alignment", [])
+				var operator_report: Dictionary = manifest.get("official_generate_wheel_instances_operator", {})
+				if manifest.get("sollumz_is_wheel_mesh", false) != true or manifest.get("wheel_bones", []) != expected_bones:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL Sollumz wheel flag or four bone map is incomplete.")
+					failed = true
+				if collisions.size() != 4:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent source collision meshes, got %d." % collisions.size())
+					failed = true
+				else:
+					for collision_record in collisions:
+						if float(collision_record.get("bone_to_collision_center_error_m", 999.0)) > 0.03:
+							push_error("VEHICLE_ASSET_AUDIT_FAIL collision is not aligned with its wheel bone: %s." % str(collision_record.get("collision_object", "unknown")))
+							failed = true
+				if hub_records.size() != 4 or manifest.get("runtime_mesh_geometry_includes_original_tyre_and_hub", false) != true:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL the four original rim/hub meshes were not included in the runtime wheel geometry.")
+					failed = true
+				else:
+					for hub_record in hub_records:
+						if int(hub_record.get("vertices", 0)) != 737 or int(hub_record.get("polygons", 0)) != 1046 or float(hub_record.get("bone_to_hub_center_error_m", 999.0)) > 0.03:
+							push_error("VEHICLE_ASSET_AUDIT_FAIL source hub alignment/topology is invalid: %s." % str(hub_record.get("hub_object", "unknown")))
+							failed = true
+				if int(manifest.get("combined_tyre_and_rim_vertex_count", 0)) != 16226 or int(manifest.get("combined_tyre_and_rim_polygon_count", 0)) != 22475:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL combined wheel mesh geometry does not contain the source tyre and hub topology.")
+					failed = true
+				if operator_report.get("operator_id", "") != "sollumz.generate_wheel_instances" or operator_report.get("preview_instances", []).size() != 3 or operator_report.get("instances_share_source_mesh_data", false) != true:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL official Sollumz wheel preview did not validate all three generated instances.")
+					failed = true
+				if runtime_config != null and absf(float(manifest.get("runtime_visual_wheel_radius_m", 0.0)) - runtime_config.wheel_radius) > 0.001:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL runtime wheel manifest radius does not match the physics profile.")
+					failed = true
+
+		# Verify the existing VehicleController sends steering only to the front axle
+		# and applies that steering to the imported wheel pivots.
+		if controller != null:
+			controller.set_touch_input(0.55, 0.0, 0.0)
+			for frame in range(12):
+				await physics_frame
+			await process_frame
+			var wheel_debug: Dictionary = controller.get_physics_debug_data()
+			var wheel_states: Array = wheel_debug.get("wheels", [])
+			if wheel_states.size() != 4:
+				push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL physics did not expose four wheel states.")
+				failed = true
+			else:
+				for i in range(4):
+					var pivot := geometry.get_node_or_null("Wheel_" + labels[i]) as Node3D
+					var steer_angle := float(wheel_states[i].get("steer_angle", 0.0))
+					if i < 2 and absf(steer_angle) < 0.01:
+						push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL front wheel %s did not steer." % labels[i])
+						failed = true
+					elif i >= 2 and absf(steer_angle) > 0.005:
+						push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL rear wheel %s received steering." % labels[i])
+						failed = true
+					if pivot != null and absf(pivot.rotation.y + steer_angle) > 0.003:
+						push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL %s visual pivot is not following its physics steering angle." % labels[i])
+						failed = true
+				controller.set_touch_input(0.0, 0.0, 0.0)
+			# Confirm each wheel has a genuinely independent spin pivot.
+			var spin_nodes: Array[Node3D] = []
+			for label in labels:
+				var pivot := geometry.get_node_or_null("Wheel_" + label) as Node3D
+				var tilt := pivot.get_node_or_null("WheelTilt") as Node3D if pivot != null else null
+				var spin_node := tilt.get_node_or_null("WheelSpinPivot") as Node3D if tilt != null else null
+				if spin_node != null:
+					spin_nodes.append(spin_node)
+			if spin_nodes.size() == 4:
+				var saved_rotations: Array[float] = []
+				for spin_node in spin_nodes:
+					saved_rotations.append(spin_node.rotation.x)
+				spin_nodes[0].rotation.x += 0.17
+				for i in range(1, 4):
+					if absf(spin_nodes[i].rotation.x - saved_rotations[i]) > 0.0001:
+						push_error("VEHICLE_WHEEL_SPIN_AUDIT_FAIL rotating FL changed another wheel's spin pivot.")
+						failed = true
+				for i in range(4):
+					spin_nodes[i].rotation.x = saved_rotations[i]
+			else:
+				push_error("VEHICLE_WHEEL_SPIN_AUDIT_FAIL four independent spin pivots were not found.")
+				failed = true
+			if not failed:
+				print("VEHICLE_STEERING_VISUAL_AUDIT_PASS front_axle_steers=true rear_axle_steers=false visual_pivots_follow_physics=true")
+				print("VEHICLE_WHEEL_SPIN_AUDIT_PASS four_independent_spin_pivots=true")
 
 	for batch_name in EXPECTED_BATCHES:
 		var batch := scene.get_node_or_null(batch_name) as MultiMeshInstance3D
