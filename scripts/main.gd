@@ -401,80 +401,19 @@ func _build_player() -> void:
 	box.size = Vector3(1.95, 0.62, 4.15)
 	collider.shape = box
 	player.add_child(collider)
-	_build_geometric_player_car()
+	_build_peugeot_player_car()
 
-func _build_geometric_player_car() -> void:
+func _build_peugeot_player_car() -> void:
 	var geometry := Node3D.new()
 	geometry.name = "PlayerCarGeometry"
+	geometry.set_script(load("res://scripts/Vehicle/PeugeotParsPlayerVisual.gd"))
 	player.add_child(geometry)
-	var body := _make_material(Color(0.075, 0.22, 0.36), 0.27, 0.38)
-	var highlight := _make_material(Color(0.11, 0.31, 0.48), 0.30, 0.32)
-	var glass := _make_material(Color(0.018, 0.055, 0.078), 0.16, 0.12)
-	var rubber := _make_material(Color(0.018, 0.021, 0.024), 0.94)
-	var rim := _make_material(Color(0.48, 0.53, 0.58), 0.24, 0.82)
-	var headlamp := _make_material(Color(0.90, 0.94, 1.0), 0.18, 0.12)
-	var tail := _make_material(Color(0.72, 0.025, 0.018), 0.28, 0.08)
-	var trim := _make_material(Color(0.035, 0.045, 0.052), 0.48, 0.35)
-	_add_box(geometry, "MainBody", Vector3(1.76, 0.42, 3.86), Vector3(0.0, -0.015, 0.0), body)
-	_add_box(geometry, "FrontHood", Vector3(1.72, 0.23, 1.22), Vector3(0.0, 0.245, -1.23), highlight)
-	_add_box(geometry, "RearDeck", Vector3(1.72, 0.23, 0.78), Vector3(0.0, 0.245, 1.48), body)
-	_add_box(geometry, "Cabin", Vector3(1.43, 0.59, 1.88), Vector3(0.0, 0.49, 0.12), body)
-	_add_box(geometry, "Roof", Vector3(1.38, 0.105, 1.34), Vector3(0.0, 0.835, 0.16), highlight)
-	_add_box(geometry, "FrontWindshield", Vector3(1.28, 0.37, 0.035), Vector3(0.0, 0.60, -0.835), glass)
-	_add_box(geometry, "RearWindshield", Vector3(1.25, 0.34, 0.035), Vector3(0.0, 0.60, 1.075), glass)
-	_add_box(geometry, "LeftSideWindow", Vector3(0.035, 0.31, 1.31), Vector3(-0.727, 0.56, 0.13), glass)
-	_add_box(geometry, "RightSideWindow", Vector3(0.035, 0.31, 1.31), Vector3(0.727, 0.56, 0.13), glass)
-	_add_box(geometry, "FrontBumper", Vector3(1.84, 0.15, 0.12), Vector3(0.0, -0.12, -1.96), trim)
-	_add_box(geometry, "RearBumper", Vector3(1.84, 0.15, 0.12), Vector3(0.0, -0.12, 1.96), trim)
-	_add_box(geometry, "FrontGrille", Vector3(0.68, 0.13, 0.035), Vector3(0.0, 0.015, -2.025), trim)
-	_add_box(geometry, "LeftHeadlamp", Vector3(0.34, 0.105, 0.045), Vector3(-0.61, 0.105, -1.995), headlamp)
-	_add_box(geometry, "RightHeadlamp", Vector3(0.34, 0.105, 0.045), Vector3(0.61, 0.105, -1.995), headlamp)
-	_add_box(geometry, "LeftTailLamp", Vector3(0.38, 0.12, 0.045), Vector3(-0.59, 0.105, 2.005), tail)
-	_add_box(geometry, "RightTailLamp", Vector3(0.38, 0.12, 0.045), Vector3(0.59, 0.105, 2.005), tail)
-	var config := (player as VehicleController).vehicle_config
-	var labels := ["FL", "FR", "RL", "RR"]
-	for i in range(config.wheel_positions.size()):
-		var mount: Vector3 = config.wheel_positions[i]
-		var pivot := Node3D.new()
-		pivot.name = "Wheel_" + labels[i]
-		pivot.position = Vector3(mount.x, mount.y - config.suspension_rest_length, mount.z)
-		geometry.add_child(pivot)
-		var wheel_tilt := Node3D.new()
-		wheel_tilt.name = "WheelTilt"
-		pivot.add_child(wheel_tilt)
-		var tire := MeshInstance3D.new()
-		tire.name = "TireMesh"
-		var tire_mesh := CylinderMesh.new()
-		tire_mesh.top_radius = config.wheel_radius
-		tire_mesh.bottom_radius = config.wheel_radius
-		tire_mesh.height = 0.26
-		tire_mesh.radial_segments = 24
-		tire.mesh = tire_mesh
-		tire.rotation.z = PI * 0.5
-		tire.material_override = rubber
-		wheel_tilt.add_child(tire)
-		var rim_instance := MeshInstance3D.new()
-		rim_instance.name = "RimMesh"
-		var rim_mesh := CylinderMesh.new()
-		rim_mesh.top_radius = config.wheel_radius * 0.59
-		rim_mesh.bottom_radius = config.wheel_radius * 0.59
-		rim_mesh.height = 0.272
-		rim_mesh.radial_segments = 20
-		rim_instance.mesh = rim_mesh
-		rim_instance.rotation.z = PI * 0.5
-		rim_instance.material_override = rim
-		wheel_tilt.add_child(rim_instance)
-		var hub := MeshInstance3D.new()
-		hub.name = "WheelHub"
-		var hub_mesh := CylinderMesh.new()
-		hub_mesh.top_radius = 0.075
-		hub_mesh.bottom_radius = 0.075
-		hub_mesh.height = 0.285
-		hub_mesh.radial_segments = 16
-		hub.mesh = hub_mesh
-		hub.rotation.z = PI * 0.5
-		hub.material_override = trim
-		wheel_tilt.add_child(hub)
+
+	var controller := player as VehicleController
+	if controller == null or not geometry.call("setup", controller.vehicle_config):
+		push_error("PLAYER_VEHICLE_FAIL Peugeot Pars LX visual could not be initialized.")
+
+
 
 func _build_camera() -> void:
 	follow_camera = Camera3D.new()
