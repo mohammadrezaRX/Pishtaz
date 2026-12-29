@@ -106,13 +106,13 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: gamepad steering noise inside the deadzone was not removed.")
 		return false
 	var expected_axis := (0.64 - 0.14) / (1.0 - 0.14)
-	if absf(INPUT_STATE_SCRIPT.apply_gamepad_stick_deadzone(0.64) - expected_axis) > 0.001:
+	if absf(VEHICLE_SCRIPT.apply_gamepad_stick_deadzone(0.64) - expected_axis) > 0.001:
 		push_error("Vehicle test failed: gamepad steering deadzone did not preserve the remaining axis range.")
 		return false
-	if absf(INPUT_STATE_SCRIPT.apply_gamepad_stick_deadzone(-1.0) + 1.0) > 0.001:
+	if absf(VEHICLE_SCRIPT.apply_gamepad_stick_deadzone(-1.0) + 1.0) > 0.001:
 		push_error("Vehicle test failed: gamepad full-left steering was not preserved.")
 		return false
-	if absf(INPUT_STATE_SCRIPT.apply_gamepad_stick_deadzone(-0.08)) > 0.0001:
+	if absf(VEHICLE_SCRIPT.apply_gamepad_stick_deadzone(-0.08)) > 0.0001:
 		push_error("Vehicle test failed: camera stick drift inside the deadzone was not removed.")
 		return false
 	print("VEHICLE_GAMEPAD_DEADZONE_PASS steering=true camera=true full_range=true")
@@ -129,19 +129,19 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if not VEHICLE_SCRIPT.resolve_reverse_request(true, false, false, reverse_input_state):
 		push_error("Vehicle test failed: holding reverse toggled the request more than once.")
 		return false
-	if not reverse_controller.resolve_reverse_request(false, false, false):
+	if not VEHICLE_SCRIPT.resolve_reverse_request(false, false, false, reverse_input_state):
 		push_error("Vehicle test failed: releasing the keyboard key cancelled the selected reverse gear.")
 		return false
-	if reverse_controller.resolve_reverse_request(true, false, false):
+	if VEHICLE_SCRIPT.resolve_reverse_request(true, false, false, reverse_input_state):
 		push_error("Vehicle test failed: a second keyboard press did not toggle back to forward.")
 		return false
-	if not reverse_controller.resolve_reverse_request(false, true, false) or not reverse_controller.resolve_reverse_request(false, false, false):
+	if not VEHICLE_SCRIPT.resolve_reverse_request(false, true, false, reverse_input_state) or not VEHICLE_SCRIPT.resolve_reverse_request(false, false, false, reverse_input_state):
 		push_error("Vehicle test failed: gamepad reverse request did not latch.")
 		return false
-	if not reverse_controller.resolve_reverse_request(false, false, true):
+	if not VEHICLE_SCRIPT.resolve_reverse_request(false, false, true, reverse_input_state):
 		push_error("Vehicle test failed: mobile reverse toggle did not enable reverse.")
 		return false
-	if reverse_controller.resolve_reverse_request(false, false, false):
+	if VEHICLE_SCRIPT.resolve_reverse_request(false, false, false, reverse_input_state):
 		push_error("Vehicle test failed: mobile reverse toggle did not disable reverse.")
 		return false
 	print("VEHICLE_REVERSE_INPUT_PASS keyboard_toggle=true gamepad_latch=true mobile_toggle=true")
