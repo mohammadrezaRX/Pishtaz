@@ -76,7 +76,7 @@ func _run_step_probe_test() -> void:
 		quit(1)
 		return
 
-	print("WHEEL_STEP_PROBE_PASS contact_y=%.3f suspension_length=%.3f" % [
+	print("WHEEL_STEP_PROBE_PASS contact_y=%.3f suspension_length=%.3f vertical_travel=true" % [
 		wheel.contact_position.y,
 		wheel.suspension_length
 	])
