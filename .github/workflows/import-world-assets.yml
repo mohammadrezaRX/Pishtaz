@@ -1,0 +1,62 @@
+name: Pishtaz World Asset Import
+
+on:
+  push:
+    branches:
+      - world/realistic-city-environment-2026-12-29
+    paths:
+      - "Tools/install-world-assets.ps1"
+      - "ASSET_SOURCES_WORLD.md"
+      - ".github/workflows/import-world-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pishtaz-world-assets
+  cancel-in-progress: false
+
+jobs:
+  import-world-assets:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Checkout the world environment branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          lfs: true
+
+      - name: Install Git LFS
+        shell: pwsh
+        run: |
+          git lfs install
+          if ($LASTEXITCODE -ne 0) { throw 'Git LFS initialization failed.' }
+
+      - name: Download and validate CC0 world assets
+        shell: pwsh
+        run: ./Tools/install-world-assets.ps1
+
+      - name: Commit and push imported assets
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- Assets/Imported/Textures Assets/Imported/Models/PolyHaven ASSET_SOURCES_WORLD.md
+          git diff --cached --quiet
+          $diffExit = $LASTEXITCODE
+          if ($diffExit -eq 0) {
+            Write-Host 'All world assets are already present.'
+          }
+          elseif ($diffExit -eq 1) {
+            git commit -m 'Import CC0 realistic world environment assets'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not commit imported world assets.' }
+            git lfs push origin HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Could not upload Git LFS objects.' }
+            git push origin "HEAD:$env:GITHUB_REF_NAME"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not push imported assets to the world branch.' }
+          }
+          else {
+            throw "git diff failed with exit code $diffExit."
+          }
