@@ -151,6 +151,7 @@ jobs:
             exit 1
           fi
 
+      # VehicleInputState is loaded through explicit preload in both gameplay scripts.
       - name: Run four-wheel vehicle physics acceptance tests
         shell: bash
         run: |
