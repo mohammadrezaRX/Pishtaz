@@ -72,6 +72,7 @@ jobs:
           for ci, comp in enumerate(components):
               for vi in comp:
                   vertex_to_component[vi] = ci
+          for ci, comp in enumerate(components):
               verts = [me.vertices[i] for i in comp]
               coords = [v.co for v in verts]
               lo = [min(float(v[k]) for v in coords) for k in range(3)]
