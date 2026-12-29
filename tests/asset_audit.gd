@@ -229,7 +229,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 						if i < 2 and absf(steer_angle) < 0.01:
 							push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL front wheel %s did not steer." % labels[i])
 							failed = true
-					elif i >= 2 and absf(steer_angle) > 0.005:
+						elif i >= 2 and absf(steer_angle) > 0.005:
 							push_error("VEHICLE_STEERING_VISUAL_AUDIT_FAIL rear wheel %s received steering." % labels[i])
 							failed = true
 						if pivot != null and absf(pivot.rotation.y + steer_angle) > 0.003:
