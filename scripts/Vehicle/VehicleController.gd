@@ -143,7 +143,7 @@ func _physics_process(_delta: float) -> void:
 	var gamepad_brake := 0.0
 	if _active_joypad_id >= 0:
 		var pad := _active_joypad_id
-		gamepad_steering = apply_gamepad_stick_deadzone(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X))
+		gamepad_steering = VehicleController.apply_gamepad_stick_deadzone(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X))
 		gamepad_throttle = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) + 1.0) * 0.5)
 		gamepad_brake = maxf(0.0, (Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) + 1.0) * 0.5)
 		handbrake = maxf(handbrake, 1.0 if Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER) else 0.0)
@@ -159,7 +159,7 @@ func _physics_process(_delta: float) -> void:
 		shift_down()
 	_shift_up_was_pressed = up_pressed
 	_shift_down_was_pressed = down_pressed
-	var reverse := resolve_reverse_request(reverse_key_pressed, reverse_pad_pressed, _touch_reverse, _reverse_input_state)
+	var reverse := VehicleController.resolve_reverse_request(reverse_key_pressed, reverse_pad_pressed, _touch_reverse, _reverse_input_state)
 	_physics_system.set_inputs(steering, throttle, brake, handbrake, reverse, clutch)
 
 func _process(_delta: float) -> void:
