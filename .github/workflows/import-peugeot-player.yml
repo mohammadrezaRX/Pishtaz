@@ -75,7 +75,7 @@ jobs:
           git lfs install
           git lfs track "Assets/Vehicles/PeugeotParsLX/**/*.fbx"
           git lfs track "SourceAssets/Vehicles/PeugeotParsLX/**/*.blend.source"
-          git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX
+          git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX Tools/inspect_peugeot_fbx.gd.uid
 
       - name: Download and verify Godot 4.8
         shell: bash
@@ -136,8 +136,9 @@ jobs:
           # keep only Peugeot package files.
           while IFS= read -r -d '' untracked; do
             case "$untracked" in
-              Assets/Vehicles/PeugeotParsLX/*|SourceAssets/Vehicles/PeugeotParsLX/*) ;;
+              Assets/Vehicles/PeugeotParsLX/*|SourceAssets/Vehicles/PeugeotParsLX/*|Tools/inspect_peugeot_fbx.gd.uid) ;;
               *.import) rm -f "$untracked" ;;
+              *.uid) rm -f "$untracked" ;;
               *) echo "::error::Unexpected untracked file after Godot import: $untracked"; exit 1 ;;
             esac
           done < <(git ls-files --others --exclude-standard -z)
