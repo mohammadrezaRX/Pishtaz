@@ -13,6 +13,7 @@ const STABILITY_SCRIPT = preload("res://scripts/Vehicle/Physics/StabilityControl
 const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
 const PARS_TU5_CONFIG = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 const MAIN_SCRIPT = preload("res://scripts/main.gd")
+const CAMERA_SCRIPT = preload("res://scripts/Vehicle/Camera/ChaseCamera.gd")
 
 func _initialize() -> void:
 	call_deferred("_run_vehicle_test")
@@ -100,6 +101,23 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		return false
 	touch_reset_root.free()
 	print("VEHICLE_TOUCH_FOCUS_RESET_PASS momentary_inputs_cleared=true reverse_selection_preserved=true")
+
+	var deadzone_controller: VehicleController = VEHICLE_SCRIPT.new()
+	var deadzone_camera: PishtazChaseCamera = CAMERA_SCRIPT.new()
+	if absf(deadzone_controller.apply_gamepad_stick_deadzone(0.08)) > 0.0001:
+		push_error("Vehicle test failed: gamepad steering noise inside the deadzone was not removed.")
+		return false
+	var expected_axis := (0.64 - 0.14) / (1.0 - 0.14)
+	if absf(deadzone_controller.apply_gamepad_stick_deadzone(0.64) - expected_axis) > 0.001:
+		push_error("Vehicle test failed: gamepad steering deadzone did not preserve the remaining axis range.")
+		return false
+	if absf(deadzone_controller.apply_gamepad_stick_deadzone(-1.0) + 1.0) > 0.001:
+		push_error("Vehicle test failed: gamepad full-left steering was not preserved.")
+		return false
+	if absf(deadzone_camera.apply_gamepad_stick_deadzone(-0.08)) > 0.0001:
+		push_error("Vehicle test failed: camera stick drift inside the deadzone was not removed.")
+		return false
+	print("VEHICLE_GAMEPAD_DEADZONE_PASS steering=true camera=true full_range=true")
 
 	var reverse_controller: VehicleController = VEHICLE_SCRIPT.new()
 	if not reverse_controller.resolve_reverse_request(true, false, false):
