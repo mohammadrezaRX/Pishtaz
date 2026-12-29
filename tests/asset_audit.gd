@@ -90,7 +90,12 @@ func _audit_procedural_vehicle_geometry() -> void:
 			print("TERRAIN_AUDIT_PASS chunks=16 heightfield_collisions=16 grid=65x65")
 
 		var terrain_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
-		var terrain_material := terrain_surface.material_override as ShaderMaterial if terrain_surface != null else null
+		var terrain_material: ShaderMaterial = null
+		if terrain_surface != null:
+			if terrain_surface.material_override is ShaderMaterial:
+				terrain_material = terrain_surface.material_override as ShaderMaterial
+			elif terrain_surface.mesh != null and terrain_surface.mesh.get_surface_count() > 0:
+				terrain_material = terrain_surface.mesh.surface_get_material(0) as ShaderMaterial
 		if terrain_material == null:
 			push_error("TERRAIN_PBR_AUDIT_FAIL layered terrain shader material is missing.")
 			failed = true
@@ -229,14 +234,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("SCENE_BATCH_AUDIT_PASS lamp_fixtures=rectangular")
 
-	var collision_body := scene.get_node_or_null("ParkedCarsCollision") as StaticBody3D
-	if collision_body == null or collision_body.get_child_count() != 12:
-		push_error("SCENE_BATCH_AUDIT_FAIL parked-car collision shapes are not preserved.")
+	var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
+	var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
+	if residential_collision == null or residential_collision.get_child_count() != 4:
+		push_error("CITY_COLLISION_AUDIT_FAIL residential building shell collision is missing.")
 		failed = true
-	var fence_body := scene.get_node_or_null("RoadsideFenceCollision") as StaticBody3D
-	if fence_body == null or fence_body.get_child_count() != 30:
-		push_error("SCENE_BATCH_AUDIT_FAIL fence collision shapes are not preserved.")
+	if industrial_collision == null or industrial_collision.get_child_count() != 4:
+		push_error("CITY_COLLISION_AUDIT_FAIL factory building shell collision is missing.")
 		failed = true
+	if residential_collision != null and industrial_collision != null:
+		print("CITY_COLLISION_AUDIT_PASS residential_shell=true industrial_shell=true")
 
 	var camera := scene.get_node_or_null("ChaseCamera") as PishtazChaseCamera
 	if camera == null or camera.base_distance < 8.0 or camera.look_ahead_distance < 1.0 or camera.speed_fov_gain < 4.0:
