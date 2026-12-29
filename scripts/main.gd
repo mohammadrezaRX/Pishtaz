@@ -15,8 +15,7 @@ var asphalt_tile_value: Label
 var grass_tile_value: Label
 var _debug_visible := false
 var _debug_key_was_pressed := false
-@export var grass_material_resource: StandardMaterial3D
-var grass_material: StandardMaterial3D
+var terrain_generator: TerrainGenerator
 var asphalt_material: StandardMaterial3D
 var concrete_material: StandardMaterial3D
 var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "brake": false, "handbrake": false, "clutch": false, "reverse": false}
@@ -46,7 +45,7 @@ func _ready() -> void:
 	_build_ground()
 	_build_road()
 	_build_road_markings()
-	_build_parked_cars()
+	_build_city_assets()
 	_build_roadside_props()
 	_build_player()
 	_build_camera()
@@ -243,12 +242,6 @@ func _build_environment() -> void:
 	add_child(sunlight)
 
 func _prepare_materials() -> void:
-	# Reduce high-frequency ground detail while preserving the original PBR maps.
-	var grass_base := grass_material_resource
-	assert(grass_base != null, "Missing mipmapped Grass001 PBR material.")
-	grass_material = grass_base.duplicate() as StandardMaterial3D
-	grass_material.uv1_scale = Vector3(500.0 / 8.0, 500.0 / 8.0, 1.0)
-	grass_material.ao_enabled = not _mobile_mode and grass_material.ao_texture != null
 	# Keep asphalt texel density consistent: one 1K tile per 4m in both axes.
 	# The previous 22 x 380 tiling made the asphalt grain unnecessarily tiny at driving distance.
 	# Use a larger world-space asphalt tile to reduce distant texture shimmer.
@@ -279,27 +272,11 @@ func _load_pbr_material(folder_name: String, texture_prefix: String, tiling: Vec
 	return material
 
 func _build_ground() -> void:
-	var ground := StaticBody3D.new()
-	ground.name = "GrassGround"
-	ground.position.y = -0.30
-	add_child(ground)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(500.0, 0.5, 500.0)
-	shape.shape = box
-	ground.add_child(shape)
-	ground.set_meta("surface_friction", 0.62)
-	var physics := PhysicsMaterial.new()
-	physics.friction = 0.62
-	ground.physics_material_override = physics
-	var surface := MeshInstance3D.new()
-	surface.name = "GrassPBRSurface"
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(500.0, 500.0)
-	surface.mesh = plane
-	surface.position.y = 0.255
-	surface.material_override = grass_material
-	ground.add_child(surface)
+	terrain_generator = TerrainGenerator.new()
+	terrain_generator.name = "ChunkedTerrainWorld"
+	add_child(terrain_generator)
+	terrain_generator.build()
+
 
 func _build_road() -> void:
 	var road := StaticBody3D.new()
@@ -364,77 +341,16 @@ func _build_road_markings() -> void:
 			bay_transforms.append(Transform3D(Basis(), Vector3(side * 7.35, 0.138, float(z))))
 	_add_multimesh_batch("ParkingBayMarkingBatch", bay_mesh, line, bay_transforms)
 
-func _build_parked_cars() -> void:
-	var material := _make_material(Color(0.34, 0.39, 0.45), 0.84, 0.05)
-	var collision_body := StaticBody3D.new()
-	collision_body.name = "ParkedCarsCollision"
-	add_child(collision_body)
-
-	var collision_shape := BoxShape3D.new()
-	collision_shape.size = Vector3(2.2, 1.4, 4.5)
-	var visual_mesh := BoxMesh.new()
-	visual_mesh.size = Vector3(2.12, 1.48, 4.35)
-	var visual_transforms: Array[Transform3D] = []
-
-	for i in range(6):
-		var left_z := -112.0 + float(i) * 43.0
-		var right_z := -91.0 + float(i) * 43.0
-		_add_parked_car_collision(collision_body, collision_shape, -7.35, left_z, false)
-		_add_parked_car_collision(collision_body, collision_shape, 7.35, right_z, true)
-		visual_transforms.append(Transform3D(Basis(), Vector3(-7.35, 0.86, left_z)))
-		visual_transforms.append(Transform3D(Basis().rotated(Vector3.UP, PI), Vector3(7.35, 0.86, right_z)))
-
-	_add_multimesh_batch("ParkedCarVisualBatch", visual_mesh, material, visual_transforms)
-
-
-func _add_parked_car_collision(parent: StaticBody3D, shape: Shape3D, x: float, z: float, backwards: bool) -> void:
-	var collider := CollisionShape3D.new()
-	collider.shape = shape
-	collider.position = Vector3(x, 0.82, z)
-	if backwards:
-		collider.rotation.y = PI
-	parent.add_child(collider)
-
-
 func _build_roadside_props() -> void:
-	var trunk_material := _make_material(Color(0.24, 0.13, 0.065), 0.96)
-	var foliage_material := _make_material(Color(0.16, 0.38, 0.17), 0.94)
-	var foliage_light_material := _make_material(Color(0.24, 0.49, 0.20), 0.94)
+	# Street lights remain as lightweight utility geometry until a matching
+	# real-world street-light asset is imported. Fake trees and fence meshes
+	# have been removed; vegetation and rocks now come from CC0 glTF assets.
 	var lamp_metal := _make_material(Color(0.12, 0.15, 0.17), 0.55, 0.45)
 	var lamp_glow := StandardMaterial3D.new()
 	lamp_glow.albedo_color = Color(1.0, 0.82, 0.48)
 	lamp_glow.emission_enabled = true
 	lamp_glow.emission = Color(1.0, 0.68, 0.28)
 	lamp_glow.emission_energy_multiplier = 1.4
-
-	var tree_positions: Array[Vector3] = []
-	for i in range(9):
-		var z := -164.0 + float(i) * 41.0
-		for side in [-1.0, 1.0]:
-			tree_positions.append(Vector3(side * 20.0, 0.0, z))
-
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.16
-	trunk_mesh.bottom_radius = 0.28
-	trunk_mesh.height = 2.8
-	var trunk_transforms: Array[Transform3D] = []
-	for tree_position in tree_positions:
-		trunk_transforms.append(Transform3D(Basis(), tree_position + Vector3(0.0, 1.4, 0.0)))
-	_add_multimesh_batch("RoadsideTreeTrunkBatch", trunk_mesh, trunk_material, trunk_transforms)
-
-	for layer in range(3):
-		var crown_mesh := CylinderMesh.new()
-		crown_mesh.top_radius = 0.04
-		crown_mesh.bottom_radius = 1.35 - float(layer) * 0.18
-		crown_mesh.height = 2.35
-		var spread := 1.0 - float(layer) * 0.12
-		var crown_transforms: Array[Transform3D] = []
-		for tree_position in tree_positions:
-			var crown_position := tree_position + Vector3(0.0, 2.75 + float(layer) * 0.62, 0.0)
-			var crown_basis := Basis().scaled(Vector3(spread, 1.0, spread))
-			crown_transforms.append(Transform3D(crown_basis, crown_position))
-		var crown_material: Material = foliage_material if layer != 1 else foliage_light_material
-		_add_multimesh_batch("RoadsideTreeCanopy%dBatch" % layer, crown_mesh, crown_material, crown_transforms)
 
 	var lamp_positions: Array[Vector3] = []
 	for i in range(7):
@@ -450,50 +366,26 @@ func _build_roadside_props() -> void:
 	var arm_mesh := BoxMesh.new()
 	arm_mesh.size = Vector3(1.15, 0.09, 0.09)
 	var arm_transforms: Array[Transform3D] = []
-	# A compact rectangular lamp housing replaces the visually detached tiny sphere.
 	var fixture_mesh := BoxMesh.new()
 	fixture_mesh.size = Vector3(0.34, 0.12, 0.24)
 	var fixture_transforms: Array[Transform3D] = []
+
 	for lamp_position in lamp_positions:
 		pole_transforms.append(Transform3D(Basis(), lamp_position + Vector3(0.0, 3.1, 0.0)))
 		arm_transforms.append(Transform3D(Basis(), lamp_position + Vector3(-0.5, 6.0, 0.0)))
 		fixture_transforms.append(Transform3D(Basis(), lamp_position + Vector3(-1.0, 5.94, 0.0)))
+
 	_add_multimesh_batch("RoadsideLampPoleBatch", pole_mesh, lamp_metal, pole_transforms)
 	_add_multimesh_batch("RoadsideLampArmBatch", arm_mesh, lamp_metal, arm_transforms)
 	_add_multimesh_batch("RoadsideLampFixtureBatch", fixture_mesh, lamp_glow, fixture_transforms)
 
-	# Preserve fence collision while avoiding dozens of separate StaticBody3D nodes.
-	var fence_collision := StaticBody3D.new()
-	fence_collision.name = "RoadsideFenceCollision"
-	add_child(fence_collision)
-	var post_size := Vector3(0.16, 1.15, 0.16)
-	var post_shape := BoxShape3D.new()
-	post_shape.size = post_size
-	var post_mesh := BoxMesh.new()
-	post_mesh.size = post_size
-	var post_transforms: Array[Transform3D] = []
-	var rail_size := Vector3(0.16, 0.16, ROAD_LENGTH - 8.0)
-	var rail_shape := BoxShape3D.new()
-	rail_shape.size = rail_size
-	var rail_mesh := BoxMesh.new()
-	rail_mesh.size = rail_size
-	var rail_transforms: Array[Transform3D] = []
-	for side in [-1.0, 1.0]:
-		for segment in range(14):
-			var post_position := Vector3(side * 17.8, 0.58, -175.0 + float(segment) * 26.0)
-			var post_collider := CollisionShape3D.new()
-			post_collider.shape = post_shape
-			post_collider.position = post_position
-			fence_collision.add_child(post_collider)
-			post_transforms.append(Transform3D(Basis(), post_position))
-		var rail_position := Vector3(side * 17.8, 0.85, 0.0)
-		var rail_collider := CollisionShape3D.new()
-		rail_collider.shape = rail_shape
-		rail_collider.position = rail_position
-		fence_collision.add_child(rail_collider)
-		rail_transforms.append(Transform3D(Basis(), rail_position))
-	_add_multimesh_batch("RoadsideFencePostBatch", post_mesh, concrete_material, post_transforms)
-	_add_multimesh_batch("RoadsideFenceRailBatch", rail_mesh, concrete_material, rail_transforms)
+
+func _build_city_assets() -> void:
+	var city_assets := CityAssetBuilder.new()
+	city_assets.name = "City01RealAssets"
+	add_child(city_assets)
+	city_assets.build(terrain_generator)
+
 
 func _build_player() -> void:
 	player = RigidBody3D.new()
@@ -713,10 +605,10 @@ func _on_asphalt_tile_changed(tile_size_m: float) -> void:
 
 
 func _on_grass_tile_changed(tile_size_m: float) -> void:
-	if is_instance_valid(grass_material):
-		grass_material.uv1_scale = Vector3(500.0 / tile_size_m, 500.0 / tile_size_m, 1.0)
+	if is_instance_valid(terrain_generator):
+		terrain_generator.set_texture_scale(tile_size_m)
 	if is_instance_valid(grass_tile_value):
-		grass_tile_value.text = "Grass texture tile: %.0f m" % tile_size_m
+		grass_tile_value.text = "Terrain texture tile: %.0f m" % tile_size_m
 
 
 func _on_debug_toggle_pressed() -> void:
