@@ -1,0 +1,35 @@
+name: Fetch Peugeot Pars LX model
+
+on:
+  push:
+    branches:
+      - assets/peugeot-pars-lx-2007
+    paths:
+      - .github/workflows/fetch-peugeot-pars-lx.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download original mod archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://www.gta5-mods.com/vehicles/2007-peugeot-pars-lx-oiv-replace/download/123524"
+          curl --fail --location --retry 3 --retry-delay 5 \
+            --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36" \
+            "$url" -o PeugeotParsLX2007.zip
+          file PeugeotParsLX2007.zip
+          test "$(stat -c%s PeugeotParsLX2007.zip)" -gt 1000000
+          unzip -tq PeugeotParsLX2007.zip
+      - name: Upload archive as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PeugeotParsLX2007
+          path: PeugeotParsLX2007.zip
+          if-no-files-found: error
+          retention-days: 3
