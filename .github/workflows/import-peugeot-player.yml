@@ -124,12 +124,15 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Godot creates .import sidecars after the first import. Keep them
+          # with the source asset so future clean checkouts import deterministically.
+          git add .gitattributes Assets/Vehicles/PeugeotParsLX SourceAssets/Vehicles/PeugeotParsLX
+          git status --short
           git commit -m "Import Peugeot Pars LX player vehicle source assets"
           git lfs ls-files
-          # The inspector script can receive small maintenance commits while this
-          # import runs. Rebase the asset commit onto the latest branch head.
+          # Rebase with a safety autostash for any editor-generated metadata.
           git fetch origin "$GITHUB_REF_NAME"
-          git rebase "origin/$GITHUB_REF_NAME"
+          git rebase --autostash "origin/$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"
 
       - name: Upload import diagnostics
