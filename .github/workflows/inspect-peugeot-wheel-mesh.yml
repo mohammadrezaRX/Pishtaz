@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 --retry-delay 4 \
-            https://download.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz \
+            https://mirror.blender.org/release/Blender5.0/blender-5.0.1-linux-x64.tar.xz \
             -o /tmp/blender.tar.xz
           mkdir -p /tmp/blender
           tar -xf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
