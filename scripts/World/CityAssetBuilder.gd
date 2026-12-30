@@ -285,10 +285,6 @@ func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 func _build_vegetation() -> void:
 	# A small hero tree anchors the neighborhood green space; smaller assets repeat
 	# around roads and lots with distance visibility limits for mobile devices.
-	_place_model("jacaranda_tree", -34.0, -72.0, 0.38, 0.3, 210.0, true)
-	_place_model("pachira_aquatica_01", 36.0, -60.0, 0.72, 0.8, 160.0, true)
-	_place_model("pachira_aquatica_01", 42.0, 52.0, 0.72, 2.2, 160.0, true)
-	_place_model("quiver_tree_01", 130.0, 112.0, 0.72, 1.1, 150.0, false)
 
 	var shrub_positions := [
 		Vector2(-42.0, -24.0), Vector2(-52.0, 16.0), Vector2(-36.0, 54.0),
