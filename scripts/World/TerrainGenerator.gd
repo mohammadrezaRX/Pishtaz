@@ -4,6 +4,7 @@ class_name TerrainGenerator
 const WORLD_SIZE := 512.0
 const CHUNK_SIZE := 128.0
 const GRID_RESOLUTION := 65
+const COLLISION_GRID_RESOLUTION := int(CHUNK_SIZE) + 1
 const CHUNK_COUNT := 4
 
 var _broad_noise := FastNoiseLite.new()
@@ -174,7 +175,7 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 	vertices.resize(GRID_RESOLUTION * GRID_RESOLUTION)
 	normals.resize(GRID_RESOLUTION * GRID_RESOLUTION)
 	uvs.resize(GRID_RESOLUTION * GRID_RESOLUTION)
-	collision_heights.resize(GRID_RESOLUTION * GRID_RESOLUTION)
+	collision_heights.resize(COLLISION_GRID_RESOLUTION * COLLISION_GRID_RESOLUTION)
 
 	for z in range(GRID_RESOLUTION):
 		for x in range(GRID_RESOLUTION):
@@ -186,9 +187,6 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 			var height := sampled_heights[sample_index]
 			var index := z * GRID_RESOLUTION + x
 			vertices[index] = Vector3(local_x, height, local_z)
-			# HeightMapShape3D is uniformly scaled by 'spacing'; pre-scale Y so
-			# its world-space elevations exactly match the rendered mesh.
-			collision_heights[index] = height / spacing
 			uvs[index] = Vector2(world_x, world_z) * 0.075
 
 			var left_height := sampled_heights[sample_index - 1]
@@ -200,6 +198,17 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 				spacing * 2.0,
 				back_height - front_height
 			).normalized()
+
+	# Build collision at 1 m spacing with unit scale. GodotPhysics3D does not
+	# support scaled HeightMapShape3D on a dynamic RigidBody3D, so collision
+	# resolution is independent of the 2 m visual mesh spacing.
+	for z in range(COLLISION_GRID_RESOLUTION):
+		for x in range(COLLISION_GRID_RESOLUTION):
+			var local_x := -CHUNK_SIZE * 0.5 + float(x)
+			var local_z := -CHUNK_SIZE * 0.5 + float(z)
+			var world_x := center_x + local_x
+			var world_z := center_z + local_z
+			collision_heights[z * COLLISION_GRID_RESOLUTION + x] = height_at(world_x, world_z)
 
 	var indices := PackedInt32Array()
 	indices.resize((GRID_RESOLUTION - 1) * (GRID_RESOLUTION - 1) * 6)
@@ -242,11 +251,11 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 	var collision := CollisionShape3D.new()
 	collision.name = "HeightfieldCollision"
 	var height_shape := HeightMapShape3D.new()
-	height_shape.map_width = GRID_RESOLUTION
-	height_shape.map_depth = GRID_RESOLUTION
+	height_shape.map_width = COLLISION_GRID_RESOLUTION
+	height_shape.map_depth = COLLISION_GRID_RESOLUTION
 	height_shape.map_data = collision_heights
 	collision.shape = height_shape
-	collision.scale = Vector3.ONE * spacing
+	collision.scale = Vector3.ONE
 	terrain_body.add_child(collision)
 
 	var surface := MeshInstance3D.new()
