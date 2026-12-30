@@ -14,6 +14,7 @@ on:
       - world/realistic-city-environment-2026-12-29
       - integration/peugeot-pars-player-2026-12-29
       - fix/loading-terrain-performance-2026-12-30
+      - debug/release-size-test-2026-12-31
     paths:
       - "project.godot"
       - "scenes/**"
@@ -210,17 +211,50 @@ jobs:
             exit 1
           fi
 
-      - name: Export ARM64 Android APK
+      - name: Export ARM64 Android Release APK (temporary size comparison)
+        shell: bash
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ runner.temp }}/pishtaz-release-test.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: pishtaztemp
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
+          set -euo pipefail
           mkdir -p build
-          "$GODOT_BIN" --headless --path . --export-debug "Android" build/Pishtaz.apk
-          test -s build/Pishtaz.apk
-          file build/Pishtaz.apk
+          keytool -genkeypair -noprompt -v \
+            -keystore "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH" \
+            -storepass "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" \
+            -alias "$GODOT_ANDROID_KEYSTORE_RELEASE_USER" \
+            -keypass "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Pishtaz Temporary Size Test, OU=CI, O=Pishtaz, C=AZ"
+          "$GODOT_BIN" --headless --path . --export-release "Android" build/Pishtaz-release.apk
+          test -s build/Pishtaz-release.apk
+          file build/Pishtaz-release.apk
+          python3 - <<'PY'
+          import os, sys, zipfile
+          apk = "build/Pishtaz-release.apk"
+          size = os.path.getsize(apk)
+          baseline = 354952153  # Existing ARM64 debug APK from run 52817688791.
+          print(f"RELEASE_APK_BYTES={size}")
+          print(f"DEBUG_BASELINE_BYTES={baseline}")
+          print(f"SIZE_REDUCTION_PERCENT={(baseline-size)/baseline*100:.2f}")
+          with zipfile.ZipFile(apk) as z:
+              totals = {}
+              for item in z.infolist():
+                  ext = os.path.splitext(item.filename)[1].lower() or "[none]"
+                  row = totals.setdefault(ext, [0, 0, 0])
+                  row[0] += item.file_size
+                  row[1] += item.compress_size
+                  row[2] += 1
+              print("Largest APK entry groups:")
+              for ext, row in sorted(totals.items(), key=lambda x: x[1][0], reverse=True)[:12]:
+                  print(f"{ext}: {row[0]} bytes, {row[2]} entries")
+          PY
 
-      - name: Upload APK artifact
+      - name: Upload temporary Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pishtaz-android-arm64-debug-apk
-          path: build/Pishtaz.apk
+          name: pishtaz-android-arm64-release-size-test
+          path: build/Pishtaz-release.apk
           if-no-files-found: error
           retention-days: 14
