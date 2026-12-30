@@ -70,6 +70,51 @@
     "wheel_lr",
     "wheel_rr"
   ],
+  "runtime_integration": {
+    "engine": "Godot 4.x",
+    "visual_mesh_resource_shared": true,
+    "independent_visual_instances": [
+      {
+        "bone": "wheel_lf",
+        "node": "Wheel_FL",
+        "spin_pivot": "Wheel_FL/WheelTilt/WheelSpinPivot",
+        "steering": true,
+        "spin_axis": "X",
+        "spin_sign": 1.0
+      },
+      {
+        "bone": "wheel_rf",
+        "node": "Wheel_FR",
+        "spin_pivot": "Wheel_FR/WheelTilt/WheelSpinPivot",
+        "steering": true,
+        "spin_axis": "X",
+        "spin_sign": -1.0
+      },
+      {
+        "bone": "wheel_lr",
+        "node": "Wheel_RL",
+        "spin_pivot": "Wheel_RL/WheelTilt/WheelSpinPivot",
+        "steering": false,
+        "spin_axis": "X",
+        "spin_sign": 1.0
+      },
+      {
+        "bone": "wheel_rr",
+        "node": "Wheel_RR",
+        "spin_pivot": "Wheel_RR/WheelTilt/WheelSpinPivot",
+        "steering": false,
+        "spin_axis": "X",
+        "spin_sign": -1.0
+      }
+    ],
+    "source_collision_meshes_preserved": [
+      "wheel_lf.col",
+      "wheel_rf.col",
+      "wheel_lr.col",
+      "wheel_rr.col"
+    ],
+    "runtime_physics": "Godot VehiclePhysics four-wheel raycast suspension and tyre forces; source .col meshes remain in the asset handoff for engine integrations that consume GTA collision geometry."
+  },
   "collision_meshes": [
     {
       "bone": "wheel_lf",
