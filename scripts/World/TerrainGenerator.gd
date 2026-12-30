@@ -10,6 +10,7 @@ var _broad_noise := FastNoiseLite.new()
 var _detail_noise := FastNoiseLite.new()
 var _ridge_noise := FastNoiseLite.new()
 var _terrain_material: ShaderMaterial
+var _mobile_mode := false
 var _pad_heights: Array[float] = []
 var _flatten_pads: Array[Vector3] = [
 	Vector3(66.0, -104.0, 25.0),
@@ -45,6 +46,7 @@ func build_async() -> void:
 
 
 func _prepare_terrain_build() -> void:
+	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
 	_configure_noise()
 	_terrain_material = _create_terrain_material()
 
@@ -115,7 +117,8 @@ func _configure_noise() -> void:
 
 
 func _create_terrain_material() -> ShaderMaterial:
-	var shader := load("res://shaders/terrain_blend.gdshader") as Shader
+	var shader_path := "res://shaders/terrain_blend_mobile.gdshader" if _mobile_mode else "res://shaders/terrain_blend.gdshader"
+	var shader := load(shader_path) as Shader
 	assert(shader != null, "Missing terrain blend shader.")
 	var material := ShaderMaterial.new()
 	material.shader = shader
@@ -123,20 +126,23 @@ func _create_terrain_material() -> ShaderMaterial:
 		"grass_albedo": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_Color.jpg",
 		"soil_albedo": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_Color.jpg",
 		"leaf_mud_albedo": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_Color.jpg",
-		"rock_albedo": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_Color.jpg",
-		"grass_normal": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_NormalGL.jpg",
-		"soil_normal": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_NormalGL.jpg",
-		"leaf_mud_normal": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_NormalGL.jpg",
-		"rock_normal": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_NormalGL.jpg",
-		"grass_roughness": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_Roughness.jpg",
-		"soil_roughness": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_Roughness.jpg",
-		"leaf_mud_roughness": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_Roughness.jpg",
-		"rock_roughness": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_Roughness.jpg",
-		"grass_ao": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_AmbientOcclusion.jpg",
-		"soil_ao": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_AmbientOcclusion.jpg",
-		"leaf_mud_ao": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_AmbientOcclusion.jpg",
-		"rock_ao": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_AmbientOcclusion.jpg"
+		"rock_albedo": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_Color.jpg"
 	}
+	if not _mobile_mode:
+		texture_paths.merge({
+			"grass_normal": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_NormalGL.jpg",
+			"soil_normal": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_NormalGL.jpg",
+			"leaf_mud_normal": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_NormalGL.jpg",
+			"rock_normal": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_NormalGL.jpg",
+			"grass_roughness": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_Roughness.jpg",
+			"soil_roughness": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_Roughness.jpg",
+			"leaf_mud_roughness": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_Roughness.jpg",
+			"rock_roughness": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_Roughness.jpg",
+			"grass_ao": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_AmbientOcclusion.jpg",
+			"soil_ao": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_AmbientOcclusion.jpg",
+			"leaf_mud_ao": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_AmbientOcclusion.jpg",
+			"rock_ao": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_AmbientOcclusion.jpg"
+		})
 	for uniform_name in texture_paths:
 		var texture := load(texture_paths[uniform_name]) as Texture2D
 		assert(texture != null, "Missing terrain PBR texture: " + texture_paths[uniform_name])
@@ -246,5 +252,5 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 	var surface := MeshInstance3D.new()
 	surface.name = "TerrainSurface"
 	surface.mesh = terrain_mesh
-	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	terrain_body.add_child(surface)
