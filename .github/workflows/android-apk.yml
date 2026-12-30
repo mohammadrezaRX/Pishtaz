@@ -144,13 +144,19 @@ jobs:
           "${GODOT_BIN}" --headless --path . --quit-after 1100 2>&1 | tee "$RUNNER_TEMP/godot-smoke.log"
           grep -q "PISHTAZ_LOADING_SCREEN_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Custom splash screen did not start."; exit 1; }
           grep -q "PISHTAZ_LOADING_BACKGROUND_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Splash background image was not loaded."; exit 1; }
+          grep -q "PISHTAZ_LOADING_BAR_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Full-screen loading progress bar was not created."; exit 1; }
           grep -q "PISHTAZ_LOADING_SCREEN_COMPLETE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Custom splash screen did not finish loading the game scene."; exit 1; }
           grep -q "PISHTAZ_LOADING_OVERLAY_ACTIVE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent loading composition was not created."; exit 1; }
           grep -q "PISHTAZ_LOADING_OVERLAY_BACKGROUND_ACTIVE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent splash background did not survive scene replacement."; exit 1; }
+          grep -q "PISHTAZ_LOADING_BAR_OVERLAY_ACTIVE" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Loading bar did not survive scene replacement."; exit 1; }
           grep -q "PISHTAZ_LOADING_OVERLAY_HANDOFF" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Image and spinner were not retained across scene replacement."; exit 1; }
           grep -q "PISHTAZ_GAMEPLAY_SCENE_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Main gameplay scene did not finish initialization."; exit 1; }
           grep -q "PISHTAZ_GAMEPLAY_READY" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Persistent composition did not receive gameplay-ready signal."; exit 1; }
-          grep -q "PISHTAZ_LOADING_OVERLAY_FADE_OUT" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Unified splash image and spinner did not fade out."; exit 1; }
+          grep -q "PISHTAZ_LOADING_OVERLAY_DISMISSED" "$RUNNER_TEMP/godot-smoke.log" || { echo "::error::Splash overlay was not dismissed after gameplay initialization."; exit 1; }
+          if grep -q "CircularSpinner" scripts/LoadingScreen.gd scripts/LoadingOverlay.gd; then
+            echo "::error::The old independent spinner must not return to the loading UI."
+            exit 1
+          fi
           if grep -Eq 'ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/godot-smoke.log"; then
             echo "::error::Godot gameplay smoke test reported errors."
             exit 1
