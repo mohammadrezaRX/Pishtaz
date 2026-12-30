@@ -212,7 +212,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 						if runtime_record.get("node", "") != expected_runtime_nodes[i] or runtime_record.get("bone", "") != expected_runtime_bones[i]:
 							push_error("VEHICLE_ASSET_AUDIT_FAIL runtime wheel node-to-bone mapping is incorrect at index %d." % i)
 							failed = true
-							if bool(runtime_record.get("steering", false)) != (i < 2) or not is_equal_approx(float(runtime_record.get("spin_sign", 0.0)), expected_sign):
+						if bool(runtime_record.get("steering", false)) != (i < 2) or not is_equal_approx(float(runtime_record.get("spin_sign", 0.0)), expected_sign):
 							push_error("VEHICLE_ASSET_AUDIT_FAIL runtime steering/spin orientation metadata is incorrect at index %d." % i)
 							failed = true
 
