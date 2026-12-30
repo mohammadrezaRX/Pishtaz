@@ -198,6 +198,24 @@ func _audit_procedural_vehicle_geometry() -> void:
 					push_error("VEHICLE_ASSET_AUDIT_FAIL runtime wheel manifest radius does not match the physics profile.")
 					failed = true
 
+				var runtime_map: Dictionary = manifest.get("runtime_integration", {})
+				var runtime_instances: Array = runtime_map.get("independent_visual_instances", [])
+				var expected_runtime_nodes := ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]
+				var expected_runtime_bones := expected_bones
+				if runtime_map.get("visual_mesh_resource_shared", false) != true or runtime_instances.size() != 4:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL four-wheel runtime integration map is missing.")
+					failed = true
+				else:
+					for i in range(4):
+						var runtime_record: Dictionary = runtime_instances[i]
+						var expected_sign := -1.0 if i == 1 or i == 3 else 1.0
+					if runtime_record.get("node", "") != expected_runtime_nodes[i] or runtime_record.get("bone", "") != expected_runtime_bones[i]:
+							push_error("VEHICLE_ASSET_AUDIT_FAIL runtime wheel node-to-bone mapping is incorrect at index %d." % i)
+							failed = true
+						if bool(runtime_record.get("steering", false)) != (i < 2) or not is_equal_approx(float(runtime_record.get("spin_sign", 0.0)), expected_sign):
+							push_error("VEHICLE_ASSET_AUDIT_FAIL runtime steering/spin orientation metadata is incorrect at index %d." % i)
+							failed = true
+
 		# Verify the existing VehicleController sends steering only to the front axle
 		# and applies that steering to the imported wheel pivots.
 		if controller != null:
@@ -264,6 +282,24 @@ func _audit_procedural_vehicle_geometry() -> void:
 			else:
 				push_error("VEHICLE_WHEEL_SPIN_AUDIT_FAIL four independent spin pivots were not found.")
 				failed = true
+
+			if spin_nodes.size() == 4 and physics_node != null:
+				var saved_physics_spins: Array[float] = []
+				var expected_spins := [0.13, -0.21, 0.31, -0.39]
+				for i in range(4):
+					saved_physics_spins.append(physics_node._wheels[i].spin_angle)
+					physics_node._wheels[i].spin_angle = expected_spins[i]
+				controller._sync_wheel_visuals()
+				for i in range(4):
+					var expected_visual_spin: float = expected_spins[i] * (-1.0 if i == 1 or i == 3 else 1.0)
+					if absf(spin_nodes[i].rotation.x - expected_visual_spin) > 0.001:
+						push_error("VEHICLE_WHEEL_SPIN_AUDIT_FAIL %s visual spin does not match its own physics wheel state." % labels[i])
+						failed = true
+				for i in range(4):
+					physics_node._wheels[i].spin_angle = saved_physics_spins[i]
+				controller._sync_wheel_visuals()
+				if not failed:
+					print("VEHICLE_WHEEL_SPIN_MAPPING_PASS four_physics_states_drive_matching_visual_instances=true")
 			if not failed:
 				print("VEHICLE_STEERING_VISUAL_AUDIT_PASS front_axle_steers=true rear_axle_steers=false visual_pivots_follow_physics=true")
 				print("VEHICLE_WHEEL_SPIN_AUDIT_PASS four_independent_spin_pivots=true")
