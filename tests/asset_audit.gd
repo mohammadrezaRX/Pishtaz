@@ -219,8 +219,8 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var hub_count := 0
 		var tilt_count := 0
 		var spin_count := 0
-		var tire_instances: Array[MeshInstance3D] = []
-		var shared_tire_mesh: Mesh = null
+		var shared_tire_mesh_id: int = 0
+		var tire_mesh_ids: Array[int] = []
 		var all_tires_share_one_mesh := true
 		for child in geometry.get_children():
 			if child is Node3D and str(child.name).begins_with("Wheel_"):
@@ -231,8 +231,15 @@ func _audit_procedural_vehicle_geometry() -> void:
 					var wheel_spin := wheel_tilt.get_node_or_null("WheelSpin") as Node3D
 					if wheel_spin != null:
 						spin_count += 1
-						if wheel_spin.get_node_or_null("TireMesh") is MeshInstance3D:
+						var tire_instance := wheel_spin.get_node_or_null("TireMesh") as MeshInstance3D
+						if tire_instance != null and tire_instance.mesh != null:
 							tire_count += 1
+							var mesh_id: int = tire_instance.mesh.get_instance_id()
+							tire_mesh_ids.append(mesh_id)
+							if shared_tire_mesh_id == 0:
+								shared_tire_mesh_id = mesh_id
+							elif mesh_id != shared_tire_mesh_id:
+								all_tires_share_one_mesh = false
 						if wheel_spin.get_node_or_null("RimMesh") is MeshInstance3D:
 							rim_count += 1
 						if wheel_spin.get_node_or_null("WheelHub") is MeshInstance3D:
@@ -245,7 +252,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent Peugeot wheel/tilt/spin/tire/rim/hub assemblies; got wheels=%d tilts=%d spins=%d tires=%d rims=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
 			failed = true
 		elif not all_tires_share_one_mesh or shared_tire_mesh == null:
-			push_error("VEHICLE_ASSET_AUDIT_FAIL four runtime tires must share the exact same imported GLB Mesh resource.")
+			push_error("VEHICLE_ASSET_AUDIT_FAIL four runtime tires must share one imported GLB Mesh resource; instance_ids=%s." % str(tire_mesh_ids))
 			failed = true
 		else:
 			var expected_spin_signs := [1.0, -1.0, 1.0, -1.0]
@@ -255,7 +262,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 					push_error("VEHICLE_ASSET_AUDIT_FAIL wheel %d spin direction is incorrect." % index)
 					failed = true
 			if not failed:
-				print("PEUGEOT_WHEEL_RUNTIME_AUDIT_PASS one_glb_mesh_shared_by_four=true individual_pivots=4 spin_signs=FL:+ FR:- RL:+ RR:-")
+				print("PEUGEOT_WHEEL_RUNTIME_AUDIT_PASS one_glb_mesh_shared_by_four=true mesh_id=%d instance_ids=%s individual_pivots=4 spin_signs=FL:+ FR:- RL:+ RR:-" % [shared_tire_mesh_id, str(tire_mesh_ids)])
 			print("VEHICLE_ASSET_AUDIT_PASS player_body=peugeot_pars_lx wheel_assemblies=%d camber_pivots=%d spin_pivots=%d shared_tire_meshes=%d rim_meshes=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
 
 	for batch_name in EXPECTED_BATCHES:

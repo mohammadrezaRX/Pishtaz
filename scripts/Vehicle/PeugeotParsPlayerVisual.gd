@@ -266,6 +266,9 @@ func _build_physics_driven_wheels(vehicle_config: Resource) -> bool:
 	if tire_mesh_resource == null:
 		return false
 	var tire_mesh_transform: Transform3D = runtime_wheel.get("transform", Transform3D.IDENTITY)
+	# Keep the imported source Mesh as a scene-global resource. Four MeshInstance3D
+	# nodes share this exact object; only their Node3D pivots and transforms differ.
+	tire_mesh_resource.resource_local_to_scene = false
 
 	# The original FBX wheel object is retained in the imported source hierarchy
 	# for inspection, but the runtime visual comes from the Sollumz-generated,
