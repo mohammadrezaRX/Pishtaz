@@ -403,6 +403,18 @@ def main():
             "operator_is_preview_only": True,
         },
         "wheel_bones": list(BONES),
+        "runtime_integration": {
+            "engine": "Godot 4.x",
+            "visual_mesh_resource_shared": True,
+            "independent_visual_instances": [
+                {"bone": "wheel_lf", "node": "Wheel_FL", "spin_pivot": "Wheel_FL/WheelTilt/WheelSpinPivot", "steering": True, "spin_axis": "X", "spin_sign": 1.0},
+                {"bone": "wheel_rf", "node": "Wheel_FR", "spin_pivot": "Wheel_FR/WheelTilt/WheelSpinPivot", "steering": True, "spin_axis": "X", "spin_sign": -1.0},
+                {"bone": "wheel_lr", "node": "Wheel_RL", "spin_pivot": "Wheel_RL/WheelTilt/WheelSpinPivot", "steering": False, "spin_axis": "X", "spin_sign": 1.0},
+                {"bone": "wheel_rr", "node": "Wheel_RR", "spin_pivot": "Wheel_RR/WheelTilt/WheelSpinPivot", "steering": False, "spin_axis": "X", "spin_sign": -1.0},
+            ],
+            "source_collision_meshes_preserved": list(COLLISIONS),
+            "runtime_physics": "Godot VehiclePhysics four-wheel raycast suspension and tyre forces; source .col meshes remain in the asset handoff for engine integrations that consume GTA collision geometry.",
+        },
         "collision_meshes": collision_records,
         "collision_radius_mean_m": round(collision_radius_mean, 6),
         "visual_mesh_local_bounds_min": [round(v, 6) for v in mins],
