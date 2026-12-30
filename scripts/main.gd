@@ -2,6 +2,7 @@ extends Node3D
 
 const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
+const ROAD_ASPHALT_TILE_SIZE := 19.0
 
 var player: RigidBody3D
 var follow_camera: Camera3D
@@ -268,7 +269,7 @@ func _prepare_materials() -> void:
 	# Keep asphalt texel density consistent: one 1K tile per 4m in both axes.
 	# The previous 22 x 380 tiling made the asphalt grain unnecessarily tiny at driving distance.
 	# Use a larger world-space asphalt tile to reduce distant texture shimmer.
-	asphalt_material = _load_pbr_material("Asphalt033", "Asphalt033", Vector2(ROAD_WIDTH / 12.0, ROAD_LENGTH / 12.0))
+	asphalt_material = _load_pbr_material("Asphalt033", "Asphalt033", Vector2(ROAD_WIDTH / ROAD_ASPHALT_TILE_SIZE, ROAD_LENGTH / ROAD_ASPHALT_TILE_SIZE))
 	concrete_material = _load_pbr_material("Concrete034", "Concrete034", Vector2(3.0, ROAD_LENGTH))
 
 func _load_pbr_material(folder_name: String, texture_prefix: String, tiling: Vector2) -> StandardMaterial3D:
@@ -514,14 +515,14 @@ func _build_hud() -> void:
 	debug_content.add_child(debug_label)
 
 	asphalt_tile_value = Label.new()
-	asphalt_tile_value.text = "Asphalt texture tile: 12 m"
+	asphalt_tile_value.text = "Asphalt texture tile: 19 m"
 	asphalt_tile_value.add_theme_font_size_override("font_size", 12)
 	debug_content.add_child(asphalt_tile_value)
 	asphalt_tile_slider = HSlider.new()
 	asphalt_tile_slider.min_value = 4.0
 	asphalt_tile_slider.max_value = 40.0
 	asphalt_tile_slider.step = 1.0
-	asphalt_tile_slider.value = 12.0
+	asphalt_tile_slider.value = ROAD_ASPHALT_TILE_SIZE
 	asphalt_tile_slider.custom_minimum_size = Vector2(330.0, 22.0)
 	asphalt_tile_slider.value_changed.connect(_on_asphalt_tile_changed)
 	debug_content.add_child(asphalt_tile_slider)
