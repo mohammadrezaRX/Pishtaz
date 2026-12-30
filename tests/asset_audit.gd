@@ -89,9 +89,9 @@ func _audit_procedural_vehicle_geometry() -> void:
 				var collision := child.get_node_or_null("HeightfieldCollision") as CollisionShape3D
 				if collision != null and collision.shape is HeightMapShape3D:
 					var height_shape := collision.shape as HeightMapShape3D
-					if height_shape.map_width == 65 and height_shape.map_depth == 65 and height_shape.map_data.size() == 65 * 65:
+					if height_shape.map_width == 129 and height_shape.map_depth == 129 and height_shape.map_data.size() == 129 * 129:
 						heightfield_count += 1
-					if absf(collision.scale.x - collision.scale.y) > 0.0001 or absf(collision.scale.y - collision.scale.z) > 0.0001:
+					if collision.scale != Vector3.ONE:
 						collision_scale_errors += 1
 		if chunk_count != 16 or heightfield_count != 16 or collision_scale_errors != 0:
 			push_error("TERRAIN_AUDIT_FAIL chunks=%d heightfields=%d non_uniform_collision_scales=%d expected_chunks=16" % [
@@ -99,7 +99,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 			])
 			failed = true
 		else:
-			print("TERRAIN_AUDIT_PASS chunks=16 heightfield_collisions=16 grid=65x65 uniform_scale=true")
+			print("TERRAIN_AUDIT_PASS chunks=16 heightfield_collisions=16 grid=129x129 scale=1.0")
 
 		var winding_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
 		if winding_surface == null or winding_surface.mesh == null:
