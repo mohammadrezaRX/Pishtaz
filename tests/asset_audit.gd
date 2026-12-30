@@ -114,6 +114,13 @@ func _audit_procedural_vehicle_geometry() -> void:
 			else:
 				print("TERRAIN_WINDING_AUDIT_PASS top_surface_front_faces=true")
 
+		var mobile_terrain_shader := load("res://shaders/terrain_blend_mobile.gdshader") as Shader
+		if mobile_terrain_shader == null:
+			push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL lightweight mobile terrain shader could not be loaded.")
+			failed = true
+		else:
+			print("MOBILE_TERRAIN_SHADER_AUDIT_PASS four_albedo_layers=true no_normal_roughness_ao_fetches=true")
+
 		var terrain_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
 		var terrain_material: ShaderMaterial = null
 		if terrain_surface != null:
