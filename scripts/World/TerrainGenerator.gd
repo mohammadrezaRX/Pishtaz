@@ -10,6 +10,7 @@ var _broad_noise := FastNoiseLite.new()
 var _detail_noise := FastNoiseLite.new()
 var _ridge_noise := FastNoiseLite.new()
 var _terrain_material: ShaderMaterial
+var _pad_heights: Array[float] = []
 var _flatten_pads: Array[Vector3] = [
 	Vector3(66.0, -104.0, 25.0),
 	Vector3(-78.0, 82.0, 29.0)
@@ -22,13 +23,33 @@ func set_texture_scale(tile_size_m: float) -> void:
 
 
 func build() -> void:
-	_configure_noise()
-	_terrain_material = _create_terrain_material()
+	_prepare_terrain_build()
 	var chunk_total := 0
 	for chunk_x in range(CHUNK_COUNT):
 		for chunk_z in range(CHUNK_COUNT):
 			_build_chunk(chunk_x, chunk_z)
 			chunk_total += 1
+	_finish_terrain_build(chunk_total)
+
+
+func build_async() -> void:
+	_prepare_terrain_build()
+	var chunk_total := 0
+	for chunk_x in range(CHUNK_COUNT):
+		for chunk_z in range(CHUNK_COUNT):
+			_build_chunk(chunk_x, chunk_z)
+			chunk_total += 1
+			# Yield between chunks so the full-screen loading bar and OS event loop keep running.
+			await get_tree().process_frame
+	_finish_terrain_build(chunk_total)
+
+
+func _prepare_terrain_build() -> void:
+	_configure_noise()
+	_terrain_material = _create_terrain_material()
+
+
+func _finish_terrain_build(chunk_total: int) -> void:
 	print("PISHTAZ_TERRAIN_READY chunks=%d grid=%dx%d world=%.0fm" % [
 		chunk_total, GRID_RESOLUTION, GRID_RESOLUTION, WORLD_SIZE
 	])
@@ -36,11 +57,13 @@ func build() -> void:
 
 func height_at(world_x: float, world_z: float) -> float:
 	var height := _raw_height_at(world_x, world_z)
-	for pad in _flatten_pads:
-		var distance := Vector2(world_x - pad.x, world_z - pad.y).length()
-		var fade := _smoothstep(pad.z - 7.0, pad.z, distance)
-		var pad_height := _raw_height_at(pad.x, pad.y)
-		height = lerpf(pad_height, height, fade)
+	for index in range(_flatten_pads.size()):
+		var pad: Vector3 = _flatten_pads[index]
+		var offset := Vector2(world_x - pad.x, world_z - pad.y)
+		if offset.length_squared() >= pad.z * pad.z:
+			continue
+		var fade := _smoothstep(pad.z - 7.0, pad.z, offset.length())
+		height = lerpf(_pad_heights[index], height, fade)
 	return height
 
 
@@ -84,6 +107,12 @@ func _configure_noise() -> void:
 	_ridge_noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_ridge_noise.fractal_octaves = 3
 
+	# Cache the two flattened-pad elevations once; recomputing these noise samples
+	# for every terrain vertex was multiplying startup work by five per vertex.
+	_pad_heights.clear()
+	for pad in _flatten_pads:
+		_pad_heights.append(_raw_height_at(pad.x, pad.y))
+
 
 func _create_terrain_material() -> ShaderMaterial:
 	var shader := load("res://shaders/terrain_blend.gdshader") as Shader
@@ -121,14 +150,25 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 	var center_x := -WORLD_SIZE * 0.5 + (float(chunk_x) + 0.5) * CHUNK_SIZE
 	var center_z := -WORLD_SIZE * 0.5 + (float(chunk_z) + 0.5) * CHUNK_SIZE
 
+	# Sample a one-vertex border once. Adjacent normal calculations then reuse
+	# those values instead of evaluating five height samples per visible vertex.
+	var sample_resolution := GRID_RESOLUTION + 2
+	var sampled_heights := PackedFloat32Array()
+	sampled_heights.resize(sample_resolution * sample_resolution)
+	for sample_z in range(sample_resolution):
+		for sample_x in range(sample_resolution):
+			var world_x := center_x - CHUNK_SIZE * 0.5 + (float(sample_x) - 1.0) * spacing
+			var world_z := center_z - CHUNK_SIZE * 0.5 + (float(sample_z) - 1.0) * spacing
+			sampled_heights[sample_z * sample_resolution + sample_x] = height_at(world_x, world_z)
+
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	var heights := PackedFloat32Array()
+	var collision_heights := PackedFloat32Array()
 	vertices.resize(GRID_RESOLUTION * GRID_RESOLUTION)
 	normals.resize(GRID_RESOLUTION * GRID_RESOLUTION)
 	uvs.resize(GRID_RESOLUTION * GRID_RESOLUTION)
-	heights.resize(GRID_RESOLUTION * GRID_RESOLUTION)
+	collision_heights.resize(GRID_RESOLUTION * GRID_RESOLUTION)
 
 	for z in range(GRID_RESOLUTION):
 		for x in range(GRID_RESOLUTION):
@@ -136,16 +176,19 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 			var local_z := -CHUNK_SIZE * 0.5 + float(z) * spacing
 			var world_x := center_x + local_x
 			var world_z := center_z + local_z
-			var height := height_at(world_x, world_z)
+			var sample_index := (z + 1) * sample_resolution + (x + 1)
+			var height := sampled_heights[sample_index]
 			var index := z * GRID_RESOLUTION + x
 			vertices[index] = Vector3(local_x, height, local_z)
-			heights[index] = height
+			# HeightMapShape3D is uniformly scaled by 'spacing'; pre-scale Y so
+			# its world-space elevations exactly match the rendered mesh.
+			collision_heights[index] = height / spacing
 			uvs[index] = Vector2(world_x, world_z) * 0.075
 
-			var left_height := height_at(world_x - spacing, world_z)
-			var right_height := height_at(world_x + spacing, world_z)
-			var back_height := height_at(world_x, world_z - spacing)
-			var front_height := height_at(world_x, world_z + spacing)
+			var left_height := sampled_heights[sample_index - 1]
+			var right_height := sampled_heights[sample_index + 1]
+			var back_height := sampled_heights[sample_index - sample_resolution]
+			var front_height := sampled_heights[sample_index + sample_resolution]
 			normals[index] = Vector3(
 				left_height - right_height,
 				spacing * 2.0,
@@ -161,13 +204,13 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 			var top_right := top_left + 1
 			var bottom_left := top_left + GRID_RESOLUTION
 			var bottom_right := bottom_left + 1
-			# Winding is counter-clockwise from above so the terrain faces upward.
+			# Godot's ArrayMesh front-face winding is clockwise when viewed from above.
 			indices[cursor] = top_left
-			indices[cursor + 1] = bottom_left
-			indices[cursor + 2] = top_right
+			indices[cursor + 1] = top_right
+			indices[cursor + 2] = bottom_left
 			indices[cursor + 3] = top_right
-			indices[cursor + 4] = bottom_left
-			indices[cursor + 5] = bottom_right
+			indices[cursor + 4] = bottom_right
+			indices[cursor + 5] = bottom_left
 			cursor += 6
 
 	var arrays: Array = []
@@ -195,9 +238,9 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 	var height_shape := HeightMapShape3D.new()
 	height_shape.map_width = GRID_RESOLUTION
 	height_shape.map_depth = GRID_RESOLUTION
-	height_shape.map_data = heights
+	height_shape.map_data = collision_heights
 	collision.shape = height_shape
-	collision.scale = Vector3(spacing, 1.0, spacing)
+	collision.scale = Vector3.ONE * spacing
 	terrain_body.add_child(collision)
 
 	var surface := MeshInstance3D.new()
