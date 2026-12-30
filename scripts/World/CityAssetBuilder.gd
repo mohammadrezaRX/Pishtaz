@@ -10,9 +10,11 @@ var _apartment_source: Node3D
 var _factory_source: Node3D
 var _concrete_material: StandardMaterial3D
 var _placed_model_count := 0
+var _mobile_mode := false
 
 
 func build(terrain: TerrainGenerator) -> void:
+	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
 	_terrain = terrain
 	_apartment_source = _load_model_root(APARTMENT_KIT)
 	_factory_source = _load_model_root(FACTORY_KIT)
@@ -26,6 +28,7 @@ func build(terrain: TerrainGenerator) -> void:
 
 
 func build_async(terrain: TerrainGenerator) -> void:
+	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
 	_terrain = terrain
 	_apartment_source = _load_model_root(APARTMENT_KIT)
 	_factory_source = _load_model_root(FACTORY_KIT)
@@ -268,9 +271,11 @@ func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 	for node in instance.find_children("*", "GeometryInstance3D", true, false):
 		var geometry := node as GeometryInstance3D
 		geometry.visibility_range_end = far_distance
+		# Keep all foliage/rocks in the scene on mobile, but avoid rendering their
+		# costly shadow maps. Buildings retain their normal shadow casting.
 		geometry.cast_shadow = (
 			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if cast_shadows and not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		)
 	add_child(instance)
 	_placed_model_count += 1
