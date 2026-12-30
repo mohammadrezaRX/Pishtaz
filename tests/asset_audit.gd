@@ -250,7 +250,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			var expected_spin_signs := [1.0, -1.0, 1.0, -1.0]
 			for index in range(4):
-				var expected_angle := expected_spin_signs[index] * 0.75
+				var expected_angle: float = expected_spin_signs[index] * 0.75
 				if absf(VehicleController.get_wheel_visual_spin_angle(index, 0.75) - expected_angle) > 0.0001:
 					push_error("VEHICLE_ASSET_AUDIT_FAIL wheel %d spin direction is incorrect." % index)
 					failed = true
