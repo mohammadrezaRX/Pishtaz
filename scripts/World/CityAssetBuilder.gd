@@ -17,19 +17,43 @@ func build(terrain: TerrainGenerator) -> void:
 	_apartment_source = _load_model_root(APARTMENT_KIT)
 	_factory_source = _load_model_root(FACTORY_KIT)
 	_concrete_material = _make_roof_material()
-
 	_build_apartment_block()
 	_build_factory_block()
+	_release_source_kits()
+	_build_vegetation()
+	_build_rocks()
+	_finish_city_build()
 
-	# The modular kit roots are only temporary source libraries. Mesh resources
-	# and materials are already referenced by the assembled building instances.
-	_apartment_source.free()
-	_factory_source.free()
+
+func build_async(terrain: TerrainGenerator) -> void:
+	_terrain = terrain
+	_apartment_source = _load_model_root(APARTMENT_KIT)
+	_factory_source = _load_model_root(FACTORY_KIT)
+	_concrete_material = _make_roof_material()
+	await get_tree().process_frame
+	_build_apartment_block()
+	await get_tree().process_frame
+	_build_factory_block()
+	_release_source_kits()
+	await get_tree().process_frame
+	_build_vegetation()
+	_build_rocks()
+	await get_tree().process_frame
+	_finish_city_build()
+
+
+func _release_source_kits() -> void:
+	# Modular kit roots are temporary source libraries; assembled meshes keep
+	# their own mesh/material references after the source nodes are freed.
+	if is_instance_valid(_apartment_source):
+		_apartment_source.free()
+	if is_instance_valid(_factory_source):
+		_factory_source.free()
 	_apartment_source = null
 	_factory_source = null
 
-	_build_vegetation()
-	_build_rocks()
+
+func _finish_city_build() -> void:
 	print("PISHTAZ_CITY_ASSETS_READY buildings=2 placed_models=%d" % _placed_model_count)
 
 
@@ -57,21 +81,55 @@ func _source_mesh(root: Node3D, node_name: String) -> MeshInstance3D:
 
 
 func _add_module(parent: Node3D, source_root: Node3D, source_name: String,
-		local_position: Vector3, yaw: float = 0.0) -> MeshInstance3D:
+		local_position: Vector3, yaw: float = 0.0) -> void:
 	var source := _source_mesh(source_root, source_name)
-	var part := MeshInstance3D.new()
-	part.name = source_name
-	part.mesh = source.mesh
-	part.position = local_position
-	part.rotation.y = yaw
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	for surface in range(source.mesh.get_surface_count()):
-		var source_material := source.get_active_material(surface)
-		if source_material != null:
-			part.set_surface_override_material(surface, source_material)
-	parent.add_child(part)
-	return part
+	var batches: Dictionary = parent.get_meta("_module_batches", {})
+	if not batches.has(source_name):
+		# Each unique modular piece gets one MultiMesh batch. The imported source
+		# mesh and every one of its surface materials are retained unchanged.
+		var batch_mesh := source.mesh.duplicate(true) as Mesh
+		for surface in range(source.mesh.get_surface_count()):
+			batch_mesh.surface_set_material(surface, source.get_active_material(surface))
+		batches[source_name] = {
+			"mesh": batch_mesh,
+			"transforms": []
+		}
+	var batch_data: Dictionary = batches[source_name]
+	var transforms: Array = batch_data["transforms"]
+	transforms.append(Transform3D(Basis(Vector3.UP, yaw), local_position))
+	batch_data["transforms"] = transforms
+	batches[source_name] = batch_data
+	parent.set_meta("_module_batches", batches)
 
+
+func _flush_module_batches(parent: Node3D) -> void:
+	var batches: Dictionary = parent.get_meta("_module_batches", {})
+	for source_name in batches:
+		var batch_data: Dictionary = batches[source_name]
+		var source_mesh := batch_data["mesh"] as Mesh
+		var transforms: Array = batch_data["transforms"]
+		if source_mesh == null or transforms.is_empty():
+			continue
+
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = source_mesh
+		multimesh.instance_count = transforms.size()
+		var mesh_bounds := source_mesh.get_aabb()
+		var combined_bounds := AABB()
+		for index in range(transforms.size()):
+			var instance_transform: Transform3D = transforms[index]
+			multimesh.set_instance_transform(index, instance_transform)
+			var instance_bounds: AABB = instance_transform * mesh_bounds
+			combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
+		multimesh.custom_aabb = combined_bounds.grow(0.35)
+
+		var batch_instance := MultiMeshInstance3D.new()
+		batch_instance.name = "ModuleBatch_" + str(source_name)
+		batch_instance.multimesh = multimesh
+		batch_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		parent.add_child(batch_instance)
+	parent.remove_meta("_module_batches")
 
 func _add_roof(parent: Node3D, size: Vector3, position: Vector3) -> void:
 	var roof := MeshInstance3D.new()
@@ -143,6 +201,7 @@ func _build_apartment_block() -> void:
 			_add_module(building, _apartment_source, right_piece,
 				Vector3(18.0, y, -6.0 + float(column) * 3.0), -PI * 0.5)
 
+	_flush_module_batches(building)
 	_add_roof(building, Vector3(18.0, 0.35, 18.0), Vector3(9.0, 9.0, 0.0))
 	_add_roof(building, Vector3(18.6, 0.35, 18.6), Vector3(9.0, -0.2, 0.0))
 	_add_building_shell_collision(building, 18.0, 18.0, 9.0)
@@ -189,6 +248,7 @@ func _build_factory_block() -> void:
 			_add_module(building, _factory_source, piece,
 				Vector3(24.0, y, -3.0 + float(column) * 3.0), -PI * 0.5)
 
+	_flush_module_batches(building)
 	_add_roof(building, Vector3(24.0, 0.4, 12.0), Vector3(12.0, 6.0, 0.0))
 	_add_roof(building, Vector3(24.6, 0.35, 12.6), Vector3(12.0, -0.2, 0.0))
 	_add_building_shell_collision(building, 24.0, 12.0, 6.0)
