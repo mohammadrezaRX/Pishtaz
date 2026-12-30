@@ -13,6 +13,7 @@ on:
       - fix/force-based-vehicle-physics-2026-12-28
       - world/realistic-city-environment-2026-12-29
       - integration/peugeot-pars-player-2026-12-29
+      - fix/loading-terrain-performance-2026-12-30
     paths:
       - "project.godot"
       - "scenes/**"
