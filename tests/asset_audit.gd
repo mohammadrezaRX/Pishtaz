@@ -42,7 +42,14 @@ func _audit_procedural_vehicle_geometry() -> void:
 		quit(1)
 		return
 	root.add_child(scene)
-	await process_frame
+	var initialization_frames := 0
+	while not bool(scene.call("is_gameplay_initialized")) and initialization_frames < 600:
+		await process_frame
+		initialization_frames += 1
+	if not bool(scene.call("is_gameplay_initialized")):
+		push_error("GAMEPLAY_INITIALIZATION_AUDIT_FAIL scene did not finish within 600 frames.")
+		quit(1)
+		return
 
 	var debug_button := scene.find_child("DebugToggleButton", true, false) as Button
 	var debug_panel := scene.find_child("DebugPanel", true, false) as PanelContainer
@@ -75,6 +82,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		var chunk_count := 0
 		var heightfield_count := 0
+		var collision_scale_errors := 0
 		for child in terrain.get_children():
 			if child is StaticBody3D:
 				chunk_count += 1
@@ -83,11 +91,28 @@ func _audit_procedural_vehicle_geometry() -> void:
 					var height_shape := collision.shape as HeightMapShape3D
 					if height_shape.map_width == 65 and height_shape.map_depth == 65 and height_shape.map_data.size() == 65 * 65:
 						heightfield_count += 1
-		if chunk_count != 16 or heightfield_count != 16:
-			push_error("TERRAIN_AUDIT_FAIL chunks=%d heightfields=%d expected=16" % [chunk_count, heightfield_count])
+					if absf(collision.scale.x - collision.scale.y) > 0.0001 or absf(collision.scale.y - collision.scale.z) > 0.0001:
+						collision_scale_errors += 1
+		if chunk_count != 16 or heightfield_count != 16 or collision_scale_errors != 0:
+			push_error("TERRAIN_AUDIT_FAIL chunks=%d heightfields=%d non_uniform_collision_scales=%d expected_chunks=16" % [
+				chunk_count, heightfield_count, collision_scale_errors
+			])
 			failed = true
 		else:
-			print("TERRAIN_AUDIT_PASS chunks=16 heightfield_collisions=16 grid=65x65")
+			print("TERRAIN_AUDIT_PASS chunks=16 heightfield_collisions=16 grid=65x65 uniform_scale=true")
+
+		var winding_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
+		if winding_surface == null or winding_surface.mesh == null:
+			push_error("TERRAIN_WINDING_AUDIT_FAIL terrain surface mesh is missing.")
+			failed = true
+		else:
+			var mesh_arrays: Array = winding_surface.mesh.surface_get_arrays(0)
+			var mesh_indices: PackedInt32Array = mesh_arrays[Mesh.ARRAY_INDEX]
+			if mesh_indices.size() < 6 or mesh_indices[0] != 0 or mesh_indices[1] != 1 or mesh_indices[2] != 65 or mesh_indices[3] != 1 or mesh_indices[4] != 66 or mesh_indices[5] != 65:
+				push_error("TERRAIN_WINDING_AUDIT_FAIL top-facing clockwise triangle indices are not present.")
+				failed = true
+			else:
+				print("TERRAIN_WINDING_AUDIT_PASS top_surface_front_faces=true")
 
 		var terrain_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
 		var terrain_material: ShaderMaterial = null
@@ -136,13 +161,25 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		var apartment := city_assets.get_node_or_null("ResidentialApartmentBlock") as Node3D
 		var factory := city_assets.get_node_or_null("IndustrialFactoryBlock") as Node3D
-		var apartment_parts := apartment.find_children("*", "MeshInstance3D", true, false).size() if apartment != null else 0
-		var factory_parts := factory.find_children("*", "MeshInstance3D", true, false).size() if factory != null else 0
-		if apartment_parts < 70 or factory_parts < 35:
-			push_error("CITY_BUILDING_AUDIT_FAIL apartment_parts=%d factory_parts=%d" % [apartment_parts, factory_parts])
+		var apartment_batches := apartment.find_children("*", "MultiMeshInstance3D", true, false) if apartment != null else []
+		var factory_batches := factory.find_children("*", "MultiMeshInstance3D", true, false) if factory != null else []
+		var apartment_instances := 0
+		var factory_instances := 0
+		for batch_node in apartment_batches:
+			var batch := batch_node as MultiMeshInstance3D
+			if batch.multimesh != null:
+				apartment_instances += batch.multimesh.instance_count
+		for batch_node in factory_batches:
+			var batch := batch_node as MultiMeshInstance3D
+			if batch.multimesh != null:
+				factory_instances += batch.multimesh.instance_count
+		if apartment_batches.size() != 3 or factory_batches.size() != 3 or apartment_instances != 72 or factory_instances != 38:
+			push_error("CITY_BUILDING_AUDIT_FAIL apartment_batches=%d apartment_instances=%d factory_batches=%d factory_instances=%d" % [
+				apartment_batches.size(), apartment_instances, factory_batches.size(), factory_instances
+			])
 			failed = true
 		else:
-			print("CITY_BUILDING_AUDIT_PASS residential_modules=%d industrial_modules=%d" % [apartment_parts, factory_parts])
+			print("CITY_BUILDING_AUDIT_PASS apartment_batches=3 modules=72 factory_batches=3 modules=38 draw_call_batches=6")
 
 		var required_models := [
 			"jacaranda_tree", "pachira_aquatica_01", "quiver_tree_01",
