@@ -188,8 +188,9 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			print("CITY_BUILDING_AUDIT_PASS apartment_batches=3 modules=72 factory_batches=3 modules=38 draw_call_batches=6")
 
+		# Temporary tree-free size-test build: all tree placements and their
+		# asset families are intentionally excluded from this branch only.
 		var required_models := [
-			"jacaranda_tree", "pachira_aquatica_01", "quiver_tree_01",
 			"shrub_03", "weed_plant_02", "rock_moss_set_01", "boulder_01"
 		]
 		var missing_models: Array[String] = []
@@ -202,11 +203,18 @@ func _audit_procedural_vehicle_geometry() -> void:
 						break
 			if not found:
 				missing_models.append(model_name)
+		var unexpected_trees: Array[String] = []
+		for tree_name in ["jacaranda_tree", "pachira_aquatica_01", "quiver_tree_01"]:
+			if city_assets.get_node_or_null(tree_name) != null:
+				unexpected_trees.append(tree_name)
 		if not missing_models.is_empty():
 			push_error("CITY_MODEL_AUDIT_FAIL missing instantiated models: " + ", ".join(missing_models))
 			failed = true
-		else:
-			print("CITY_MODEL_AUDIT_PASS trees=true shrubs=true ground_plants=true rocks=true")
+		if not unexpected_trees.is_empty():
+			push_error("CITY_MODEL_AUDIT_FAIL trees must be absent in the temporary size build: " + ", ".join(unexpected_trees))
+			failed = true
+		if missing_models.is_empty() and unexpected_trees.is_empty():
+			print("CITY_MODEL_AUDIT_PASS trees=false shrubs=true ground_plants=true rocks=true")
 
 	for removed_placeholder in [
 		"ParkedCarVisualBatch", "ParkedCarsCollision",
@@ -419,5 +427,5 @@ func _audit_procedural_vehicle_geometry() -> void:
 	if failed:
 		quit(1)
 	else:
-		print("VEHICLE_ASSET_AUDIT_COMPLETE terrain_chunks=16 buildings=2 real_models=20 road_batches=4 lamp_batches=3")
+		print("VEHICLE_ASSET_AUDIT_COMPLETE terrain_chunks=16 buildings=2 real_models=16 trees=0 road_batches=4 lamp_batches=3")
 		quit(0)
