@@ -109,10 +109,18 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
 
-      - name: Prepare lightweight test asset set (runner only)
+      - name: Verify full game assets are present (no staging or pruning)
         shell: bash
-        run: bash Tools/prepare-test-assets.sh
-
+        run: |
+          set -euo pipefail
+          test -s Assets/Vehicles/PeugeotParsLX/Models/Peugeot_Pars_LX.fbx
+          test -s Assets/Vehicles/PeugeotParsLX/Models/Peugeot_LX_Wheel.glb
+          test -s Assets/Imported/Models/PolyHaven/jacaranda_tree/jacaranda_tree_1k.gltf
+          test -s Assets/Imported/Models/PolyHaven/modular_urban_apartments_facade/modular_urban_apartments_facade_1k.gltf
+          test -s Assets/Imported/Models/PolyHaven/modular_factory_facade/modular_factory_facade_1k.gltf
+          echo "Full world and vehicle source assets retained for the installation build."
+          du -sh Assets
+          
       - name: Validate and import project
         shell: bash
         run: |
@@ -148,7 +156,7 @@ jobs:
             exit 1
           fi
 
-      - name: Audit procedural vehicle geometry
+      - name: Audit Peugeot vehicle and full world asset integration
         shell: bash
         run: |
           set -euo pipefail

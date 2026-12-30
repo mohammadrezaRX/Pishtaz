@@ -51,3 +51,13 @@
 
 ## Important status
 This package is a model/texture handoff, not a finished playable vehicle prefab. It does not contain game code, wheel physics, suspension tuning, sounds, input, camera logic or engine-specific vehicle configuration.
+
+
+## Generated runtime wheel resource
+
+- `Models/Peugeot_LX_Wheel.glb` is generated from the original `wheel_lf.child` mesh by the Sollumz 2.9.1 wheel-instance pipeline. The source Blender scene remains preserved separately and was not overwritten.
+- The runtime GLB is a single, pivot-centred Mesh resource. The player visual instantiates that same Mesh resource four times; every tyre has its own suspension/steering/spin pivots.
+- The source `hub_lf`, `hub_rf`, `hub_lr`, and `hub_rr` parts remain separate and are attached to their matching runtime wheel pivots.
+- Right-side visual instances are flipped outward and use the mirrored spin sign. Runtime physics still computes four independent wheel states and suspension/tire forces.
+- Exact source wheel-bone, collision-envelope, pivot, scale and Sollumz operator results are recorded in `Documentation/wheel_runtime_manifest.json`.
+- The Android installation workflow keeps the full house/tree/world assets and all source texture maps. No texture/model pruning or APK-size optimization is performed in this build.

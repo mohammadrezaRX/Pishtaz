@@ -219,6 +219,9 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var hub_count := 0
 		var tilt_count := 0
 		var spin_count := 0
+		var tire_instances: Array[MeshInstance3D] = []
+		var shared_tire_mesh: Mesh = null
+		var all_tires_share_one_mesh := true
 		for child in geometry.get_children():
 			if child is Node3D and str(child.name).begins_with("Wheel_"):
 				wheel_count += 1
@@ -234,11 +237,26 @@ func _audit_procedural_vehicle_geometry() -> void:
 							rim_count += 1
 						if wheel_spin.get_node_or_null("WheelHub") is MeshInstance3D:
 							hub_count += 1
+		var wheel_resource_path := "res://Assets/Vehicles/PeugeotParsLX/Models/Peugeot_LX_Wheel.glb"
+		if not ResourceLoader.exists(wheel_resource_path):
+			push_error("VEHICLE_ASSET_AUDIT_FAIL generated Sollumz wheel GLB is missing.")
+			failed = true
 		if wheel_count != 4 or tilt_count != 4 or spin_count != 4 or tire_count != 4 or rim_count != 4 or hub_count != 4:
 			push_error("VEHICLE_ASSET_AUDIT_FAIL expected four independent Peugeot wheel/tilt/spin/tire/rim/hub assemblies; got wheels=%d tilts=%d spins=%d tires=%d rims=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
 			failed = true
+		elif not all_tires_share_one_mesh or shared_tire_mesh == null:
+			push_error("VEHICLE_ASSET_AUDIT_FAIL four runtime tires must share the exact same imported GLB Mesh resource.")
+			failed = true
 		else:
-			print("VEHICLE_ASSET_AUDIT_PASS player_body=peugeot_pars_lx wheel_assemblies=%d camber_pivots=%d spin_pivots=%d tire_meshes=%d rim_meshes=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
+			var expected_spin_signs := [1.0, -1.0, 1.0, -1.0]
+			for index in range(4):
+				var expected_angle := expected_spin_signs[index] * 0.75
+				if absf(VehicleController.get_wheel_visual_spin_angle(index, 0.75) - expected_angle) > 0.0001:
+					push_error("VEHICLE_ASSET_AUDIT_FAIL wheel %d spin direction is incorrect." % index)
+					failed = true
+			if not failed:
+				print("PEUGEOT_WHEEL_RUNTIME_AUDIT_PASS one_glb_mesh_shared_by_four=true individual_pivots=4 spin_signs=FL:+ FR:- RL:+ RR:-")
+			print("VEHICLE_ASSET_AUDIT_PASS player_body=peugeot_pars_lx wheel_assemblies=%d camber_pivots=%d spin_pivots=%d shared_tire_meshes=%d rim_meshes=%d hubs=%d" % [wheel_count, tilt_count, spin_count, tire_count, rim_count, hub_count])
 
 	for batch_name in EXPECTED_BATCHES:
 		var batch := scene.get_node_or_null(batch_name) as MultiMeshInstance3D

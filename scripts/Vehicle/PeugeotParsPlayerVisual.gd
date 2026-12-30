@@ -2,11 +2,11 @@ extends Node3D
 class_name PeugeotParsPlayerVisual
 
 const MODEL_PATH := "res://Assets/Vehicles/PeugeotParsLX/Models/Peugeot_Pars_LX.fbx"
+const WHEEL_RUNTIME_PATH := "res://Assets/Vehicles/PeugeotParsLX/Models/Peugeot_LX_Wheel.glb"
 const TEXTURE_ROOT := "res://Assets/Vehicles/PeugeotParsLX/Textures/"
 
 const MODEL_SCALE := Vector3(0.979, 1.0, 0.938)
 const MODEL_OFFSET := Vector3(0.0, -0.505966, 0.034273)
-const TIRE_RADIAL_SCALE := Vector3(1.0, 0.844, 0.900)
 
 var _initialized := false
 var _model_root: Node3D
@@ -206,6 +206,54 @@ func _find_mesh_by_prefix(root: Node, name_prefix: String) -> MeshInstance3D:
 	return null
 
 
+func _load_runtime_wheel_resource() -> Dictionary:
+	if not ResourceLoader.exists(WHEEL_RUNTIME_PATH):
+		push_error("PEUGEOT_PLAYER_FAIL generated Sollumz wheel resource is missing: " + WHEEL_RUNTIME_PATH)
+		return {}
+
+	var wheel_scene := load(WHEEL_RUNTIME_PATH) as PackedScene
+	if wheel_scene == null:
+		push_error("PEUGEOT_PLAYER_FAIL generated wheel GLB did not import as a PackedScene.")
+		return {}
+
+	var wheel_root := wheel_scene.instantiate()
+	if wheel_root == null:
+		push_error("PEUGEOT_PLAYER_FAIL generated wheel GLB could not be instantiated.")
+		return {}
+
+	var wheel_mesh_nodes := wheel_root.find_children("*", "MeshInstance3D", true, false)
+	if wheel_root is MeshInstance3D:
+		wheel_mesh_nodes.push_front(wheel_root)
+	if wheel_mesh_nodes.size() != 1:
+		push_error("PEUGEOT_PLAYER_FAIL expected one shared mesh in the generated wheel GLB; got %d." % wheel_mesh_nodes.size())
+		wheel_root.free()
+		return {}
+
+	var wheel_mesh_instance := wheel_mesh_nodes[0] as MeshInstance3D
+	if wheel_mesh_instance == null or wheel_mesh_instance.mesh == null:
+		push_error("PEUGEOT_PLAYER_FAIL generated wheel GLB contains no usable mesh.")
+		wheel_root.free()
+		return {}
+
+	# Preserve the complete GLB node transform relative to its scene root while
+	# extracting the shared Mesh resource for four independent vehicle pivots.
+	var local_transform := wheel_mesh_instance.transform
+	var parent := wheel_mesh_instance.get_parent()
+	while parent != null:
+		if parent is Node3D:
+			local_transform = (parent as Node3D).transform * local_transform
+		if parent == wheel_root:
+			break
+		parent = parent.get_parent()
+
+	var result := {
+		"mesh": wheel_mesh_instance.mesh,
+		"transform": local_transform
+	}
+	wheel_root.free()
+	return result
+
+
 func _build_physics_driven_wheels(vehicle_config: Resource) -> bool:
 	var wheel_positions: Array = vehicle_config.get("wheel_positions")
 	var suspension_rest_length := float(vehicle_config.get("suspension_rest_length"))
@@ -213,17 +261,22 @@ func _build_physics_driven_wheels(vehicle_config: Resource) -> bool:
 		push_error("PEUGEOT_PLAYER_FAIL expected four wheel positions.")
 		return false
 
-	var tire_source := _find_mesh_by_prefix(_imported_model, "wheel_lf_child")
-	if tire_source == null or tire_source.mesh == null:
-		push_error("PEUGEOT_PLAYER_FAIL source tire mesh wheel_lf_child is missing.")
+	var runtime_wheel := _load_runtime_wheel_resource()
+	var tire_mesh_resource := runtime_wheel.get("mesh") as Mesh
+	if tire_mesh_resource == null:
 		return false
+	var tire_mesh_transform: Transform3D = runtime_wheel.get("transform", Transform3D.IDENTITY)
+
+	# The original FBX wheel object is retained in the imported source hierarchy
+	# for inspection, but the runtime visual comes from the Sollumz-generated,
+	# pivot-centred GLB. No second copy of its vertex data is created.
+	var source_tire := _find_mesh_by_prefix(_imported_model, "wheel_lf_child")
+	if source_tire == null or source_tire.mesh == null:
+		push_error("PEUGEOT_PLAYER_FAIL original source wheel_lf_child is missing from the imported Peugeot FBX.")
+		return false
+	source_tire.visible = false
 
 	var geometry_inverse := global_transform.affine_inverse()
-	var tire_source_transform: Transform3D = geometry_inverse * tire_source.global_transform
-	var tire_mesh_resource: Mesh = tire_source.mesh
-	tire_source.visible = false
-	tire_source_transform.basis = tire_source_transform.basis * Basis.from_scale(TIRE_RADIAL_SCALE)
-
 	var hub_prefixes := ["hub_lf", "hub_rf", "hub_lr", "hub_rr"]
 	var hub_sources: Array[MeshInstance3D] = []
 	for hub_prefix in hub_prefixes:
@@ -252,20 +305,28 @@ func _build_physics_driven_wheels(vehicle_config: Resource) -> bool:
 		spin.name = "WheelSpin"
 		tilt.add_child(spin)
 
+		# The generated GLB is authored in wheel-bone pivot space with a
+		# 0.3075 m radius. Flip the shared mesh on the right side so its outer
+		# wheel face points outward; the controller applies the matching
+		# opposite spin sign for those mirrored instances.
 		var tire := MeshInstance3D.new()
 		tire.name = "TireMesh"
 		tire.mesh = tire_mesh_resource
-		tire.material_override = _rubber_material
-		tire.transform = Transform3D(
-			tire_source_transform.basis,
-			tire_source_transform.origin - wheel_center
-		)
+		var side_transform := Transform3D.IDENTITY
+		if index == 1 or index == 3:
+			side_transform.basis = Basis().rotated(Vector3.UP, PI)
+		tire.transform = side_transform * tire_mesh_transform
+		tire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		spin.add_child(tire)
 
-		var hub_source_transform: Transform3D = geometry_inverse * hub_sources[index].global_transform
+		# Hub meshes are separate armature-driven source parts, not part of the
+		# generated spinning tyre GLB. Keep the four actual source hubs as
+		# independent submeshes, positioned and rotated from their FBX transforms.
+		var hub_source := hub_sources[index]
+		var hub_source_transform: Transform3D = geometry_inverse * hub_source.global_transform
 		var rim := MeshInstance3D.new()
 		rim.name = "RimMesh"
-		rim.mesh = hub_sources[index].mesh
+		rim.mesh = hub_source.mesh
 		rim.material_override = _rim_material
 		rim.transform = Transform3D(
 			hub_source_transform.basis,

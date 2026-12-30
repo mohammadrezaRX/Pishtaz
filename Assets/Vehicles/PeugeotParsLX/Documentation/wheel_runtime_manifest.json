@@ -1,0 +1,239 @@
+{
+  "asset": "Peugeot Pars LX 2007",
+  "source_blend": "Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX.blend",
+  "source_mesh": "wheel_lf.child",
+  "source_vertex_count": 15489,
+  "source_polygon_count": 21429,
+  "separate_hub_components": [
+    {
+      "object": "hub_lf",
+      "vertices": 737,
+      "polygons": 1046,
+      "vertex_group": "hub_lf",
+      "armature_modifier_target": "oracle2",
+      "kept_separate_from_spinning_wheel_mesh": true
+    },
+    {
+      "object": "hub_rf",
+      "vertices": 737,
+      "polygons": 1046,
+      "vertex_group": "hub_rf",
+      "armature_modifier_target": "oracle2",
+      "kept_separate_from_spinning_wheel_mesh": true
+    },
+    {
+      "object": "hub_lr",
+      "vertices": 737,
+      "polygons": 1046,
+      "vertex_group": "hub_lr",
+      "armature_modifier_target": "oracle2",
+      "kept_separate_from_spinning_wheel_mesh": true
+    },
+    {
+      "object": "hub_rr",
+      "vertices": 737,
+      "polygons": 1046,
+      "vertex_group": "hub_rr",
+      "armature_modifier_target": "oracle2",
+      "kept_separate_from_spinning_wheel_mesh": true
+    }
+  ],
+  "wheel_mesh_source_only": true,
+  "source_connected_components_note": "Loose components are retained; they are not split into separate wheel objects.",
+  "blender_version": "5.0.1",
+  "sollumz_version": "2.9.1",
+  "sollumz_is_wheel_mesh": true,
+  "constraint": {
+    "type": "COPY_TRANSFORMS",
+    "target": "oracle2",
+    "subtarget": "wheel_lf",
+    "mix_mode": "BEFORE_FULL",
+    "target_space": "POSE",
+    "owner_space": "LOCAL"
+  },
+  "official_generate_wheel_instances_operator": {
+    "operator_id": "sollumz.generate_wheel_instances",
+    "result": [
+      "FINISHED"
+    ],
+    "preview_instances": [
+      "wheel_lr.preview",
+      "wheel_rf.preview",
+      "wheel_rr.preview"
+    ],
+    "instances_share_source_mesh_data": true,
+    "operator_is_preview_only": true
+  },
+  "wheel_bones": [
+    "wheel_lf",
+    "wheel_rf",
+    "wheel_lr",
+    "wheel_rr"
+  ],
+  "runtime_integration": {
+    "engine": "Godot 4.x",
+    "visual_mesh_resource_shared": true,
+    "independent_visual_instances": [
+      {
+        "bone": "wheel_lf",
+        "node": "Wheel_FL",
+        "spin_pivot": "Wheel_FL/WheelTilt/WheelSpinPivot",
+        "steering": true,
+        "spin_axis": "X",
+        "spin_sign": 1
+      },
+      {
+        "bone": "wheel_rf",
+        "node": "Wheel_FR",
+        "spin_pivot": "Wheel_FR/WheelTilt/WheelSpinPivot",
+        "steering": true,
+        "spin_axis": "X",
+        "spin_sign": -1
+      },
+      {
+        "bone": "wheel_lr",
+        "node": "Wheel_RL",
+        "spin_pivot": "Wheel_RL/WheelTilt/WheelSpinPivot",
+        "steering": false,
+        "spin_axis": "X",
+        "spin_sign": 1
+      },
+      {
+        "bone": "wheel_rr",
+        "node": "Wheel_RR",
+        "spin_pivot": "Wheel_RR/WheelTilt/WheelSpinPivot",
+        "steering": false,
+        "spin_axis": "X",
+        "spin_sign": -1
+      }
+    ],
+    "source_collision_meshes_preserved": [
+      "wheel_lf.col",
+      "wheel_rf.col",
+      "wheel_lr.col",
+      "wheel_rr.col"
+    ],
+    "runtime_physics": "Godot VehiclePhysics four-wheel raycast suspension and tyre forces; source .col meshes remain in the asset handoff for engine integrations that consume GTA collision geometry."
+  },
+  "collision_meshes": [
+    {
+      "bone": "wheel_lf",
+      "collision_object": "wheel_lf.col",
+      "vertices": 66,
+      "polygons": 96,
+      "world_dimensions": [
+        0.277,
+        0.734,
+        0.734
+      ],
+      "bone_to_collision_center_error_m": 0,
+      "collision_radius_m": 0.367
+    },
+    {
+      "bone": "wheel_rf",
+      "collision_object": "wheel_rf.col",
+      "vertices": 66,
+      "polygons": 96,
+      "world_dimensions": [
+        0.277,
+        0.734,
+        0.734
+      ],
+      "bone_to_collision_center_error_m": 0,
+      "collision_radius_m": 0.367
+    },
+    {
+      "bone": "wheel_lr",
+      "collision_object": "wheel_lr.col",
+      "vertices": 66,
+      "polygons": 96,
+      "world_dimensions": [
+        0.277,
+        0.734,
+        0.734
+      ],
+      "bone_to_collision_center_error_m": 0,
+      "collision_radius_m": 0.367
+    },
+    {
+      "bone": "wheel_rr",
+      "collision_object": "wheel_rr.col",
+      "vertices": 66,
+      "polygons": 96,
+      "world_dimensions": [
+        0.277,
+        0.734,
+        0.734
+      ],
+      "bone_to_collision_center_error_m": 0,
+      "collision_radius_m": 0.367
+    }
+  ],
+  "collision_radius_mean_m": 0.367,
+  "visual_mesh_local_bounds_min": [
+    -0.122932,
+    -0.364021,
+    -0.364315
+  ],
+  "visual_mesh_local_bounds_max": [
+    0.12307,
+    0.364982,
+    0.36469
+  ],
+  "visual_mesh_local_center": [
+    0.000069,
+    0.000481,
+    0.000188
+  ],
+  "source_visual_mesh_dimensions": [
+    0.246002,
+    0.729003,
+    0.729005
+  ],
+  "runtime_mesh_local_bounds_min": [
+    -0.103462,
+    -0.306366,
+    -0.306613
+  ],
+  "runtime_mesh_local_bounds_max": [
+    0.103578,
+    0.307175,
+    0.306929
+  ],
+  "runtime_mesh_local_center": [
+    0.000058,
+    0.000405,
+    0.000158
+  ],
+  "runtime_mesh_dimensions": [
+    0.207039,
+    0.613541,
+    0.613543
+  ],
+  "source_visual_wheel_radius_m": 0.365368,
+  "runtime_target_wheel_radius_m": 0.3075,
+  "runtime_uniform_geometry_scale": 0.841617,
+  "runtime_visual_wheel_radius_m": 0.3075,
+  "mesh_pivot_error_m": 0.000521,
+  "source_materials": [
+    {
+      "source": "vehicle_generic_tyrewallblack",
+      "runtime": "vehicle_generic_tyrewallblack_RuntimePBR",
+      "texture_loaded": false,
+      "base_color": [
+        0.035,
+        0.038,
+        0.041,
+        1
+      ],
+      "roughness": 0.82,
+      "metallic": 0
+    }
+  ],
+  "runtime_material_caveat": "GLB uses PBR-compatible materials derived from the source material. Any RAGE DDS texture that was not pixel-loaded from the source scene cannot be reproduced in GLB; the unchanged .blend retains the original RAGE material setup for future texture-dictionary linking.",
+  "runtime_mesh": "Assets/ThirdParty/PeugeotParsLX2007/Peugeot_LX_Wheel.glb",
+  "runtime_mesh_bytes": 938148,
+  "runtime_mesh_geometry_includes_original_tyre_and_hub": false,
+  "runtime_mesh_geometry_is_single_shared_resource": true,
+  "source_blend_was_not_overwritten": true
+}

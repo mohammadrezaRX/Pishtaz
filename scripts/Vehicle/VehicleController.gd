@@ -1,6 +1,17 @@
 extends RigidBody3D
 class_name VehicleController
 
+const WHEEL_VISUAL_SPIN_SIGNS := [1.0, -1.0, 1.0, -1.0]
+
+static func get_wheel_visual_spin_sign(index: int) -> float:
+	if index < 0 or index >= WHEEL_VISUAL_SPIN_SIGNS.size():
+		return 0.0
+	return WHEEL_VISUAL_SPIN_SIGNS[index]
+
+
+static func get_wheel_visual_spin_angle(index: int, spin_angle: float) -> float:
+	return spin_angle * get_wheel_visual_spin_sign(index)
+
 @export var vehicle_config: VehicleConfig = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
 
 var _physics_system: VehiclePhysics
@@ -193,7 +204,7 @@ func _sync_wheel_visuals() -> void:
 		tilt.rotation.z = geometry.x
 		var spin_pivot := _wheel_visual_spins[i]
 		if is_instance_valid(spin_pivot):
-			spin_pivot.rotation.x = values.z
+			spin_pivot.rotation.x = get_wheel_visual_spin_angle(i, values.z)
 
 func _cache_wheel_visual_nodes() -> void:
 	var geometry := get_node_or_null("PlayerCarGeometry") as Node3D
