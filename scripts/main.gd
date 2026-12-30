@@ -36,22 +36,46 @@ func _reset_momentary_touch_controls() -> void:
 	# focus loss and app pause while all momentary pedal/steering inputs are cleared.
 
 
+var _gameplay_initialized := false
+
+
 func _ready() -> void:
 	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
 	get_viewport().use_debanding = true
+	# Keep the splash/progress bar responsive while the world is assembled.
+	call_deferred("_initialize_gameplay")
+
+
+func _initialize_gameplay() -> void:
 	_apply_mobile_runtime_profile()
 	_prepare_materials()
+	await get_tree().process_frame
 	_build_environment()
-	_build_ground()
+	await get_tree().process_frame
+	await _build_ground()
 	_build_road()
 	_build_road_markings()
-	_build_city_assets()
+	await get_tree().process_frame
+	await _build_city_assets()
 	_build_roadside_props()
+	await get_tree().process_frame
 	_build_player()
 	_build_camera()
 	_build_hud()
 	get_viewport().size_changed.connect(_layout_touch_controls)
+	_gameplay_initialized = true
+	print("PISHTAZ_GAMEPLAY_SCENE_READY")
 	call_deferred("_notify_loading_overlay_gameplay_ready")
+
+
+func is_gameplay_initialized() -> bool:
+	return _gameplay_initialized
+
+
+func _set_loading_progress(progress: float) -> void:
+	var overlay := get_tree().root.get_node_or_null("PishtazLoadingOverlay")
+	if overlay != null and overlay.has_method("set_loading_progress"):
+		overlay.call("set_loading_progress", progress)
 
 
 func _notify_loading_overlay_gameplay_ready() -> void:
@@ -61,7 +85,6 @@ func _notify_loading_overlay_gameplay_ready() -> void:
 	var loading_overlay := get_tree().root.get_node_or_null("PishtazLoadingOverlay")
 	if loading_overlay != null and loading_overlay.has_method("notify_gameplay_ready"):
 		loading_overlay.call("notify_gameplay_ready")
-	print("PISHTAZ_GAMEPLAY_SCENE_READY")
 
 
 func _process(delta: float) -> void:
@@ -275,7 +298,7 @@ func _build_ground() -> void:
 	terrain_generator = TerrainGenerator.new()
 	terrain_generator.name = "ChunkedTerrainWorld"
 	add_child(terrain_generator)
-	terrain_generator.build()
+	await terrain_generator.build_async()
 
 
 func _build_road() -> void:
@@ -384,7 +407,7 @@ func _build_city_assets() -> void:
 	var city_assets := CityAssetBuilder.new()
 	city_assets.name = "City01RealAssets"
 	add_child(city_assets)
-	city_assets.build(terrain_generator)
+	await city_assets.build_async(terrain_generator)
 
 
 func _build_player() -> void:
