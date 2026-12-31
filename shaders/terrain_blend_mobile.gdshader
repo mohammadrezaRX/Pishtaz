@@ -25,10 +25,14 @@ void fragment() {
 	vec3 rock_color = texture(rock_albedo, uv).rgb;
 
 	float slope = clamp(1.0 - normalize(world_normal).y, 0.0, 1.0);
+	// Match desktop blend masks: low-frequency color samples drive material
+	// distribution so switching renderer does not change terrain appearance.
+	float soil_variation = texture(soil_albedo, uv * 0.23).r;
+	float leaf_variation = texture(leaf_mud_albedo, uv * 0.37).g;
 	float rock_weight = smoothstep(0.24, 0.68, slope);
-	float mud_weight = clamp(0.08 + soil_color.r * 0.55 + leaf_mud_color.g * 0.12, 0.0, 0.62);
+	float mud_weight = clamp(0.08 + soil_variation * 0.55 + leaf_variation * 0.12, 0.0, 0.62);
 	mud_weight *= 1.0 - rock_weight;
-	float leaf_weight = clamp((leaf_mud_color.g - 0.26) * 0.23, 0.0, 0.18);
+	float leaf_weight = clamp((leaf_variation - 0.26) * 0.23, 0.0, 0.18);
 	leaf_weight *= 1.0 - rock_weight;
 	float grass_weight = max(0.02, 1.0 - rock_weight - mud_weight - leaf_weight);
 	float weight_sum = max(0.001, grass_weight + mud_weight + leaf_weight + rock_weight);
