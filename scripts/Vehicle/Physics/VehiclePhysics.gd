@@ -69,6 +69,29 @@ static func should_apply_idle_clutch_assist(
 	)
 
 
+static func average_driven_wheel_speeds(
+	wheel_states: Array,
+	driven_wheel_indices: Array[int]
+) -> Vector2:
+	# The gearbox remains coupled to spinning wheels even when they are airborne.
+	# Vector2.x is mean absolute angular speed; y preserves rotation direction.
+	var absolute_sum := 0.0
+	var signed_sum := 0.0
+	var count := 0
+	for index in driven_wheel_indices:
+		if index < 0 or index >= wheel_states.size():
+			continue
+		var wheel := wheel_states[index] as VehicleWheelState
+		if wheel == null:
+			continue
+		absolute_sum += absf(wheel.angular_velocity)
+		signed_sum += wheel.angular_velocity
+		count += 1
+	if count == 0:
+		return Vector2.ZERO
+	return Vector2(absolute_sum / float(count), signed_sum / float(count))
+
+
 func configure(owner: RigidBody3D, vehicle_config: VehicleConfig) -> void:
 	chassis = owner
 	config = vehicle_config
@@ -141,17 +164,9 @@ func _simulate_vehicle(delta: float) -> void:
 
 	# Drivetrain layout is selected per vehicle resource (FWD, RWD or AWD).
 	var driven := _differential.get_driven_wheel_indices(config)
-	var average_omega := 0.0
-	var average_signed_omega := 0.0
-	var driven_count := 0
-	for index in driven:
-		if _wheels[index].is_grounded:
-			average_omega += absf(_wheels[index].angular_velocity)
-			average_signed_omega += _wheels[index].angular_velocity
-			driven_count += 1
-	if driven_count > 0:
-		average_omega /= float(driven_count)
-		average_signed_omega /= float(driven_count)
+	var driveline_wheel_speeds := average_driven_wheel_speeds(_wheels, driven)
+	var average_omega := driveline_wheel_speeds.x
+	var average_signed_omega := driveline_wheel_speeds.y
 	_average_driven_wheel_angular_speed = average_omega
 	_average_driven_wheel_signed_angular_speed = average_signed_omega
 
