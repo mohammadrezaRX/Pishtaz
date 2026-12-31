@@ -102,7 +102,7 @@ func _notify_loading_overlay_gameplay_ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _mobile_mode:
+	if _mobile_mode and _gameplay_initialized:
 		_update_mobile_render_scale(delta)
 	if not is_instance_valid(player):
 		return
