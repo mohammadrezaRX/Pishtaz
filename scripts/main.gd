@@ -435,14 +435,22 @@ func _build_road_markings() -> void:
 	var yellow := _make_material(Color(0.93, 0.71, 0.19), 0.8)
 
 	var edge_mesh := BoxMesh.new()
-	edge_mesh.size = Vector3(0.14, 0.025, ROAD_LENGTH - 2.0)
+	edge_mesh.size = Vector3(0.14, 0.025, 1.0)
 	var edge_transforms: Array[Transform3D] = []
 	var parking_mesh := BoxMesh.new()
-	parking_mesh.size = Vector3(0.12, 0.025, ROAD_LENGTH - 2.0)
+	parking_mesh.size = Vector3(0.12, 0.025, 1.0)
 	var parking_transforms: Array[Transform3D] = []
+	# Match the curb openings so longitudinal markings stop at each junction.
+	var road_segments := [
+		Vector2(-119.5, 141.0),
+		Vector2(26.0, 130.0),
+		Vector2(145.5, 89.0)
+	]
 	for side in [-1.0, 1.0]:
-		edge_transforms.append(Transform3D(Basis(), Vector3(side * 10.45, 0.135, 0.0)))
-		parking_transforms.append(Transform3D(Basis(), Vector3(side * 4.7, 0.135, 0.0)))
+		for segment in road_segments:
+			var segment_basis := Basis().scaled(Vector3(1.0, 1.0, segment.y))
+			edge_transforms.append(Transform3D(segment_basis, Vector3(side * 10.45, 0.135, segment.x)))
+			parking_transforms.append(Transform3D(segment_basis, Vector3(side * 4.7, 0.135, segment.x)))
 	_add_multimesh_batch("RoadEdgeMarkingBatch", edge_mesh, line, edge_transforms)
 	_add_multimesh_batch("ParkingLaneMarkingBatch", parking_mesh, yellow, parking_transforms)
 
