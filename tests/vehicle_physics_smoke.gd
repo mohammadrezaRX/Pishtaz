@@ -119,8 +119,15 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		absf(coast_engine.output_torque) * config.gear_ratios[4]
 		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
 	)
-	if coast_engine.rpm >= config.idle_rpm or coast_engine.output_torque >= -7.0:
-		push_error("Vehicle test failed: fifth-gear overrun did not follow wheel RPM below idle and produce engine braking.")
+	if coast_engine.output_torque >= -7.0:
+		push_error("Vehicle test failed: fifth-gear closed-throttle overrun did not produce engine braking.")
+		return false
+	var below_idle_engine := ENGINE_SCRIPT.new()
+	below_idle_engine.set_gear_ratio(config.gear_ratios[4])
+	var low_speed_wheel_omega := (10.0 / 3.6) / config.wheel_radius
+	below_idle_engine.update(0.0, low_speed_wheel_omega, 1.0, config, 1.0)
+	if below_idle_engine.rpm >= config.idle_rpm or below_idle_engine.output_torque >= -20.0:
+		push_error("Vehicle test failed: coupled engine RPM was clamped at idle or did not resist below-idle overrun.")
 		return false
 	coast_engine.set_gear_ratio(config.gear_ratios[2])
 	coast_engine.update(0.0, road_wheel_omega, 1.0, config, 1.0)
