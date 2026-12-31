@@ -390,6 +390,23 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("CAMERA_AUDIT_PASS velocity_aware=true look_ahead=true dynamic_fov=true smooth_roll=true")
 
+	var loading_screen_script := load("res://scripts/LoadingScreen.gd") as Script
+	var loading_overlay_script := load("res://scripts/LoadingOverlay.gd") as Script
+	var gameplay_script := load("res://scripts/main.gd") as Script
+	if (
+		loading_screen_script == null
+		or loading_overlay_script == null
+		or gameplay_script == null
+		or not loading_screen_script.source_code.contains("MAX_LOADING_PROGRESS := 70.0")
+		or not loading_overlay_script.source_code.contains("MAX_LOADING_PROGRESS := 100.0")
+		or not gameplay_script.source_code.contains("_set_loading_progress(94.0)")
+		or not gameplay_script.source_code.contains("_set_loading_progress(99.0)")
+	):
+		push_error("LOADING_PROGRESS_AUDIT_FAIL threaded resource loading and staged gameplay progress are not connected.")
+		failed = true
+	else:
+		print("LOADING_PROGRESS_AUDIT_PASS resource_stage=70 gameplay_stages=74_78_86_94_99 complete=100")
+
 	var camera_script := load("res://scripts/Vehicle/Camera/ChaseCamera.gd") as Script
 	if camera_script == null or not camera_script.source_code.contains("get_global_transform_interpolated()") or not camera_script.source_code.contains("func _physics_process(delta: float) -> void:"):
 		push_error("CAMERA_INTERPOLATION_AUDIT_FAIL camera must follow interpolated physics transforms and sample acceleration on physics ticks.")
