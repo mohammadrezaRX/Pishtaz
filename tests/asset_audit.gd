@@ -219,13 +219,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			print("CITY_LAYOUT_AUDIT_PASS buildings=23 residential=20 commercial=2 warehouse=1 unique_roofs=23")
 
-		if module_batch_count != 16 or module_instance_count < 300:
-			push_error("CITY_MULTIMESH_AUDIT_FAIL shared_batches=%d module_instances=%d" % [
+		if module_batch_count < 16 or module_instance_count < 300:
+			push_error("CITY_MULTIMESH_AUDIT_FAIL spatial_batches=%d module_instances=%d" % [
 				module_batch_count, module_instance_count
 			])
 			failed = true
+		elif module_batch_count <= 16:
+			push_error("CITY_MULTIMESH_AUDIT_FAIL facade batches were not spatially partitioned.")
+			failed = true
 		else:
-			print("CITY_MULTIMESH_AUDIT_PASS shared_module_batches=%d repeated_modules=%d" % [
+			print("CITY_MULTIMESH_AUDIT_PASS spatial_facade_batches=%d repeated_modules=%d" % [
 				module_batch_count, module_instance_count
 			])
 
@@ -235,24 +238,29 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			print("CITY_GLASS_AUDIT_PASS opaque_reflective_surfaces=%d" % glass_surface_count)
 
-		var double_window_wall_batch := city_assets.find_child(
-			"CityModuleBatch_apartment_wall_window_centered_double_01", true, false
-		) as MultiMeshInstance3D
-		var double_window_glass_batch := city_assets.find_child(
-			"CityModuleBatch_apartment_window_centered_double_01", true, false
-		) as MultiMeshInstance3D
-		if (
-			double_window_wall_batch == null
-			or double_window_wall_batch.multimesh == null
-			or double_window_wall_batch.multimesh.instance_count < 1
-			or double_window_glass_batch == null
-			or double_window_glass_batch.multimesh == null
-			or double_window_glass_batch.multimesh.instance_count < 1
-		):
+		var double_window_wall_batches := city_assets.find_children(
+			"CityModuleBatch_apartment_wall_window_centered_double_01_*", "MultiMeshInstance3D", true, false
+		)
+		var double_window_glass_batches := city_assets.find_children(
+			"CityModuleBatch_apartment_window_centered_double_01_*", "MultiMeshInstance3D", true, false
+		)
+		var wall_instance_total := 0
+		var glass_instance_total := 0
+		for batch_node in double_window_wall_batches:
+			var batch := batch_node as MultiMeshInstance3D
+			if batch != null and batch.multimesh != null:
+				wall_instance_total += batch.multimesh.instance_count
+		for batch_node in double_window_glass_batches:
+			var batch := batch_node as MultiMeshInstance3D
+			if batch != null and batch.multimesh != null:
+				glass_instance_total += batch.multimesh.instance_count
+		if wall_instance_total < 1 or glass_instance_total < 1:
 			push_error("CITY_FACADE_VARIETY_AUDIT_FAIL paired double-window wall/glass modules were not assembled.")
 			failed = true
 		else:
-			print("CITY_FACADE_VARIETY_AUDIT_PASS large_single_and_double_windows_are_batched=true")
+			print("CITY_FACADE_VARIETY_AUDIT_PASS large_single_and_double_windows_are_batched=true wall=%d glass=%d" % [
+				wall_instance_total, glass_instance_total
+			])
 
 		var required_models := [
 			"pachira_aquatica_01", "shrub_03", "weed_plant_02",
