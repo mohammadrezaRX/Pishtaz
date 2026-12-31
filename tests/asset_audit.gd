@@ -505,13 +505,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 		print("SCENE_BATCH_AUDIT_PASS lamp_fixtures=rectangular")
 
 	var lamp_collision_count := 0
-	for index in range(14):
-		var lamp_body := scene.find_child("RoadsideLampCollision_%02d" % index, true, false) as StaticBody3D
-		var lamp_shape := lamp_body.get_node_or_null("CollisionShape3D") as CollisionShape3D if lamp_body != null else null
+	var lamp_bodies := scene.find_children("RoadsideLampCollision_*", "StaticBody3D", true, false)
+	for lamp_body_node in lamp_bodies:
+		var lamp_body := lamp_body_node as StaticBody3D
+		var lamp_shape := lamp_body.find_child("CollisionShape3D", true, false) as CollisionShape3D
 		if lamp_shape != null and lamp_shape.shape is CylinderShape3D:
 			lamp_collision_count += 1
 	if lamp_collision_count != 14:
-		push_error("LAMP_COLLISION_AUDIT_FAIL expected 14 pole colliders, got %d." % lamp_collision_count)
+		push_error("LAMP_COLLISION_AUDIT_FAIL expected 14 pole colliders, got %d (matching bodies=%d)." % [
+			lamp_collision_count, lamp_bodies.size()
+		])
 		failed = true
 	else:
 		print("LAMP_COLLISION_AUDIT_PASS physical_poles=14 render_batches=3")
