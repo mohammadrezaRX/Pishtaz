@@ -830,10 +830,11 @@ func _make_roof_material() -> StandardMaterial3D:
 
 
 func _finish_city_build() -> void:
-	print("PISHTAZ_CITY_ASSETS_READY buildings=%d residential=%d commercial=%d warehouse=%d module_batches=%d module_instances=%d trees=%d vegetation_batches=%d props=%d" % [
+	print("PISHTAZ_CITY_ASSETS_READY buildings=%d residential=%d commercial=%d warehouse=%d module_batches=%d module_instances=%d trees=%d shrub_clusters=%d grass_strips=%d vegetation_batches=%d rock_props=%d" % [
 		_building_count, _residential_count, _commercial_count, _warehouse_count,
 		_module_batch_count, _module_instance_count, _tree_instance_count,
-		_vegetation_batch_count, _placed_model_count
+		_shrub_instance_count, _weed_instance_count, _vegetation_batch_count,
+		_placed_model_count
 	])
 
 
