@@ -64,10 +64,14 @@ func evaluate_engine_braking_torque(engine_rpm: float, config: VehicleConfig) ->
 	if rpms.size() >= 2 and rpms.size() == torques.size():
 		return _sample_curve(engine_rpm, rpms, torques)
 	if engine_rpm < config.idle_rpm:
+		# Mean engine drag must tend to zero at zero crank speed. A finite,
+		# constant torque at 0 RPM would act like a hidden motor and push the
+		# vehicle even though the engine is stopped.
 		var below_idle := clampf(engine_rpm / maxf(config.idle_rpm, 1.0), 0.0, 1.0)
-		return config.engine_stall_resistance_torque * (1.0 - smoothstep(0.0, 1.0, below_idle))
+		return config.engine_stall_resistance_torque * smoothstep(0.0, 1.0, below_idle)
 	var normalized := clampf((engine_rpm - config.idle_rpm) / maxf(config.redline_rpm - config.idle_rpm, 1.0), 0.0, 1.0)
-	return config.engine_braking_torque * pow(normalized, 0.75) * smoothstep(0.0, 0.12, normalized)
+	var idle_drag := config.engine_stall_resistance_torque * 0.30
+	return lerpf(idle_drag, config.engine_braking_torque, pow(normalized, 0.75))
 
 
 func _sample_torque_curve(engine_rpm: float, config: VehicleConfig) -> float:
