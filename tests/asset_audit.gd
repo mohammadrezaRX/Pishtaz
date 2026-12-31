@@ -219,7 +219,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			print("CITY_LAYOUT_AUDIT_PASS buildings=23 residential=20 commercial=2 warehouse=1 unique_roofs=23")
 
-		if module_batch_count < 8 or module_batch_count > 16 or module_instance_count < 300:
+		if module_batch_count != 16 or module_instance_count < 300:
 			push_error("CITY_MULTIMESH_AUDIT_FAIL shared_batches=%d module_instances=%d" % [
 				module_batch_count, module_instance_count
 			])
@@ -234,6 +234,25 @@ func _audit_procedural_vehicle_geometry() -> void:
 			failed = true
 		else:
 			print("CITY_GLASS_AUDIT_PASS opaque_reflective_surfaces=%d" % glass_surface_count)
+
+		var double_window_wall_batch := city_assets.find_child(
+			"CityModuleBatch_apartment_wall_window_centered_double_01", true, false
+		) as MultiMeshInstance3D
+		var double_window_glass_batch := city_assets.find_child(
+			"CityModuleBatch_apartment_window_centered_double_01", true, false
+		) as MultiMeshInstance3D
+		if (
+			double_window_wall_batch == null
+			or double_window_wall_batch.multimesh == null
+			double_window_wall_batch.multimesh.instance_count < 1
+			or double_window_glass_batch == null
+			or double_window_glass_batch.multimesh == null
+			double_window_glass_batch.multimesh.instance_count < 1
+		):
+			push_error("CITY_FACADE_VARIETY_AUDIT_FAIL paired double-window wall/glass modules were not assembled.")
+			failed = true
+		else:
+			print("CITY_FACADE_VARIETY_AUDIT_PASS large_single_and_double_windows_are_batched=true")
 
 		var required_models := [
 			"pachira_aquatica_01", "shrub_03", "weed_plant_02",
