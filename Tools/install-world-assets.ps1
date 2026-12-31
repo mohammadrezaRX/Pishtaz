@@ -79,9 +79,7 @@ function Find-GltfEntry($Node) {
 $modelIds = @(
     'shrub_03',
     'weed_plant_02',
-    'quiver_tree_01',
     'pachira_aquatica_01',
-    'jacaranda_tree',
     'moss_01',
     'rock_moss_set_01',
     'boulder_01',
