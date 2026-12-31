@@ -244,10 +244,10 @@ func _audit_procedural_vehicle_geometry() -> void:
 		if (
 			double_window_wall_batch == null
 			or double_window_wall_batch.multimesh == null
-			double_window_wall_batch.multimesh.instance_count < 1
+			or double_window_wall_batch.multimesh.instance_count < 1
 			or double_window_glass_batch == null
 			or double_window_glass_batch.multimesh == null
-			double_window_glass_batch.multimesh.instance_count < 1
+			or double_window_glass_batch.multimesh.instance_count < 1
 		):
 			push_error("CITY_FACADE_VARIETY_AUDIT_FAIL paired double-window wall/glass modules were not assembled.")
 			failed = true
