@@ -33,6 +33,7 @@ var _esc_active := false
 var _esc_wheel_index := -1
 var _vehicle_speed := 0.0
 var _average_driven_wheel_angular_speed := 0.0
+var _average_driven_wheel_signed_angular_speed := 0.0
 var _gravity_along_forward := 0.0
 var _drivetrain_output_torque := 0.0
 var _aero_drag := 0.0
@@ -141,14 +142,18 @@ func _simulate_vehicle(delta: float) -> void:
 	# Drivetrain layout is selected per vehicle resource (FWD, RWD or AWD).
 	var driven := _differential.get_driven_wheel_indices(config)
 	var average_omega := 0.0
+	var average_signed_omega := 0.0
 	var driven_count := 0
 	for index in driven:
 		if _wheels[index].is_grounded:
 			average_omega += absf(_wheels[index].angular_velocity)
+			average_signed_omega += _wheels[index].angular_velocity
 			driven_count += 1
 	if driven_count > 0:
 		average_omega /= float(driven_count)
+		average_signed_omega /= float(driven_count)
 	_average_driven_wheel_angular_speed = average_omega
+	_average_driven_wheel_signed_angular_speed = average_signed_omega
 
 	# Only use the standstill anti-stall assist while the driver is actually
 	# holding a brake. The old speed-only test opened the clutch below 5.4 km/h
@@ -177,7 +182,10 @@ func _simulate_vehicle(delta: float) -> void:
 	var gear_ratio := _transmission.get_ratio(config)
 	_engine.set_gear_ratio(gear_ratio)
 	var engine_clutch_engagement := 0.0 if _transmission.neutral_selected else _clutch.engagement
-	_engine.update(effective_throttle, average_omega, engine_clutch_engagement, config, delta)
+	var engine_rotation_sign := signf(average_signed_omega * gear_ratio)
+	if is_zero_approx(engine_rotation_sign):
+		engine_rotation_sign = 1.0
+	_engine.update(effective_throttle, average_omega, engine_clutch_engagement, config, delta, engine_rotation_sign)
 	var clutch_torque := _clutch.transmit_torque(_engine.output_torque, config)
 	var total_torque := 0.0
 	if not direction_change_pending:
