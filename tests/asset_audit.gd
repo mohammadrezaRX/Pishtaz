@@ -297,7 +297,14 @@ func _audit_procedural_vehicle_geometry() -> void:
 			var mesh := batch.multimesh.mesh
 			for surface_index in range(mesh.get_surface_count()):
 				var glass_material := mesh.surface_get_material(surface_index) as StandardMaterial3D
-				if glass_material != null and glass_material.metallic >= 0.7 and glass_material.roughness <= 0.12 and glass_material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+				if (
+					glass_material != null
+					and glass_material.metallic >= 0.7
+					and glass_material.roughness <= 0.12
+					and glass_material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
+					and glass_material.metallic_texture == null
+					and glass_material.roughness_texture == null
+				):
 					verified_glass_surfaces += 1
 		if verified_glass_surfaces < 1:
 			push_error("CITY_GLASS_AUDIT_FAIL no opaque low-roughness metallic glazing material was found in building batches.")
