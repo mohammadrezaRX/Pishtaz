@@ -304,7 +304,7 @@ func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 	instance.scale = Vector3.ONE * scale_value
 	for node in instance.find_children("*", "GeometryInstance3D", true, false):
 		var geometry := node as GeometryInstance3D
-		geometry.visibility_range_end = far_distance
+		geometry.visibility_range_end = maxf(far_distance, 480.0) if solid_collision else far_distance
 		# Keep all foliage/rocks in the scene on mobile, but avoid rendering their
 		# costly shadow maps. Buildings retain their normal shadow casting.
 		geometry.cast_shadow = (
