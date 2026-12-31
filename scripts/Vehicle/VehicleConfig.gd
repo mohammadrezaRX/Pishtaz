@@ -121,6 +121,19 @@ class_name VehicleConfig
 @export_range(100.0, 2200.0, 0.1) var esc_max_brake_torque: float = 900.0
 @export_range(0.0, 1.0, 0.001) var esc_handbrake_override_threshold: float = 0.08
 
+func get_speed_kmh_for_ratio(gear_ratio: float, engine_rpm: float) -> float:
+	var total_ratio := absf(gear_ratio) * maxf(final_drive, 0.001)
+	if total_ratio <= 0.001:
+		return 0.0
+	return maxf(engine_rpm, 0.0) * TAU * wheel_radius * 60.0 / (total_ratio * 1000.0)
+
+
+func get_gear_speed_kmh(gear_number: int, engine_rpm: float) -> float:
+	if gear_number < 1 or gear_number > gear_ratios.size():
+		return 0.0
+	return get_speed_kmh_for_ratio(gear_ratios[gear_number - 1], engine_rpm)
+
+
 func get_wheel_geometry_effects(index: int, compression: float) -> Vector3:
 	# Positive compression means bump travel; negative means suspension droop.
 	var travel := clampf(compression, -suspension_droop, suspension_max_compression)
