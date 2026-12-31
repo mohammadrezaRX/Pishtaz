@@ -137,6 +137,7 @@ func _simulate_vehicle(delta: float) -> void:
 	_idle_clutch_assist_active = (
 		not direction_change_pending
 		and not config.automatic_transmission
+		and not _transmission.neutral_selected
 		and absf(forward_speed) < config.clutch_idle_hold_speed
 		and effective_throttle < config.clutch_idle_hold_throttle
 	)
