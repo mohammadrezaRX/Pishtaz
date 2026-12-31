@@ -34,11 +34,10 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 			touch_rects.append(Vector2(left_edge, right_edge))
 		for first_index in range(touch_rects.size()):
 			for second_index in range(first_index + 1, touch_rects.size()):
-				if minf(touch_rects[first_index].y, touch_rects[second_index].y) > maxf(touch_rects[first_index].x, touch_rects[second_index].x) + 0.01:
-					continue
-				if minf(touch_rects[first_index].y, touch_rects[second_index].y) > maxf(touch_rects[first_index].x, touch_rects[second_index].x):
-					continue
-				if touch_rects[first_index].x < touch_rects[second_index].y - 0.01 and touch_rects[first_index].y > touch_rects[second_index].x + 0.01:
+				var first_rect: Vector2 = touch_rects[first_index]
+				var second_rect: Vector2 = touch_rects[second_index]
+				var horizontal_overlap := first_rect.x < second_rect.y - 0.01 and second_rect.x < first_rect.y - 0.01
+				if horizontal_overlap:
 					push_error("Vehicle test failed: touch controls overlap at width %.0f (indices %d and %d)." % [viewport_width, first_index, second_index])
 					return false
 	print("TOUCH_LAYOUT_PASS no_horizontal_overlap=true widths=720,873,959,960,1280")
