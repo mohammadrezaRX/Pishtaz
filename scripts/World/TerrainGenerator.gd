@@ -13,9 +13,10 @@ var _ridge_noise := FastNoiseLite.new()
 var _terrain_material: ShaderMaterial
 var _mobile_mode := false
 var _pad_heights: Array[float] = []
+# A broad, level town footprint keeps every modular building upright while
+# the terrain outside it rises into the surrounding hills.
 var _flatten_pads: Array[Vector3] = [
-	Vector3(66.0, -104.0, 25.0),
-	Vector3(-78.0, 82.0, 29.0)
+	Vector3(0.0, 0.0, 182.0)
 ]
 
 func set_texture_scale(tile_size_m: float) -> void:
@@ -76,10 +77,15 @@ func _raw_height_at(world_x: float, world_z: float) -> float:
 	var ridge_value := 1.0 - absf(_ridge_noise.get_noise_2d(world_x, world_z))
 	var ridges := (ridge_value - 0.52) * 2.3
 	var hills := broad + detail + ridges
+	# A few soft macro-hills sit beyond the town perimeter; the central town
+	# remains a smooth driving area and the distant skyline is not a flat plane.
+	var east_hill := exp(-pow((world_x - 172.0) / 46.0, 2.0) - pow((world_z - 108.0) / 64.0, 2.0)) * 15.0
+	var west_hill := exp(-pow((world_x + 172.0) / 50.0, 2.0) - pow((world_z + 106.0) / 66.0, 2.0)) * 13.0
+	var far_ridge := exp(-pow((world_x + 188.0) / 44.0, 2.0) - pow((world_z - 132.0) / 58.0, 2.0)) * 10.0
 	# Keep the original vehicle test road and its shoulders level. Terrain rises
 	# naturally outside the roadside corridor instead of intersecting the road.
 	var road_fade := _smoothstep(15.0, 31.0, absf(world_x))
-	return hills * road_fade
+	return (hills + east_hill + west_hill + far_ridge) * road_fade
 
 
 func _smoothstep(edge_a: float, edge_b: float, value: float) -> float:
