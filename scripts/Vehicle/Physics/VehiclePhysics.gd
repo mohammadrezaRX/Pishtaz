@@ -73,9 +73,8 @@ static func average_driven_wheel_speeds(
 	wheel_states: Array,
 	driven_wheel_indices: Array[int]
 ) -> Vector2:
-	# The gearbox remains coupled to spinning wheels even when they are airborne.
-	# Vector2.x is mean absolute angular speed; y preserves rotation direction.
-	var absolute_sum := 0.0
+	# An open differential couples the engine to the mean signed axle speed,
+	# not the mean of the wheels' absolute speeds. Airborne wheels still count.
 	var signed_sum := 0.0
 	var count := 0
 	for index in driven_wheel_indices:
@@ -84,12 +83,12 @@ static func average_driven_wheel_speeds(
 		var wheel := wheel_states[index] as VehicleWheelState
 		if wheel == null:
 			continue
-		absolute_sum += absf(wheel.angular_velocity)
 		signed_sum += wheel.angular_velocity
 		count += 1
 	if count == 0:
 		return Vector2.ZERO
-	return Vector2(absolute_sum / float(count), signed_sum / float(count))
+	var signed_average := signed_sum / float(count)
+	return Vector2(absf(signed_average), signed_average)
 
 
 static func apply_wheel_brake_torque(
