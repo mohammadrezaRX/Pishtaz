@@ -148,6 +148,18 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if stationary_drag.evaluate_engine_braking_torque(0.0, config) < config.engine_stall_resistance_torque * 0.95:
 		push_error("Vehicle test failed: below-idle compression resistance is missing.")
 		return false
+	var five_degree_grade_force := config.mass * 9.81 * sin(deg_to_rad(5.0))
+	var first_gear_static_drag_force := (
+		config.engine_stall_resistance_torque * config.gear_ratios[0]
+		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
+	)
+	var fifth_gear_static_drag_force := (
+		config.engine_stall_resistance_torque * config.gear_ratios[4]
+		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
+	)
+	if first_gear_static_drag_force <= five_degree_grade_force or fifth_gear_static_drag_force >= five_degree_grade_force:
+		push_error("Vehicle test failed: 5-degree grade resistance does not scale correctly with the selected gear.")
+		return false
 	print("VEHICLE_ENGINE_BRAKING_PASS fifth_drag=%.1fNm fifth_force=%.1fN third_force=%.1fN" % [
 		fifth_gear_drag_nm, fifth_gear_braking_force, third_gear_braking_force
 	])
