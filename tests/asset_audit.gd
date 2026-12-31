@@ -119,7 +119,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 			push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL lightweight mobile terrain shader could not be loaded.")
 			failed = true
 		else:
-			var mobile_shader_source := mobile_terrain_shader.source_code
+			var mobile_shader_source: String = mobile_terrain_shader.source_code
 			if not mobile_shader_source.contains("uv * 0.23") or not mobile_shader_source.contains("uv * 0.37"):
 				push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL blend masks must use the same low-frequency samples as desktop.")
 				failed = true
@@ -175,8 +175,8 @@ func _audit_procedural_vehicle_geometry() -> void:
 			terrain.height_at(77.0, -22.0),
 			terrain.height_at(-94.0, 132.0)
 		]
-		var town_min := town_heights.min()
-		var town_max := town_heights.max()
+		var town_min: float = float(town_heights.min())
+		var town_max: float = float(town_heights.max())
 		var distant_hill_height := terrain.height_at(172.0, 108.0)
 		if town_max - town_min > 0.05 or distant_hill_height < 3.0:
 			push_error("TOWN_HILLS_AUDIT_FAIL town_spread=%.3f hill_height=%.2f" % [
