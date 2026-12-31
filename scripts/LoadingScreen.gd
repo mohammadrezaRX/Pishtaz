@@ -65,7 +65,7 @@ func _build_splash_composition() -> void:
 	_progress_bar = _create_loading_bar()
 	_progress_bar.value = 0.0
 	_composition.add_child(_progress_bar)
-	print("PISHTAZ_LOADING_BAR_READY max_progress=90")
+	print("PISHTAZ_LOADING_BAR_READY resource_stage_max=70 gameplay_stage_max=100")
 
 
 func _create_loading_bar() -> ProgressBar:
