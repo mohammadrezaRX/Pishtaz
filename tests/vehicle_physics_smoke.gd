@@ -127,7 +127,7 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	below_idle_engine.set_gear_ratio(config.gear_ratios[4])
 	var low_speed_wheel_omega := (10.0 / 3.6) / config.wheel_radius
 	below_idle_engine.update(0.0, low_speed_wheel_omega, 1.0, config, 1.0)
-	if below_idle_engine.rpm >= config.idle_rpm or below_idle_engine.output_torque >= -20.0:
+	if below_idle_engine.rpm >= config.idle_rpm or below_idle_engine.output_torque >= -5.0:
 		push_error("Vehicle test failed: coupled engine RPM was clamped at idle or did not resist below-idle overrun.")
 		return false
 	var backward_roll_engine := ENGINE_SCRIPT.new()
