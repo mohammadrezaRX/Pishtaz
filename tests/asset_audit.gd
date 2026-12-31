@@ -510,9 +510,11 @@ func _audit_procedural_vehicle_geometry() -> void:
 		if child is StaticBody3D and String(child.name).begins_with("RoadsideLampCollision_"):
 			lamp_bodies.append(child as StaticBody3D)
 	for lamp_body in lamp_bodies:
-		var lamp_shape := lamp_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
-		if lamp_shape != null and lamp_shape.shape is CylinderShape3D:
-			lamp_collision_count += 1
+		var lamp_shapes := lamp_body.find_children("*", "CollisionShape3D", true, false)
+		for lamp_shape_node in lamp_shapes:
+			var lamp_shape := lamp_shape_node as CollisionShape3D
+			if lamp_shape != null and lamp_shape.shape is CylinderShape3D:
+				lamp_collision_count += 1
 	if lamp_collision_count != 14:
 		push_error("LAMP_COLLISION_AUDIT_FAIL expected 14 pole colliders, got %d (matching direct children=%d)." % [
 			lamp_collision_count, lamp_bodies.size()
