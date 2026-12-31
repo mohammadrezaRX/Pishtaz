@@ -32,6 +32,7 @@ var _tcs_active := false
 var _esc_active := false
 var _esc_wheel_index := -1
 var _vehicle_speed := 0.0
+var _average_driven_wheel_angular_speed := 0.0
 var _aero_drag := 0.0
 var _front_normal_load := 0.0
 var _rear_normal_load := 0.0
@@ -123,6 +124,7 @@ func _simulate_vehicle(delta: float) -> void:
 			driven_count += 1
 	if driven_count > 0:
 		average_omega /= float(driven_count)
+	_average_driven_wheel_angular_speed = average_omega
 
 	# A manual car cannot transmit idle-control torque at a standstill without
 	# either creeping or stalling. Use a gentle anti-stall clutch assist until
@@ -435,7 +437,7 @@ func shift_up() -> bool:
 
 func shift_down() -> bool:
 	var previous_sequence := _transmission.shift_sequence
-	var shifted := _transmission.shift_down(config, _clutch.engagement)
+	var shifted := _transmission.shift_down(config, _clutch.engagement, _average_driven_wheel_angular_speed)
 	_emit_transmission_shift_if_changed(previous_sequence)
 	return shifted
 
