@@ -7,7 +7,7 @@ const FACTORY_KIT := MODEL_ROOT + "modular_factory_facade/modular_factory_facade
 const TREE_ASSET := MODEL_ROOT + "pachira_aquatica_01/pachira_aquatica_01_1k.gltf"
 const SHRUB_ASSET := MODEL_ROOT + "shrub_03/shrub_03_1k.gltf"
 const WEED_ASSET := MODEL_ROOT + "weed_plant_02/weed_plant_02_1k.gltf"
-const CITY_BATCH_CELL_SIZE := 64.0
+const CITY_BATCH_CELL_SIZE := 128.0
 
 const ROOF_COLORS: Array[Color] = [
 	Color(0.27, 0.31, 0.34),
@@ -134,9 +134,11 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 	# Keep each mesh type in spatially bounded MultiMesh batches. A single
 	# city-wide AABB prevents useful frustum culling and forces every facade
 	# instance to be submitted even when the whole building row is behind camera.
-	var cell_x := floori(building.position.x / CITY_BATCH_CELL_SIZE)
+	# Driving view is primarily aligned with the avenue, so Z-axis cells
+	# provide useful front/back culling without multiplying draw calls across
+	# the two roadside rows.
 	var cell_z := floori(building.position.z / CITY_BATCH_CELL_SIZE)
-	var batch_key := "%s:%s:%d:%d" % [kit_key, source_name, cell_x, cell_z]
+	var batch_key := "%s:%s:%d" % [kit_key, source_name, cell_z]
 	if not _module_batches.has(batch_key):
 		var batch_mesh := source.mesh.duplicate(true) as Mesh
 		for surface in range(source.mesh.get_surface_count()):
