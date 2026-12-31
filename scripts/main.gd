@@ -3,10 +3,12 @@ extends Node3D
 const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
 const ROAD_ASPHALT_TILE_SIZE := 19.0
+const GRASS_TEXTURE_TILE_SIZE := 40.0
 
 var player: RigidBody3D
 var follow_camera: Camera3D
 var speed_label: Label
+var gear_label: Label
 var debug_label: Label
 var debug_panel: PanelContainer
 var debug_toggle_button: Button
@@ -24,6 +26,7 @@ var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "bra
 var _mobile_mode := false
 var _debug_refresh_accumulator := 0.0
 var _last_displayed_speed := -1
+var _last_displayed_gear := 999
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -96,6 +99,13 @@ func _process(delta: float) -> void:
 		if displayed_speed != _last_displayed_speed:
 			speed_label.text = "%03d KM/H" % displayed_speed
 			_last_displayed_speed = displayed_speed
+	if is_instance_valid(gear_label) and player.has_method("get_drivetrain_audio_state"):
+		var drivetrain: Dictionary = player.call("get_drivetrain_audio_state")
+		var current_gear := int(drivetrain.get("gear", 0))
+		if current_gear != _last_displayed_gear:
+			var gear_text := "R" if current_gear < 0 else ("N" if current_gear == 0 else str(current_gear))
+			gear_label.text = "GEAR  " + gear_text
+			_last_displayed_gear = current_gear
 	var pressed := Input.is_key_pressed(KEY_F3)
 	if pressed and not _debug_key_was_pressed:
 		_set_debug_panel_visible(not _debug_visible)
@@ -300,6 +310,7 @@ func _build_ground() -> void:
 	terrain_generator.name = "ChunkedTerrainWorld"
 	add_child(terrain_generator)
 	await terrain_generator.build_async()
+	terrain_generator.set_texture_scale(GRASS_TEXTURE_TILE_SIZE)
 
 
 func _build_road() -> void:
@@ -528,14 +539,14 @@ func _build_hud() -> void:
 	debug_content.add_child(asphalt_tile_slider)
 
 	grass_tile_value = Label.new()
-	grass_tile_value.text = "Grass texture tile: 8 m"
+	grass_tile_value.text = "Grass texture tile: %.0f m" % GRASS_TEXTURE_TILE_SIZE
 	grass_tile_value.add_theme_font_size_override("font_size", 12)
 	debug_content.add_child(grass_tile_value)
 	grass_tile_slider = HSlider.new()
 	grass_tile_slider.min_value = 4.0
 	grass_tile_slider.max_value = 40.0
 	grass_tile_slider.step = 1.0
-	grass_tile_slider.value = 8.0
+	grass_tile_slider.value = GRASS_TEXTURE_TILE_SIZE
 	grass_tile_slider.custom_minimum_size = Vector2(330.0, 22.0)
 	grass_tile_slider.value_changed.connect(_on_grass_tile_changed)
 	debug_content.add_child(grass_tile_slider)
@@ -559,6 +570,9 @@ func _build_hud() -> void:
 	_create_touch_button(overlay, "HANDBRAKE", "handbrake", 0.5, -216.0, -76.0)
 	_create_touch_button(overlay, "CLUTCH", "clutch", 0.5, 76.0, 216.0)
 	_create_touch_toggle_button(overlay, "R", "reverse", 0.5, -56.0, 56.0)
+	_create_gear_indicator(overlay)
+	_create_gear_shift_button(overlay, "▲", -232.0, -188.0, true)
+	_create_gear_shift_button(overlay, "▼", -184.0, -140.0, false)
 
 func _on_asphalt_tile_changed(tile_size_m: float) -> void:
 	if is_instance_valid(asphalt_material):
@@ -572,6 +586,72 @@ func _on_grass_tile_changed(tile_size_m: float) -> void:
 		terrain_generator.set_texture_scale(tile_size_m)
 	if is_instance_valid(grass_tile_value):
 		grass_tile_value.text = "Terrain texture tile: %.0f m" % tile_size_m
+
+
+func _on_gear_up_pressed() -> void:
+	if is_instance_valid(player) and player.has_method("shift_up"):
+		player.call("shift_up")
+
+
+func _on_gear_down_pressed() -> void:
+	if is_instance_valid(player) and player.has_method("shift_down"):
+		player.call("shift_down")
+
+
+func _create_gear_indicator(parent: Control) -> void:
+	gear_label = Label.new()
+	gear_label.name = "GearIndicator"
+	gear_label.text = "GEAR  N"
+	gear_label.anchor_left = 1.0
+	gear_label.anchor_right = 1.0
+	gear_label.anchor_top = 1.0
+	gear_label.anchor_bottom = 1.0
+	gear_label.offset_left = -136.0
+	gear_label.offset_right = -14.0
+	gear_label.offset_top = -276.0
+	gear_label.offset_bottom = -240.0
+	gear_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gear_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	gear_label.add_theme_font_size_override("font_size", 19)
+	gear_label.add_theme_color_override("font_color", Color.WHITE)
+	gear_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	gear_label.add_theme_constant_override("shadow_offset_x", 2)
+	gear_label.add_theme_constant_override("shadow_offset_y", 2)
+	parent.add_child(gear_label)
+
+
+func _create_gear_shift_button(parent: Control, button_text: String, top_offset: float, bottom_offset: float, shift_up: bool) -> void:
+	var button := Button.new()
+	button.text = button_text
+	button.anchor_left = 1.0
+	button.anchor_right = 1.0
+	button.anchor_top = 1.0
+	button.anchor_bottom = 1.0
+	button.offset_left = -136.0
+	button.offset_right = -14.0
+	button.offset_top = top_offset
+	button.offset_bottom = bottom_offset
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 28)
+	button.add_theme_color_override("font_color", Color.WHITE)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.025, 0.045, 0.065, 0.82)
+	normal.set_corner_radius_all(12)
+	normal.set_border_width_all(2)
+	normal.border_color = Color(0.82, 0.90, 0.96, 0.62)
+	var pressed := StyleBoxFlat.new()
+	pressed.bg_color = Color(0.08, 0.36, 0.62, 0.96)
+	pressed.set_corner_radius_all(12)
+	pressed.set_border_width_all(3)
+	pressed.border_color = Color(0.94, 0.98, 1.0, 0.98)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", normal)
+	button.add_theme_stylebox_override("pressed", pressed)
+	if shift_up:
+		button.pressed.connect(_on_gear_up_pressed)
+	else:
+		button.pressed.connect(_on_gear_down_pressed)
+	parent.add_child(button)
 
 
 func _on_debug_toggle_pressed() -> void:
