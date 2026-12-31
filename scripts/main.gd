@@ -381,14 +381,20 @@ func _build_road() -> void:
 				Vector3(side * 11.0, 0.26, segment.x),
 				concrete_material
 			)
-		var shoulder := MeshInstance3D.new()
-		shoulder.name = "ConcreteRoadsideShoulder"
-		var shoulder_plane := PlaneMesh.new()
-		shoulder_plane.size = Vector2(2.8, ROAD_LENGTH)
-		shoulder.mesh = shoulder_plane
-		shoulder.position = Vector3(side * 12.75, 0.006, 0.0)
-		shoulder.material_override = concrete_material
-		add_child(shoulder)
+	# Concrete shoulders stop with the curb segments so cross streets can
+	# meet the avenue without a raised slab running through each junction.
+	var shoulder_mesh := PlaneMesh.new()
+	shoulder_mesh.size = Vector2(2.8, 1.0)
+	var shoulder_transforms: Array[Transform3D] = []
+	for segment in curb_segments:
+		var shoulder_basis := Basis().scaled(Vector3(1.0, 1.0, segment.y))
+		shoulder_transforms.append(Transform3D(
+			shoulder_basis, Vector3(side * 12.75, 0.006, segment.x)
+		))
+	_add_multimesh_batch(
+		"ConcreteRoadsideShoulderBatch_Left" if side < 0.0 else "ConcreteRoadsideShoulderBatch_Right",
+		shoulder_mesh, concrete_material, shoulder_transforms
+	)
 
 func _build_city_streets() -> void:
 	# Two short cross streets connect the residential rows to the main avenue.
