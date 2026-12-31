@@ -773,9 +773,24 @@ func _build_rocks() -> void:
 func _make_roof_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color.WHITE
-	material.roughness = 0.86
-	material.metallic = 0.05
+	material.roughness = 0.88
+	material.metallic = 0.04
 	material.vertex_color_use_as_albedo = true
+	# Reuse the project's compact 1K concrete PBR set for textured flat roofs.
+	# Per-instance vertex colors keep the silhouettes varied without new materials.
+	var texture_base := "res://Assets/Imported/Textures/Concrete034/Concrete034_1K-JPG_"
+	var color_path := texture_base + "Color.jpg"
+	var normal_path := texture_base + "NormalGL.jpg"
+	var roughness_path := texture_base + "Roughness.jpg"
+	if ResourceLoader.exists(color_path):
+		material.albedo_texture = load(color_path) as Texture2D
+	if ResourceLoader.exists(normal_path):
+		material.normal_texture = load(normal_path) as Texture2D
+		material.normal_enabled = material.normal_texture != null
+	if ResourceLoader.exists(roughness_path):
+		material.roughness_texture = load(roughness_path) as Texture2D
+	material.normal_scale = 0.42
+	material.uv1_scale = Vector3(7.0, 7.0, 7.0)
 	return material
 
 
