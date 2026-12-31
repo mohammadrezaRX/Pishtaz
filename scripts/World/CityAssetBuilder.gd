@@ -562,7 +562,10 @@ func _add_vegetation_asset_batches(asset_name: String, asset_path: String,
 		var batch := MultiMeshInstance3D.new()
 		batch.name = "CityVegetation_%s_%s" % [asset_name, str(source.name)]
 		batch.multimesh = multimesh
-		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.cast_shadow = (
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
 		add_child(batch)
 		created_batches += 1
 	asset_root.free()
