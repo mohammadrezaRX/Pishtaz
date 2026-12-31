@@ -148,6 +148,16 @@ func _refresh_debug_telemetry() -> void:
 			roundi(float(data.get("clutch_engagement", 0.0)) * 100.0),
 			float(data.get("engine_torque", 0.0))
 		],
+		"Ratio: %.3f   Ratio speed: %.1f km/h   Redline: %.1f km/h" % [
+			float(data.get("gear_ratio", 0.0)),
+			float(data.get("gear_speed_kmh", 0.0)),
+			float(data.get("gear_redline_speed_kmh", 0.0))
+		],
+		"Throttle: %.0f%%   Engine load: %.0f%%   Transmission: %s" % [
+			float(data.get("throttle", 0.0)) * 100.0,
+			float(data.get("engine_load", 0.0)) * 100.0,
+			"AUTO" if bool(data.get("automatic_transmission", false)) else "MANUAL"
+		],
 		"ABS: %s   TCS: %s   ESC: %s" % [
 			"ACTIVE" if bool(data.get("abs_active", false)) else "READY",
 			"ACTIVE" if bool(data.get("tcs_active", false)) else "READY",
