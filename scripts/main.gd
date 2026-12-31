@@ -417,7 +417,7 @@ func _build_city_streets() -> void:
 		# The main avenue already owns the central eleven-metre span. Build
 		# matching west/east halves so intersections share one surface and collider.
 		for side in [-1.0, 1.0]:
-			var segment_center_x := side * 53.0
+			var segment_center_x: float = float(side) * 53.0
 			var collision := CollisionShape3D.new()
 			collision.name = "CollisionShape3D_West" if side < 0.0 else "CollisionShape3D_East"
 			var shape := BoxShape3D.new()
@@ -880,7 +880,7 @@ static func get_touch_control_layout(viewport_width: float) -> Dictionary:
 func _layout_touch_controls() -> void:
 	if _touch_control_buttons.is_empty():
 		return
-	var viewport_width := get_viewport_rect().size.x
+	var viewport_width: float = get_viewport().get_visible_rect().size.x
 	var layouts := get_touch_control_layout(viewport_width)
 	for action in layouts:
 		var button := _touch_control_buttons.get(action) as Button
