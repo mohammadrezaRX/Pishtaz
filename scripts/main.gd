@@ -51,21 +51,27 @@ func _ready() -> void:
 
 
 func _initialize_gameplay() -> void:
+	_set_loading_progress(70.0)
 	_apply_mobile_runtime_profile()
 	_prepare_materials()
+	_set_loading_progress(74.0)
 	await get_tree().process_frame
 	_build_environment()
+	_set_loading_progress(78.0)
 	await get_tree().process_frame
 	await _build_ground()
+	_set_loading_progress(86.0)
 	_build_road()
 	_build_road_markings()
 	await get_tree().process_frame
 	await _build_city_assets()
+	_set_loading_progress(94.0)
 	_build_roadside_props()
 	await get_tree().process_frame
 	_build_player()
 	_build_camera()
 	_build_hud()
+	_set_loading_progress(99.0)
 	get_viewport().size_changed.connect(_layout_touch_controls)
 	_gameplay_initialized = true
 	print("PISHTAZ_GAMEPLAY_SCENE_READY")
@@ -617,7 +623,7 @@ func _on_grass_tile_changed(tile_size_m: float) -> void:
 	if is_instance_valid(terrain_generator):
 		terrain_generator.set_texture_scale(tile_size_m)
 	if is_instance_valid(grass_tile_value):
-		grass_tile_value.text = "Terrain texture tile: %.0f m" % tile_size_m
+		grass_tile_value.text = "Grass texture tile: %.0f m" % tile_size_m
 
 
 func _on_gear_up_pressed() -> void:
