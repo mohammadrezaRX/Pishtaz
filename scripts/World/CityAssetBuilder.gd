@@ -130,7 +130,13 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 	var source := _source_mesh(source_root, source_name)
 	if source == null:
 		return
-	var batch_key := kit_key + ":" + source_name
+	# Keep each mesh type in spatially bounded MultiMesh batches. A single
+	# city-wide AABB prevents useful frustum culling and forces every facade
+	# instance to be submitted even when the whole building row is behind camera.
+	const CITY_BATCH_CELL_SIZE := 64.0
+	var cell_x := floori(building.position.x / CITY_BATCH_CELL_SIZE)
+	var cell_z := floori(building.position.z / CITY_BATCH_CELL_SIZE)
+	var batch_key := "%s:%s:%d:%d" % [kit_key, source_name, cell_x, cell_z]
 	if not _module_batches.has(batch_key):
 		var batch_mesh := source.mesh.duplicate(true) as Mesh
 		for surface in range(source.mesh.get_surface_count()):
@@ -229,7 +235,13 @@ func _flush_module_batches() -> void:
 		var batch_instance := MultiMeshInstance3D.new()
 		batch_instance.name = "CityModuleBatch_" + str(batch_key).replace(":", "_")
 		batch_instance.multimesh = multimesh
-		batch_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Dense modular facade batches are a major mobile shadow-map cost.
+		# Keep their full PBR materials, but reserve real-time shadows for the
+		# vehicle, sunlit terrain and selected hero props on desktop.
+		batch_instance.cast_shadow = (
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
 		add_child(batch_instance)
 		_module_batch_count += 1
 		_module_instance_count += transforms.size()
@@ -264,7 +276,10 @@ func _flush_roof_batch() -> void:
 	roof_batch.name = "CityRoofBatch"
 	roof_batch.multimesh = multimesh
 	roof_batch.material_override = _roof_material
-	roof_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	roof_batch.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
 	add_child(roof_batch)
 
 
