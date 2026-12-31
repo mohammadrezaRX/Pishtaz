@@ -508,6 +508,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("LAMP_COLLISION_AUDIT_PASS physical_poles=14 render_batches=3")
 
+	var shoulder_errors := 0
 	for shoulder_name in [
 		"ConcreteRoadsideShoulderBatch_Left",
 		"ConcreteRoadsideShoulderBatch_Right"
@@ -521,7 +522,9 @@ func _audit_procedural_vehicle_geometry() -> void:
 		):
 			push_error("CITY_SHOULDER_AUDIT_FAIL %s must contain three concrete sections." % shoulder_name)
 			failed = true
-	print("CITY_SHOULDER_AUDIT_CHECK left_right_sections=3 junction_gaps=true")
+			shoulder_errors += 1
+	if shoulder_errors == 0:
+		print("CITY_SHOULDER_AUDIT_PASS left_right_sections=3 junction_gaps=true")
 
 	var cross_street_errors := 0
 	var expected_cross_street_positions := [-44.0, 96.0]
