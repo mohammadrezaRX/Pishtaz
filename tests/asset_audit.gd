@@ -437,14 +437,14 @@ func _audit_procedural_vehicle_geometry() -> void:
 
 	var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
 	var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
-	if residential_collision == null or residential_collision.get_child_count() != 4:
+	if residential_collision == null or residential_collision.get_child_count() != 5:
 		push_error("CITY_COLLISION_AUDIT_FAIL residential building shell collision is missing.")
 		failed = true
-	if industrial_collision == null or industrial_collision.get_child_count() != 4:
+	if industrial_collision == null or industrial_collision.get_child_count() != 5:
 		push_error("CITY_COLLISION_AUDIT_FAIL factory building shell collision is missing.")
 		failed = true
 	if residential_collision != null and industrial_collision != null:
-		print("CITY_COLLISION_AUDIT_PASS residential_shell=true industrial_shell=true")
+		print("CITY_COLLISION_AUDIT_PASS residential_shell=4walls+roof industrial_shell=4walls+roof")
 
 	for rock_name in ["rock_moss_set_01", "boulder_01"]:
 		var rock_root := city_assets.get_node_or_null(rock_name) as Node3D if city_assets != null else null
