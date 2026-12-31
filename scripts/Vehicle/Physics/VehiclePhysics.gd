@@ -219,7 +219,11 @@ func _simulate_vehicle(delta: float) -> void:
 	var gear_ratio := _transmission.get_ratio(config)
 	_engine.set_gear_ratio(gear_ratio)
 	var engine_clutch_engagement := 0.0 if _transmission.neutral_selected else _clutch.engagement
-	var engine_rotation_sign := signf(average_signed_omega * gear_ratio)
+	# Reverse gear changes wheel direction, not crankshaft rotation.
+	# Treat the engine as rotating forward in reverse even while the wheels
+	# are still settling from a previous forward roll; otherwise combustion
+	# torque is suppressed and the car can only creep backward on engine drag.
+	var engine_rotation_sign := 1.0 if gear_ratio < 0.0 else signf(average_signed_omega * gear_ratio)
 	if is_zero_approx(engine_rotation_sign):
 		engine_rotation_sign = 1.0
 	_engine.update(effective_throttle, average_omega, engine_clutch_engagement, config, delta, engine_rotation_sign)
