@@ -261,16 +261,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 			or variant_total != tree_count
 			or invalid_tree_variant_counts
 			or shrub_count != 18
-			or weed_count != 20
+			or weed_count != 46
 			or vegetation_batch_count < 15
 			or vegetation_batch_count > 18
 		):
-			push_error("CITY_VEGETATION_AUDIT_FAIL trees=%d variants=%s shrubs=%d weeds=%d batches=%d" % [
+			push_error("CITY_VEGETATION_AUDIT_FAIL trees=%d variants=%s shrub_clusters=%d grass_strips=%d batches=%d" % [
 				tree_count, str(tree_variant_counts), shrub_count, weed_count, vegetation_batch_count
 			])
 			failed = true
 		else:
-			print("CITY_VEGETATION_AUDIT_PASS one_variant_per_tree=true trees=%d variants=%s shrubs=18 ground_plants=20 batches=%d" % [
+			print("CITY_VEGETATION_AUDIT_PASS one_variant_per_tree=true trees=%d variants=%s shrub_clusters=18 grass_strips=46 batches=%d" % [
 				tree_count, str(tree_variant_counts), vegetation_batch_count
 			])
 
