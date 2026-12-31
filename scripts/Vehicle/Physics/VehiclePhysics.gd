@@ -33,6 +33,8 @@ var _esc_active := false
 var _esc_wheel_index := -1
 var _vehicle_speed := 0.0
 var _average_driven_wheel_angular_speed := 0.0
+var _gravity_along_forward := 0.0
+var _drivetrain_output_torque := 0.0
 var _aero_drag := 0.0
 var _front_normal_load := 0.0
 var _rear_normal_load := 0.0
@@ -96,6 +98,7 @@ func _simulate_vehicle(delta: float) -> void:
 	var up := basis.y.normalized()
 	var right := forward.cross(up).normalized()
 	var forward_speed := chassis.linear_velocity.dot(forward)
+	_gravity_along_forward = _gravity_vector.dot(forward)
 	_vehicle_speed = chassis.linear_velocity.slide(up).length()
 	_grounded_count = 0
 	_abs_active = false
@@ -126,9 +129,9 @@ func _simulate_vehicle(delta: float) -> void:
 		average_omega /= float(driven_count)
 	_average_driven_wheel_angular_speed = average_omega
 
-	# A manual car cannot transmit idle-control torque at a standstill without
-	# either creeping or stalling. Use a gentle anti-stall clutch assist until
-	# the driver requests throttle; the normal clutch model resumes on launch.
+	# Only use the standstill anti-stall assist while the driver is actually
+	# holding a brake. The old speed-only test opened the clutch below 5.4 km/h
+	# even while coasting downhill, disconnecting engine braking in tall gears.
 	var shift_sequence_before := _transmission.shift_sequence
 	_transmission.select_reverse(_reverse_input, forward_speed, _clutch.engagement, config)
 	_emit_transmission_shift_if_changed(shift_sequence_before)
@@ -139,11 +142,12 @@ func _simulate_vehicle(delta: float) -> void:
 		and not config.automatic_transmission
 		and not _transmission.neutral_selected
 		and absf(forward_speed) < config.clutch_idle_hold_speed
+		and (_brake_input > 0.08 or _handbrake_input > 0.08)
 		and effective_throttle < config.clutch_idle_hold_throttle
 	)
 	# Open the clutch during a direction change so engine torque cannot fight the brakes.
 	var clutch_driver_pedal := 0.0 if direction_change_pending or _idle_clutch_assist_active else (1.0 - _clutch_input)
-	_clutch.update(forward_speed, config, delta, clutch_driver_pedal)
+	_clutch.update(forward_speed, config, delta, clutch_driver_pedal, effective_throttle)
 	shift_sequence_before = _transmission.shift_sequence
 	_transmission.update(_engine.rpm, delta, config, effective_throttle)
 	_emit_transmission_shift_if_changed(shift_sequence_before)
@@ -155,6 +159,7 @@ func _simulate_vehicle(delta: float) -> void:
 	var total_torque := 0.0
 	if not direction_change_pending:
 		total_torque = clutch_torque * gear_ratio * config.final_drive * config.drivetrain_efficiency * _transmission.get_torque_scale(config)
+	_drivetrain_output_torque = total_torque
 	var axle_torques := _differential.distribute_torque(total_torque, config)
 
 	# Speed-sensitive steering and Ackermann angles are computed from the same
@@ -471,6 +476,7 @@ func get_drivetrain_audio_state() -> Dictionary:
 		"engine_rpm": current_rpm,
 		"engine_rpm_normalized": clampf((current_rpm - config.idle_rpm) / maxf(config.redline_rpm - config.idle_rpm, 1.0), 0.0, 1.0),
 		"engine_torque_nm": _engine.output_torque,
+		"engine_braking_torque_nm": _engine.engine_braking_torque_nm,
 		"engine_load": clampf(absf(_engine.output_torque) / maxf(config.peak_engine_torque, 1.0), 0.0, 1.0),
 		"throttle": _engine.throttle_state,
 		"gear": _transmission.get_display_gear(),
@@ -487,7 +493,12 @@ func get_drivetrain_audio_state() -> Dictionary:
 		"shift_from": _transmission.last_shift_from,
 		"shift_to": _transmission.last_shift_to,
 		"shift_was_automatic": _transmission.last_shift_was_automatic,
-		"vehicle_speed_kmh": _vehicle_speed * 3.6
+		"vehicle_speed_kmh": _vehicle_speed * 3.6,
+		"grade_acceleration_mps2": _gravity_along_forward,
+		"grade_force_n": config.mass * _gravity_along_forward,
+		"drivetrain_output_torque_nm": _drivetrain_output_torque,
+		"engine_braking_wheel_force_n": maxf(-_drivetrain_output_torque, 0.0) / maxf(config.wheel_radius, 0.01),
+		"idle_clutch_assist": _idle_clutch_assist_active
 	}
 
 
@@ -531,6 +542,11 @@ func get_debug_data() -> Dictionary:
 		"speed_mps": _vehicle_speed,
 		"rpm": _engine.rpm,
 		"engine_torque": _engine.output_torque,
+		"engine_braking_torque_nm": _engine.engine_braking_torque_nm,
+		"drivetrain_output_torque_nm": _drivetrain_output_torque,
+		"engine_braking_wheel_force_n": maxf(-_drivetrain_output_torque, 0.0) / maxf(config.wheel_radius, 0.01),
+		"grade_acceleration_mps2": _gravity_along_forward,
+		"grade_force_n": config.mass * _gravity_along_forward,
 		"throttle": _engine.throttle_state,
 		"engine_load": clampf(absf(_engine.output_torque) / maxf(config.peak_engine_torque, 1.0), 0.0, 1.0),
 		"gear": _transmission.get_display_gear(),
