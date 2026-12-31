@@ -4,50 +4,92 @@ class_name CityAssetBuilder
 const MODEL_ROOT := "res://Assets/Imported/Models/PolyHaven/"
 const APARTMENT_KIT := MODEL_ROOT + "modular_urban_apartments_facade/modular_urban_apartments_facade_1k.gltf"
 const FACTORY_KIT := MODEL_ROOT + "modular_factory_facade/modular_factory_facade_1k.gltf"
+const TREE_ASSET := MODEL_ROOT + "pachira_aquatica_01/pachira_aquatica_01_1k.gltf"
+const SHRUB_ASSET := MODEL_ROOT + "shrub_03/shrub_03_1k.gltf"
+const WEED_ASSET := MODEL_ROOT + "weed_plant_02/weed_plant_02_1k.gltf"
+
+const ROOF_COLORS: Array[Color] = [
+	Color(0.27, 0.31, 0.34),
+	Color(0.39, 0.25, 0.20),
+	Color(0.34, 0.36, 0.30),
+	Color(0.48, 0.40, 0.30)
+]
 
 var _terrain: TerrainGenerator
 var _apartment_source: Node3D
 var _factory_source: Node3D
-var _concrete_material: StandardMaterial3D
-var _placed_model_count := 0
+var _roof_material: StandardMaterial3D
+var _roof_mesh: BoxMesh
+var _module_batches: Dictionary = {}
+var _roof_transforms: Array[Transform3D] = []
+var _roof_colors: Array[Color] = []
 var _mobile_mode := false
+var _building_count := 0
+var _residential_count := 0
+var _commercial_count := 0
+var _warehouse_count := 0
+var _module_batch_count := 0
+var _module_instance_count := 0
+var _reflective_glass_surface_count := 0
+var _tree_instance_count := 0
+var _shrub_instance_count := 0
+var _weed_instance_count := 0
+var _vegetation_batch_count := 0
+var _placed_model_count := 0
 
 
 func build(terrain: TerrainGenerator) -> void:
 	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
 	_terrain = terrain
-	_apartment_source = _load_model_root(APARTMENT_KIT)
-	_factory_source = _load_model_root(FACTORY_KIT)
-	_concrete_material = _make_roof_material()
-	_build_apartment_block()
-	_build_factory_block()
-	_release_source_kits()
+	_prepare_city_assets()
+	_build_city_layout()
+	_flush_module_batches()
+	_flush_roof_batch()
 	_build_vegetation()
 	_build_rocks()
+	_release_source_kits()
 	_finish_city_build()
 
 
 func build_async(terrain: TerrainGenerator) -> void:
 	_mobile_mode = OS.has_feature("android") or OS.has_feature("ios")
 	_terrain = terrain
-	_apartment_source = _load_model_root(APARTMENT_KIT)
-	_factory_source = _load_model_root(FACTORY_KIT)
-	_concrete_material = _make_roof_material()
+	_prepare_city_assets()
 	await get_tree().process_frame
-	_build_apartment_block()
+	_build_residential_rows()
 	await get_tree().process_frame
+	_build_apartment_blocks()
 	_build_factory_block()
-	_release_source_kits()
 	await get_tree().process_frame
+	_flush_module_batches()
+	_flush_roof_batch()
 	_build_vegetation()
 	_build_rocks()
+	_release_source_kits()
 	await get_tree().process_frame
 	_finish_city_build()
 
 
+func _prepare_city_assets() -> void:
+	if _terrain == null:
+		push_error("CITY_BUILD_FAIL terrain generator was not supplied.")
+		return
+	_apartment_source = _load_model_root(APARTMENT_KIT)
+	_factory_source = _load_model_root(FACTORY_KIT)
+	_roof_material = _make_roof_material()
+	_roof_mesh = BoxMesh.new()
+	_roof_mesh.size = Vector3.ONE
+
+
+func _build_city_layout() -> void:
+	_build_residential_rows()
+	_build_apartment_blocks()
+	_build_factory_block()
+
+
 func _release_source_kits() -> void:
-	# Modular kit roots are temporary source libraries; assembled meshes keep
-	# their own mesh/material references after the source nodes are freed.
+	# Render batches retain mesh/material references; source glTF nodes are no
+	# longer needed once the modular library has been sampled.
 	if is_instance_valid(_apartment_source):
 		_apartment_source.free()
 	if is_instance_valid(_factory_source):
@@ -56,64 +98,74 @@ func _release_source_kits() -> void:
 	_factory_source = null
 
 
-func _finish_city_build() -> void:
-	print("PISHTAZ_CITY_ASSETS_READY buildings=2 placed_models=%d" % _placed_model_count)
-
-
-func _load_model_root(path: String, required: bool = true) -> Node3D:
+func _load_model_root(path: String) -> Node3D:
 	if not ResourceLoader.exists(path):
-		if required:
-			push_error("Missing required city asset: " + path)
+		push_error("Missing required city asset: " + path)
 		return null
 	var packed := load(path) as PackedScene
 	if packed == null:
-		if required:
-			push_error("Could not import glTF as PackedScene: " + path)
+		push_error("Could not import city glTF as PackedScene: " + path)
 		return null
 	var instance := packed.instantiate() as Node3D
-	if instance == null and required:
-		push_error("Imported glTF scene root must be Node3D: " + path)
+	if instance == null:
+		push_error("City glTF root must be Node3D: " + path)
 	return instance
 
 
 func _source_mesh(root: Node3D, node_name: String) -> MeshInstance3D:
+	if root == null:
+		return null
 	var source := root.find_child(node_name, true, false) as MeshInstance3D
-	assert(source != null, "Missing modular building part: " + node_name)
-	assert(source.mesh != null, "Building part has no mesh: " + node_name)
+	if source == null or source.mesh == null:
+		push_error("Missing modular building part: " + node_name)
+		return null
 	return source
 
 
-func _add_module(parent: Node3D, source_root: Node3D, source_name: String,
-		local_position: Vector3, yaw: float = 0.0) -> void:
+func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
+		source_name: String, local_position: Vector3, yaw: float = 0.0) -> void:
 	var source := _source_mesh(source_root, source_name)
-	var batches: Dictionary = parent.get_meta("_module_batches", {})
-	if not batches.has(source_name):
-		# Each unique modular piece gets one MultiMesh batch. The imported source
-		# mesh and every one of its surface materials are retained unchanged.
+	if source == null:
+		return
+	var batch_key := kit_key + ":" + source_name
+	if not _module_batches.has(batch_key):
 		var batch_mesh := source.mesh.duplicate(true) as Mesh
 		for surface in range(source.mesh.get_surface_count()):
-			batch_mesh.surface_set_material(surface, source.get_active_material(surface))
-		batches[source_name] = {
+			var active_material := source.get_active_material(surface)
+			if active_material == null:
+				continue
+			var material_copy := active_material.duplicate() as Material
+			if material_copy is StandardMaterial3D:
+				var standard := material_copy as StandardMaterial3D
+				var material_hint := (active_material.resource_name + " " + active_material.resource_path).to_lower()
+				if material_hint.contains("glass"):
+					# Opaque reflective glazing hides the unmodelled hollow interior.
+					standard.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+					standard.albedo_color = Color(0.34, 0.46, 0.56, 1.0)
+					standard.metallic = 0.86
+					standard.metallic_specular = 0.95
+					standard.roughness = 0.10
+					_reflective_glass_surface_count += 1
+			batch_mesh.surface_set_material(surface, material_copy)
+		_module_batches[batch_key] = {
 			"mesh": batch_mesh,
 			"transforms": []
 		}
-	var batch_data: Dictionary = batches[source_name]
+	var batch_data: Dictionary = _module_batches[batch_key]
 	var transforms: Array = batch_data["transforms"]
-	transforms.append(Transform3D(Basis(Vector3.UP, yaw), local_position))
+	var module_transform := Transform3D(Basis(Vector3.UP, yaw), local_position)
+	transforms.append(building.transform * module_transform)
 	batch_data["transforms"] = transforms
-	batches[source_name] = batch_data
-	parent.set_meta("_module_batches", batches)
+	_module_batches[batch_key] = batch_data
 
 
-func _flush_module_batches(parent: Node3D) -> void:
-	var batches: Dictionary = parent.get_meta("_module_batches", {})
-	for source_name in batches:
-		var batch_data: Dictionary = batches[source_name]
+func _flush_module_batches() -> void:
+	for batch_key in _module_batches:
+		var batch_data: Dictionary = _module_batches[batch_key]
 		var source_mesh := batch_data["mesh"] as Mesh
 		var transforms: Array = batch_data["transforms"]
 		if source_mesh == null or transforms.is_empty():
 			continue
-
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		multimesh.mesh = source_mesh
@@ -125,34 +177,250 @@ func _flush_module_batches(parent: Node3D) -> void:
 			multimesh.set_instance_transform(index, instance_transform)
 			var instance_bounds: AABB = instance_transform * mesh_bounds
 			combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
-		multimesh.custom_aabb = combined_bounds.grow(0.35)
-
+		multimesh.custom_aabb = combined_bounds.grow(0.45)
 		var batch_instance := MultiMeshInstance3D.new()
-		batch_instance.name = "ModuleBatch_" + str(source_name)
+		batch_instance.name = "CityModuleBatch_" + str(batch_key).replace(":", "_")
 		batch_instance.multimesh = multimesh
 		batch_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		parent.add_child(batch_instance)
-	parent.remove_meta("_module_batches")
+		add_child(batch_instance)
+		_module_batch_count += 1
+		_module_instance_count += transforms.size()
+	_module_batches.clear()
 
-func _add_roof(parent: Node3D, size: Vector3, position: Vector3) -> void:
-	var roof := MeshInstance3D.new()
-	roof.name = "RoofSlab"
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	roof.mesh = mesh
-	roof.position = position
-	roof.material_override = _concrete_material
-	parent.add_child(roof)
+
+func _queue_roof(building: Node3D, width: float, depth: float,
+		wall_height: float, color: Color) -> void:
+	var roof_basis := Basis().scaled(Vector3(width + 0.72, 0.28, depth + 0.72))
+	var roof_transform := Transform3D(roof_basis, Vector3(0.0, wall_height + 0.14, 0.0))
+	_roof_transforms.append(building.transform * roof_transform)
+	_roof_colors.append(color)
+
+
+func _flush_roof_batch() -> void:
+	if _roof_transforms.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.mesh = _roof_mesh
+	multimesh.instance_count = _roof_transforms.size()
+	var combined_bounds := AABB()
+	for index in range(_roof_transforms.size()):
+		var instance_transform: Transform3D = _roof_transforms[index]
+		multimesh.set_instance_transform(index, instance_transform)
+		multimesh.set_instance_color(index, _roof_colors[index])
+		var instance_bounds: AABB = instance_transform * _roof_mesh.get_aabb()
+		combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
+	multimesh.custom_aabb = combined_bounds.grow(0.35)
+	var roof_batch := MultiMeshInstance3D.new()
+	roof_batch.name = "CityRoofBatch"
+	roof_batch.multimesh = multimesh
+	roof_batch.material_override = _roof_material
+	roof_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(roof_batch)
+
+
+func _build_residential_rows() -> void:
+	if _apartment_source == null:
+		return
+	var west_z_positions := [-140.0, -105.0, -70.0, -35.0, 0.0, 35.0, 70.0, 105.0, 140.0]
+	var east_z_positions := [-123.0, -88.0, -53.0, -18.0, 17.0, 52.0, 87.0, 122.0, 157.0]
+	var widths := [3, 2, 4, 3, 2, 4, 3, 2, 3]
+	var depths := [3, 2, 2, 3, 3, 2, 3, 2, 3]
+	var floors := [2, 1, 2, 1, 2, 1, 2, 1, 2]
+	for index in range(west_z_positions.size()):
+		_build_residential_building(
+			"WestHome_%02d" % index,
+			Vector2(-42.0, west_z_positions[index]),
+			widths[index], depths[index], floors[index], -PI * 0.5,
+			100 + index, index % 3 != 1, ROOF_COLORS[index % ROOF_COLORS.size()]
+		)
+		_build_residential_building(
+			"EastHome_%02d" % index,
+			Vector2(42.0, east_z_positions[index]),
+			widths[(index + 3) % widths.size()],
+			depths[(index + 5) % depths.size()],
+			floors[(index + 2) % floors.size()],
+			PI * 0.5,
+			200 + index, index % 4 != 2,
+			ROOF_COLORS[(index + 2) % ROOF_COLORS.size()]
+		)
+
+
+func _build_residential_building(building_name: String, center: Vector2,
+		width_units: int, depth_units: int, floor_count: int, yaw: float,
+		seed_value: int, include_door: bool, roof_color: Color) -> void:
+	var width := float(width_units) * 3.0
+	var depth := float(depth_units) * 3.0
+	var wall_height := float(floor_count) * 3.0
+	var building := Node3D.new()
+	building.name = building_name
+	building.position = Vector3(center.x, _terrain.height_at(center.x, center.y), center.y)
+	building.rotation.y = yaw
+	building.set_meta("building_type", "residential")
+	building.set_meta("footprint", Vector2(width, depth))
+	add_child(building)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var half_width := width * 0.5
+	var half_depth := depth * 0.5
+	for floor_index in range(floor_count):
+		var y := float(floor_index) * 3.0
+		for column in range(width_units):
+			var front_piece := "wall_standard_standard_01"
+			if floor_index == 0 and include_door and column == int(width_units / 2):
+				front_piece = "wall_door_centered_large_01"
+			elif rng.randf() < 0.64:
+				front_piece = "wall_window_centered_large_01"
+			_queue_module(building, "apartment", _apartment_source, front_piece,
+				Vector3(-half_width + float(column + 1) * 3.0, y, -half_depth))
+
+			var back_piece := "wall_window_centered_large_01" if rng.randf() < 0.28 else "wall_standard_standard_01"
+			_queue_module(building, "apartment", _apartment_source, back_piece,
+				Vector3(-half_width + float(column) * 3.0, y, half_depth), PI)
+
+		for side_column in range(depth_units):
+			var left_piece := "wall_window_centered_large_01" if rng.randf() < 0.18 else "wall_standard_standard_01"
+			var right_piece := "wall_window_centered_large_01" if rng.randf() < 0.18 else "wall_standard_standard_01"
+			_queue_module(building, "apartment", _apartment_source, left_piece,
+				Vector3(-half_width, y, -half_depth + float(side_column) * 3.0), PI * 0.5)
+			_queue_module(building, "apartment", _apartment_source, right_piece,
+				Vector3(half_width, y, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
+
+		_queue_module(building, "apartment", _apartment_source, "base_standard_01",
+			Vector3(-half_width + 3.0, 0.0, -half_depth - 0.035))
+		_queue_module(building, "apartment", _apartment_source, "base_standard_01",
+			Vector3(-half_width, 0.0, half_depth + 0.035), PI)
+		_queue_module(building, "apartment", _apartment_source, "base_standard_01",
+			Vector3(-half_width - 0.035, 0.0, -half_depth), PI * 0.5)
+		_queue_module(building, "apartment", _apartment_source, "base_standard_01",
+			Vector3(half_width + 0.035, 0.0, -half_depth + 3.0), -PI * 0.5)
+
+	var cornice_y := wall_height - 0.20
+	for column in range(width_units):
+		_queue_module(building, "apartment", _apartment_source, "cornice_standard_standard_01",
+			Vector3(-half_width + float(column + 1) * 3.0, cornice_y, -half_depth))
+		_queue_module(building, "apartment", _apartment_source, "cornice_standard_standard_01",
+			Vector3(-half_width + float(column) * 3.0, cornice_y, half_depth), PI)
+	for side_column in range(depth_units):
+		_queue_module(building, "apartment", _apartment_source, "cornice_standard_standard_01",
+			Vector3(-half_width, cornice_y, -half_depth + float(side_column) * 3.0), PI * 0.5)
+		_queue_module(building, "apartment", _apartment_source, "cornice_standard_standard_01",
+			Vector3(half_width, cornice_y, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
+
+	_add_building_shell_collision(building, width, depth, wall_height)
+	_queue_roof(building, width, depth, wall_height, roof_color)
+	_building_count += 1
+	_residential_count += 1
+
+
+func _build_apartment_blocks() -> void:
+	if _apartment_source == null:
+		return
+	_build_residential_building(
+		"ResidentialApartmentBlock", Vector2(77.0, -22.0),
+		5, 4, 3, PI * 0.5, 301, true, Color(0.24, 0.28, 0.33)
+	)
+	_build_residential_building(
+		"EastApartmentBlock", Vector2(-77.0, 31.0),
+		4, 4, 3, -PI * 0.5, 302, true, Color(0.38, 0.30, 0.24)
+	)
+	_build_residential_building(
+		"WestShopfront", Vector2(-61.0, -7.0),
+		3, 2, 2, -PI * 0.5, 401, true, Color(0.30, 0.35, 0.31)
+	)
+	_build_residential_building(
+		"EastShopfront", Vector2(61.0, 15.0),
+		3, 2, 2, PI * 0.5, 402, true, Color(0.47, 0.38, 0.28)
+	)
+	_commercial_count = 2
+
+
+func _build_factory_block() -> void:
+	if _factory_source == null:
+		return
+	var center := Vector2(-94.0, 132.0)
+	var width_units := 8
+	var depth_units := 4
+	var floor_count := 2
+	var width := float(width_units) * 3.0
+	var depth := float(depth_units) * 3.0
+	var wall_height := float(floor_count) * 3.0
+	var building := Node3D.new()
+	building.name = "IndustrialFactoryBlock"
+	building.position = Vector3(center.x, _terrain.height_at(center.x, center.y), center.y)
+	building.rotation.y = -PI * 0.5
+	building.set_meta("building_type", "industrial")
+	add_child(building)
+
+	var half_width := width * 0.5
+	var half_depth := depth * 0.5
+	# Two six-metre loading doors give the industrial edge a distinct silhouette.
+	_queue_module(building, "factory", _factory_source, "wall_door_garage_centered_01",
+		Vector3(-6.0, 0.0, -half_depth))
+	_queue_module(building, "factory", _factory_source, "wall_door_garage_centered_01",
+		Vector3(12.0, 0.0, -half_depth))
+	for column in range(width_units):
+		var front_piece := "wall_standard_standard_01"
+		if column >= 2 and column <= 5:
+			front_piece = "wall_window_centered_medium_01"
+		if column < 2 or column > 5:
+			if column == 0 or column == 1 or column == 6 or column == 7:
+				continue
+		_queue_module(building, "factory", _factory_source, front_piece,
+				Vector3(-half_width + float(column + 1) * 3.0, 0.0, -half_depth))
+	for column in range(width_units):
+		var upper_piece := "wall_window_centered_medium_01" if column % 2 == 0 else "wall_standard_standard_01"
+		_queue_module(building, "factory", _factory_source, upper_piece,
+			Vector3(-half_width + float(column + 1) * 3.0, 3.0, -half_depth))
+		_queue_module(building, "factory", _factory_source, "wall_standard_standard_01",
+			Vector3(-half_width + float(column) * 3.0, 3.0, half_depth), PI)
+		_queue_module(building, "factory", _factory_source, "wall_standard_standard_01",
+			Vector3(-half_width + float(column) * 3.0, 0.0, half_depth), PI)
+
+	for side_column in range(depth_units):
+		for floor_index in range(floor_count):
+			var y := float(floor_index) * 3.0
+			var side_piece := "wall_window_centered_medium_01" if floor_index == 1 and side_column % 2 == 0 else "wall_standard_standard_01"
+			_queue_module(building, "factory", _factory_source, side_piece,
+				Vector3(-half_width, y, -half_depth + float(side_column) * 3.0), PI * 0.5)
+			_queue_module(building, "factory", _factory_source, side_piece,
+				Vector3(half_width, y, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
+
+	for column in range(width_units):
+		_queue_module(building, "factory", _factory_source, "base_standard_standard_01",
+			Vector3(-half_width + float(column + 1) * 3.0, 0.0, -half_depth - 0.04))
+		_queue_module(building, "factory", _factory_source, "base_standard_standard_01",
+			Vector3(-half_width + float(column) * 3.0, 0.0, half_depth + 0.04), PI)
+		_queue_module(building, "factory", _factory_source, "cornice01_standard_standard_01",
+			Vector3(-half_width + float(column + 1) * 3.0, wall_height - 0.16, -half_depth))
+		_queue_module(building, "factory", _factory_source, "cornice01_standard_standard_01",
+			Vector3(-half_width + float(column) * 3.0, wall_height - 0.16, half_depth), PI)
+	for side_column in range(depth_units):
+		_queue_module(building, "factory", _factory_source, "base_standard_standard_01",
+			Vector3(-half_width - 0.04, 0.0, -half_depth + float(side_column) * 3.0), PI * 0.5)
+		_queue_module(building, "factory", _factory_source, "base_standard_standard_01",
+			Vector3(half_width + 0.04, 0.0, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
+		_queue_module(building, "factory", _factory_source, "cornice01_standard_standard_01",
+			Vector3(-half_width, wall_height - 0.16, -half_depth + float(side_column) * 3.0), PI * 0.5)
+		_queue_module(building, "factory", _factory_source, "cornice01_standard_standard_01",
+			Vector3(half_width, wall_height - 0.16, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
+
+	_add_building_shell_collision(building, width, depth, wall_height)
+	_queue_roof(building, width, depth, wall_height, Color(0.27, 0.29, 0.30))
+	_building_count += 1
+	_warehouse_count += 1
 
 
 func _add_building_shell_collision(parent: Node3D, width: float, depth: float, height: float) -> void:
 	var body := StaticBody3D.new()
 	body.name = "BuildingCollision"
-	var thickness := 0.35
-	_add_collision_box(body, Vector3(width, height, thickness), Vector3(width * 0.5, height * 0.5, -depth * 0.5))
-	_add_collision_box(body, Vector3(width, height, thickness), Vector3(width * 0.5, height * 0.5, depth * 0.5))
-	_add_collision_box(body, Vector3(thickness, height, depth), Vector3(0.0, height * 0.5, 0.0))
-	_add_collision_box(body, Vector3(thickness, height, depth), Vector3(width, height * 0.5, 0.0))
+	var thickness := 0.38
+	_add_collision_box(body, Vector3(width, height, thickness), Vector3(0.0, height * 0.5, -depth * 0.5))
+	_add_collision_box(body, Vector3(width, height, thickness), Vector3(0.0, height * 0.5, depth * 0.5))
+	_add_collision_box(body, Vector3(thickness, height, depth), Vector3(-width * 0.5, height * 0.5, 0.0))
+	_add_collision_box(body, Vector3(thickness, height, depth), Vector3(width * 0.5, height * 0.5, 0.0))
 	parent.add_child(body)
 
 
@@ -165,100 +433,136 @@ func _add_collision_box(parent: Node3D, size: Vector3, position: Vector3) -> voi
 	parent.add_child(collision)
 
 
-func _build_apartment_block() -> void:
-	var center := Vector2(66.0, -104.0)
-	var building := Node3D.new()
-	building.name = "ResidentialApartmentBlock"
-	building.position = Vector3(center.x, _terrain.height_at(center.x, center.y), center.y)
-	# The front facade faces west toward the main road.
-	building.rotation.y = PI * 0.5
-	add_child(building)
+func _build_vegetation() -> void:
+	var tree_points: Array[Vector2] = []
+	for index in range(9):
+		var z := -150.0 + float(index) * 38.0
+		tree_points.append(Vector2(-24.5, z))
+		tree_points.append(Vector2(24.5, z + 13.0))
+	for side in [-1.0, 1.0]:
+		for z in [-118.0, -48.0, 36.0, 108.0]:
+			tree_points.append(Vector2(side * 105.0, z))
+	var tree_transforms := _make_vegetation_transforms(tree_points, 82031, 0.82, 1.12)
+	_tree_instance_count = _add_vegetation_asset_batches("pachira_aquatica_01", TREE_ASSET, tree_transforms)
 
-	var floor_count := 3
-	var module_count := 6
-	for floor_index in range(floor_count):
-		var y := float(floor_index) * 3.0
-		for column in range(module_count):
-			var front_piece := "wall_standard_standard_01"
-			if floor_index == 0 and column == 2:
-				front_piece = "wall_door_centered_large_01"
-			elif (column + floor_index) % 3 != 0:
-				front_piece = "wall_window_centered_large_01"
-			_add_module(building, _apartment_source, front_piece,
-				Vector3(float(column + 1) * 3.0, y, -9.0))
+	var shrub_points: Array[Vector2] = [
+		Vector2(-31.0, -129.0), Vector2(-33.0, -88.0), Vector2(-31.0, -45.0),
+		Vector2(-33.0, 39.0), Vector2(-31.0, 82.0), Vector2(-33.0, 126.0),
+		Vector2(31.0, -111.0), Vector2(33.0, -67.0), Vector2(31.0, -23.0),
+		Vector2(33.0, 61.0), Vector2(31.0, 105.0), Vector2(33.0, 149.0),
+		Vector2(-61.0, -50.0), Vector2(61.0, 58.0), Vector2(-102.0, 87.0),
+		Vector2(103.0, -88.0), Vector2(-107.0, -35.0), Vector2(108.0, 35.0)
+	]
+	var shrub_transforms := _make_vegetation_transforms(shrub_points, 82032, 0.72, 1.18)
+	_shrub_instance_count = _add_vegetation_asset_batches("shrub_03", SHRUB_ASSET, shrub_transforms)
 
-			var back_piece := "wall_standard_standard_01"
-			if (column + floor_index) % 2 == 0:
-				back_piece = "wall_window_centered_large_01"
-			_add_module(building, _apartment_source, back_piece,
-				Vector3(float(column) * 3.0, y, 9.0), PI)
-
-			var left_piece := "wall_standard_standard_01"
-			var right_piece := "wall_standard_standard_01"
-			if (column + floor_index) % 2 == 1:
-				left_piece = "wall_window_centered_large_01"
-			if (column + floor_index) % 3 == 1:
-				right_piece = "wall_window_centered_large_01"
-			_add_module(building, _apartment_source, left_piece,
-				Vector3(0.0, y, -9.0 + float(column) * 3.0), PI * 0.5)
-			_add_module(building, _apartment_source, right_piece,
-				Vector3(18.0, y, -6.0 + float(column) * 3.0), -PI * 0.5)
-
-	_flush_module_batches(building)
-	_add_roof(building, Vector3(18.0, 0.35, 18.0), Vector3(9.0, 9.0, 0.0))
-	_add_roof(building, Vector3(18.6, 0.35, 18.6), Vector3(9.0, -0.2, 0.0))
-	_add_building_shell_collision(building, 18.0, 18.0, 9.0)
+	var weed_points: Array[Vector2] = [
+		Vector2(-18.5, -155.0), Vector2(-19.0, -121.0), Vector2(-18.0, -87.0),
+		Vector2(-19.0, -53.0), Vector2(-18.0, -19.0), Vector2(-19.0, 15.0),
+		Vector2(-18.0, 49.0), Vector2(-19.0, 83.0), Vector2(-18.0, 117.0),
+		Vector2(-19.0, 151.0), Vector2(18.5, -138.0), Vector2(19.0, -104.0),
+		Vector2(18.0, -70.0), Vector2(19.0, -36.0), Vector2(18.0, -2.0),
+		Vector2(19.0, 32.0), Vector2(18.0, 66.0), Vector2(19.0, 100.0),
+		Vector2(18.0, 134.0), Vector2(19.0, 168.0)
+	]
+	var weed_transforms := _make_vegetation_transforms(weed_points, 82033, 0.62, 1.05)
+	_weed_instance_count = _add_vegetation_asset_batches("weed_plant_02", WEED_ASSET, weed_transforms)
 
 
-func _build_factory_block() -> void:
-	var center := Vector2(-78.0, 82.0)
-	var building := Node3D.new()
-	building.name = "IndustrialFactoryBlock"
-	building.position = Vector3(center.x, _terrain.height_at(center.x, center.y), center.y)
-	# Factory loading bays face east toward the road connection.
-	building.rotation.y = -PI * 0.5
-	add_child(building)
+func _make_vegetation_transforms(points: Array[Vector2], seed_value: int,
+		minimum_scale: float, maximum_scale: float) -> Array[Transform3D]:
+	var transforms: Array[Transform3D] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for point in points:
+		var scale_value := rng.randf_range(minimum_scale, maximum_scale)
+		var yaw := rng.randf_range(0.0, TAU)
+		var origin := Vector3(point.x, _terrain.height_at(point.x, point.y), point.y)
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value)
+		transforms.append(Transform3D(basis, origin))
+	return transforms
 
-	# Ground floor: two 6 m loading bays and four 3 m wall sections.
-	_add_module(building, _factory_source, "wall_door_garage_centered_01", Vector3(6.0, 0.0, -6.0))
-	for column in range(2, 6):
-		var part := "wall_standard_standard_01"
-		if column == 3 or column == 4:
-			part = "wall_window_centered_large_01"
-		_add_module(building, _factory_source, part,
-			Vector3(float(column + 1) * 3.0, 0.0, -6.0))
-	_add_module(building, _factory_source, "wall_door_garage_centered_01", Vector3(24.0, 0.0, -6.0))
 
-	# Upper storey is assembled from complete factory wall modules.
-	for column in range(8):
-		var front_piece := "wall_standard_standard_01"
-		if column % 2 == 0:
-			front_piece = "wall_window_centered_large_01"
-		_add_module(building, _factory_source, front_piece,
-			Vector3(float(column + 1) * 3.0, 3.0, -6.0))
-		_add_module(building, _factory_source, "wall_standard_standard_01",
-			Vector3(float(column) * 3.0, 3.0, 6.0), PI)
+func _add_vegetation_asset_batches(asset_name: String, asset_path: String,
+		placements: Array[Transform3D]) -> int:
+	if placements.is_empty() or not ResourceLoader.exists(asset_path):
+		push_warning("Skipping unavailable vegetation asset: " + asset_path)
+		return 0
+	var packed := load(asset_path) as PackedScene
+	if packed == null:
+		push_warning("Could not load vegetation glTF: " + asset_path)
+		return 0
+	var asset_root := packed.instantiate() as Node3D
+	if asset_root == null:
+		return 0
+	var mesh_nodes := asset_root.find_children("*", "MeshInstance3D", true, false)
+	if asset_root is MeshInstance3D:
+		mesh_nodes.push_front(asset_root)
+	var created_batches := 0
+	for mesh_node in mesh_nodes:
+		var source := mesh_node as MeshInstance3D
+		if source == null or source.mesh == null:
+			continue
+		var relative_transform := _relative_transform_to_root(source, asset_root)
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = source.mesh
+		multimesh.instance_count = placements.size()
+		var mesh_bounds := source.mesh.get_aabb()
+		var combined_bounds := AABB()
+		for index in range(placements.size()):
+			var instance_transform := placements[index] * relative_transform
+			multimesh.set_instance_transform(index, instance_transform)
+			var instance_bounds: AABB = instance_transform * mesh_bounds
+			combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
+		multimesh.custom_aabb = combined_bounds.grow(0.7)
+		var batch := MultiMeshInstance3D.new()
+		batch.name = "CityVegetation_%s_%s" % [asset_name, str(source.name)]
+		batch.multimesh = multimesh
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(batch)
+		created_batches += 1
+	asset_root.free()
+	_vegetation_batch_count += created_batches
+	return placements.size()
 
-	# End walls use four modular 3 m panels per storey.
-	for floor_index in range(2):
-		for column in range(4):
-			var piece := "wall_standard_standard_01"
-			if floor_index == 1 and column % 2 == 0:
-				piece = "wall_window_centered_large_01"
-			var y := float(floor_index) * 3.0
-			_add_module(building, _factory_source, piece,
-				Vector3(0.0, y, -6.0 + float(column) * 3.0), PI * 0.5)
-			_add_module(building, _factory_source, piece,
-				Vector3(24.0, y, -3.0 + float(column) * 3.0), -PI * 0.5)
 
-	_flush_module_batches(building)
-	_add_roof(building, Vector3(24.0, 0.4, 12.0), Vector3(12.0, 6.0, 0.0))
-	_add_roof(building, Vector3(24.6, 0.35, 12.6), Vector3(12.0, -0.2, 0.0))
-	_add_building_shell_collision(building, 24.0, 12.0, 6.0)
+func _relative_transform_to_root(node: Node3D, model_root: Node3D) -> Transform3D:
+	var result := node.transform
+	var parent := node.get_parent()
+	while parent != null and parent != model_root:
+		if parent is Node3D:
+			result = (parent as Node3D).transform * result
+		parent = parent.get_parent()
+	return result
+
+
+func _add_tree_trunk_collisions() -> void:
+	# The visual canopy is instanced; only a compact trunk proxy is needed for driving.
+	var body := StaticBody3D.new()
+	body.name = "CityTreeTrunkCollisions"
+	for batch in range(18):
+		pass
+	# Tree points are deterministic and mirror the first 18 roadside placements.
+	for index in range(9):
+		var z := -150.0 + float(index) * 38.0
+		_add_tree_trunk_shape(body, Vector3(-24.5, _terrain.height_at(-24.5, z), z), 0.92)
+		var east_z := z + 13.0
+		_add_tree_trunk_shape(body, Vector3(24.5, _terrain.height_at(24.5, east_z), east_z), 0.92)
+	add_child(body)
+
+
+func _add_tree_trunk_shape(parent: Node3D, base_position: Vector3, scale_value: float) -> void:
+	var collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.22 * scale_value
+	capsule.height = 3.2 * scale_value
+	collision.shape = capsule
+	collision.position = base_position + Vector3(0.0, capsule.height * 0.5, 0.0)
+	parent.add_child(collision)
 
 
 func _add_approximate_static_collision(model_root: Node3D) -> int:
-	# Solid rock meshes receive convex physics proxies. Foliage remains non-solid.
 	var collision_body := StaticBody3D.new()
 	collision_body.name = "ApproximateStaticCollision"
 	model_root.add_child(collision_body)
@@ -273,12 +577,7 @@ func _add_approximate_static_collision(model_root: Node3D) -> int:
 		var shape := mesh_instance.mesh.create_convex_shape(true, false)
 		if shape == null:
 			continue
-		var relative_transform := Transform3D.IDENTITY if mesh_instance == model_root else mesh_instance.transform
-		var parent := mesh_instance.get_parent()
-		while parent != null and parent != model_root:
-			if parent is Node3D:
-				relative_transform = (parent as Node3D).transform * relative_transform
-			parent = parent.get_parent()
+		var relative_transform := _relative_transform_to_root(mesh_instance, model_root)
 		var collision := CollisionShape3D.new()
 		collision.shape = shape
 		collision.transform = relative_transform
@@ -286,17 +585,17 @@ func _add_approximate_static_collision(model_root: Node3D) -> int:
 		shape_count += 1
 	if shape_count == 0:
 		collision_body.queue_free()
-		push_warning("CITY_ROCK_COLLISION_SKIP no convex mesh shapes could be generated for %s." % model_root.name)
+		push_warning("CITY_ROCK_COLLISION_SKIP no convex mesh shapes for %s." % model_root.name)
 	return shape_count
 
 
 func _place_model(asset_name: String, x: float, z: float, scale_value: float,
-		yaw: float = 0.0, far_distance: float = 150.0, cast_shadows: bool = false,
-		solid_collision: bool = false) -> Node3D:
+		yaw: float = 0.0, far_distance: float = 150.0,
+		cast_shadows: bool = false, solid_collision: bool = false) -> Node3D:
 	var path := MODEL_ROOT + asset_name + "/" + asset_name + "_1k.gltf"
 	var instance := _load_model_root(path, false)
 	if instance == null:
-		push_warning("Optional city model is not imported yet; skipping: " + asset_name)
+		push_warning("Optional city model is not imported; skipping: " + asset_name)
 		return null
 	instance.name = asset_name
 	instance.position = Vector3(x, _terrain.height_at(x, z), z)
@@ -305,8 +604,6 @@ func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 	for node in instance.find_children("*", "GeometryInstance3D", true, false):
 		var geometry := node as GeometryInstance3D
 		geometry.visibility_range_end = maxf(far_distance, 480.0) if solid_collision else far_distance
-		# Keep all foliage/rocks in the scene on mobile, but avoid rendering their
-		# costly shadow maps. Buildings retain their normal shadow casting.
 		geometry.cast_shadow = (
 			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			if cast_shadows and not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -320,37 +617,47 @@ func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 	return instance
 
 
-func _build_vegetation() -> void:
-	# Trees are intentionally excluded from this experimental lightweight build;
-	# shrubs and ground plants provide the remaining vegetation.
-
-	var shrub_positions := [
-		Vector2(-42.0, -24.0), Vector2(-52.0, 16.0), Vector2(-36.0, 54.0),
-		Vector2(52.0, -42.0), Vector2(48.0, 24.0), Vector2(112.0, -88.0)
-	]
-	for index in range(shrub_positions.size()):
-		var point: Vector2 = shrub_positions[index]
-		_place_model("shrub_03", point.x, point.y, 0.75 + float(index % 3) * 0.12,
-			float(index) * 0.87, 105.0, false)
-
-	var weed_positions := [
-		Vector2(-31.0, -30.0), Vector2(-39.0, 8.0), Vector2(-47.0, 39.0),
-		Vector2(30.0, -18.0), Vector2(47.0, -8.0), Vector2(58.0, 15.0),
-		Vector2(82.0, 64.0), Vector2(105.0, -38.0)
-	]
-	for index in range(weed_positions.size()):
-		var point: Vector2 = weed_positions[index]
-		_place_model("weed_plant_02", point.x, point.y, 0.78 + float(index % 2) * 0.16,
-			float(index) * 1.3, 75.0, false)
-
-
 func _build_rocks() -> void:
-	_place_model("rock_moss_set_01", -122.0, -92.0, 0.9, 0.6, 190.0, true, true)
-	_place_model("boulder_01", 112.0, 144.0, 0.72, 1.8, 190.0, true, true)
+	_place_model("rock_moss_set_01", -158.0, -89.0, 0.92, 0.6, 220.0, true, true)
+	_place_model("boulder_01", 160.0, 96.0, 0.78, 1.8, 220.0, true, true)
+	_place_model("rock_moss_set_01", -166.0, 107.0, 0.64, 2.4, 210.0, true, true)
+	_place_model("boulder_01", 152.0, -112.0, 0.58, 0.3, 210.0, true, true)
 
 
 func _make_roof_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.22, 0.25, 0.27)
-	material.roughness = 0.88
+	material.albedo_color = Color.WHITE
+	material.roughness = 0.86
+	material.metallic = 0.05
+	material.vertex_color_use_as_albedo = true
 	return material
+
+
+func _finish_city_build() -> void:
+	print("PISHTAZ_CITY_ASSETS_READY buildings=%d residential=%d commercial=%d warehouse=%d module_batches=%d module_instances=%d trees=%d vegetation_batches=%d props=%d" % [
+		_building_count, _residential_count, _commercial_count, _warehouse_count,
+		_module_batch_count, _module_instance_count, _tree_instance_count,
+		_vegetation_batch_count, _placed_model_count
+	])
+
+
+func get_city_audit_data() -> Dictionary:
+	return {
+		"building_count": _building_count,
+		"residential_count": _residential_count,
+		"commercial_count": _commercial_count,
+		"warehouse_count": _warehouse_count,
+		"module_batch_count": _module_batch_count,
+		"module_instance_count": _module_instance_count,
+		"roof_instance_count": _roof_transforms.size(),
+		"reflective_glass_surface_count": _reflective_glass_surface_count,
+		"tree_instance_count": _tree_instance_count,
+		"shrub_instance_count": _shrub_instance_count,
+		"weed_instance_count": _weed_instance_count,
+		"vegetation_batch_count": _vegetation_batch_count,
+		"rock_prop_count": _placed_model_count
+	}
+
+
+func _add_tree_trunk_collisions_after_build() -> void:
+	_add_tree_trunk_collisions()
