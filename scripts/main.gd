@@ -394,7 +394,7 @@ func _build_city_streets() -> void:
 	# Two short cross streets connect the residential rows to the main avenue.
 	# They occupy the gaps between alternating house rows and reuse asphalt PBR.
 	var street_material := asphalt_material.duplicate() as StandardMaterial3D
-	street_material.uv1_scale = Vector3(10.0, 0.37, 1.0)
+	street_material.uv1_scale = Vector3(84.0 / ROAD_ASPHALT_TILE_SIZE, 7.0 / ROAD_ASPHALT_TILE_SIZE, 1.0)
 	var street_positions := [-44.0, 96.0]
 	for index in range(street_positions.size()):
 		var z := float(street_positions[index])
@@ -450,15 +450,21 @@ func _build_road_markings() -> void:
 	dash_mesh.size = Vector3(0.16, 0.026, 6.0)
 	var dash_transforms: Array[Transform3D] = []
 	for z in range(-175, 176, 14):
-		dash_transforms.append(Transform3D(Basis(), Vector3(0.0, 0.137, float(z))))
+		var dash_z := float(z)
+		if absf(dash_z + 44.0) <= 7.0 or absf(dash_z - 96.0) <= 7.0:
+			continue
+		dash_transforms.append(Transform3D(Basis(), Vector3(0.0, 0.137, dash_z)))
 	_add_multimesh_batch("CenterLaneMarkingBatch", dash_mesh, line, dash_transforms)
 
 	var bay_mesh := BoxMesh.new()
 	bay_mesh.size = Vector3(4.7, 0.025, 0.12)
 	var bay_transforms: Array[Transform3D] = []
 	for z in range(-145, 146, 48):
+		var bay_z := float(z)
+		if absf(bay_z + 44.0) <= 7.0 or absf(bay_z - 96.0) <= 7.0:
+			continue
 		for side in [-1.0, 1.0]:
-			bay_transforms.append(Transform3D(Basis(), Vector3(side * 7.35, 0.138, float(z))))
+			bay_transforms.append(Transform3D(Basis(), Vector3(side * 7.35, 0.138, bay_z)))
 	_add_multimesh_batch("ParkingBayMarkingBatch", bay_mesh, line, bay_transforms)
 
 func _build_roadside_props() -> void:
