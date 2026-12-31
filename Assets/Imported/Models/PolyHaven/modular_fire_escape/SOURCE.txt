@@ -1,4 +1,0 @@
-Asset: modular_fire_escape
-Source: https://polyhaven.com/a/modular_fire_escape
-License: CC0 1.0 Universal
-Format: glTF/GLB, 1K delivery where available

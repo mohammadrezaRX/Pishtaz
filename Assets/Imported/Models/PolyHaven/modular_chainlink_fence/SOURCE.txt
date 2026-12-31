@@ -1,4 +1,0 @@
-Asset: modular_chainlink_fence
-Source: https://polyhaven.com/a/modular_chainlink_fence
-License: CC0 1.0 Universal
-Format: glTF/GLB, 1K delivery where available
