@@ -528,7 +528,7 @@ func get_drivetrain_audio_state() -> Dictionary:
 		"grade_acceleration_mps2": _gravity_along_forward,
 		"grade_force_n": config.mass * _gravity_along_forward,
 		"drivetrain_output_torque_nm": _drivetrain_output_torque,
-		"engine_braking_wheel_force_n": maxf(-_drivetrain_output_torque, 0.0) / maxf(config.wheel_radius, 0.01),
+		"engine_braking_wheel_force_n": _engine.engine_braking_torque_nm * _clutch.engagement * absf(_transmission.get_ratio(config)) * config.final_drive * config.drivetrain_efficiency * _transmission.get_torque_scale(config) / maxf(config.wheel_radius, 0.01),
 		"idle_clutch_assist": _idle_clutch_assist_active
 	}
 
@@ -575,7 +575,7 @@ func get_debug_data() -> Dictionary:
 		"engine_torque": _engine.output_torque,
 		"engine_braking_torque_nm": _engine.engine_braking_torque_nm,
 		"drivetrain_output_torque_nm": _drivetrain_output_torque,
-		"engine_braking_wheel_force_n": maxf(-_drivetrain_output_torque, 0.0) / maxf(config.wheel_radius, 0.01),
+		"engine_braking_wheel_force_n": _engine.engine_braking_torque_nm * _clutch.engagement * absf(_transmission.get_ratio(config)) * config.final_drive * config.drivetrain_efficiency * _transmission.get_torque_scale(config) / maxf(config.wheel_radius, 0.01),
 		"grade_acceleration_mps2": _gravity_along_forward,
 		"grade_force_n": config.mass * _gravity_along_forward,
 		"throttle": _engine.throttle_state,
