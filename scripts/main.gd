@@ -285,13 +285,20 @@ func _build_environment() -> void:
 	environment.fog_depth_curve = 1.18
 	environment.fog_sky_affect = 0.12
 
-	# SSAO is enabled only where the active renderer supports it.
+	# Desktop Forward+ uses screen-space reflections for the opaque glass
+	# and metallic roof details. Keep SSR disabled on mobile to protect GPU time.
 	if RenderingServer.get_current_rendering_method() == "forward_plus":
 		environment.ssao_enabled = true
 		environment.ssao_radius = 0.75
 		environment.ssao_intensity = 1.35
 		environment.ssao_power = 1.25
 		environment.ssao_detail = 0.25
+		if not _mobile_mode:
+			environment.ssr_enabled = true
+			environment.ssr_max_steps = 48
+			environment.ssr_fade_in = 0.12
+			environment.ssr_fade_out = 2.0
+			environment.ssr_depth_tolerance = 0.2
 	world.environment = environment
 	add_child(world)
 
