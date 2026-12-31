@@ -71,6 +71,10 @@ func _run_curb_traversal_test() -> void:
 	vehicle.call("set_touch_input", 0.0, 0.70, 0.0)
 	var saw_front_on_curb := false
 	var saw_rear_on_curb := false
+	var max_front_contacts := 0
+	var max_rear_contacts := 0
+	var max_front_contact_y := -INF
+	var max_rear_contact_y := -INF
 	var min_speed_kmh := 0.0
 	var completed := false
 	var curb_min_z := CURB_CENTER_Z - CURB_DEPTH * 0.5
@@ -90,6 +94,22 @@ func _run_curb_traversal_test() -> void:
 					front_contacts += 1
 				else:
 					rear_contacts += 1
+		max_front_contacts = maxi(max_front_contacts, front_contacts)
+		max_rear_contacts = maxi(max_rear_contacts, rear_contacts)
+		if front_contacts > 0:
+			for wheel_index in range(2):
+				var wheel = wheel_states[wheel_index]
+				if bool(wheel.get("is_grounded")):
+					var contact: Vector3 = wheel.get("contact_position")
+					if contact.y >= CURB_HEIGHT - 0.03:
+						max_front_contact_y = maxf(max_front_contact_y, contact.y)
+		if rear_contacts > 0:
+			for wheel_index in range(2, 4):
+				var wheel = wheel_states[wheel_index]
+				if bool(wheel.get("is_grounded")):
+					var contact: Vector3 = wheel.get("contact_position")
+					if contact.y >= CURB_HEIGHT - 0.03:
+						max_rear_contact_y = maxf(max_rear_contact_y, contact.y)
 		if front_contacts == 2:
 			saw_front_on_curb = true
 		if rear_contacts == 2:
@@ -104,11 +124,25 @@ func _run_curb_traversal_test() -> void:
 		await physics_frame
 
 	if not saw_front_on_curb:
-		push_error("Vehicle curb test failed: front axle never established contact on the curb top.")
+		var front_diagnostics: Array[Dictionary] = []
+		for wheel_index in range(2):
+			var wheel = wheel_states[wheel_index]
+			front_diagnostics.append({
+				"grounded": wheel.get("is_grounded"),
+				"contact": wheel.get("contact_position"),
+				"suspension": wheel.get("suspension_length"),
+				"normal_load": wheel.get("normal_load"),
+				"slip": wheel.get("filtered_slip_ratio")
+			})
+		push_error("Vehicle curb test failed: front axle never established contact on the curb top. max_contacts=%d max_top_y=%.3f final_z=%.2f speed=%.2f wheels=%s" % [
+			max_front_contacts, max_front_contact_y, vehicle.global_position.z, min_speed_kmh, str(front_diagnostics)
+		])
 		quit(1)
 		return
 	if not saw_rear_on_curb:
-		push_error("Vehicle curb test failed: rear axle never established contact on the curb top.")
+		push_error("Vehicle curb test failed: rear axle never established contact on the curb top. max_contacts=%d max_top_y=%.3f final_z=%.2f speed=%.2f" % [
+			max_rear_contacts, max_rear_contact_y, vehicle.global_position.z, min_speed_kmh
+		])
 		quit(1)
 		return
 	if not completed:
