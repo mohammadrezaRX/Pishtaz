@@ -627,7 +627,8 @@ func _add_pachira_tree_variant_batches(placements: Array[Transform3D]) -> Array[
 			break
 
 	for variant_name in variant_names:
-		if not variant_roots.has(variant_name) or (variant_sources[variant_name] as Array).size() < 2:
+		var variant_meshes: Array = variant_sources[variant_name]
+		if not variant_roots.has(variant_name) or variant_meshes.size() < 2:
 			push_error("CITY_TREE_VARIANT_FAIL incomplete Pachira mesh pair: " + variant_name)
 			asset_root.free()
 			return []
