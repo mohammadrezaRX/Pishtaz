@@ -4,10 +4,10 @@ The Godot prototype reuses selected environment textures and models under permis
 
 ## City environment
 
-- Modular Urban Apartments Facade (Poly Haven): reusable wall, window, door, base and cornice pieces for 20 residential shells and two shopfronts.
+- Modular Urban Apartments Facade (Poly Haven): reusable wall, door, base and cornice pieces for 20 residential shells and two shopfronts. Residential windows alternate between paired single-frame and double-frame wall/glass modules.
 - Modular Factory Facade (Poly Haven): the industrial shell and loading-bay pieces.
 - Pachira Aquatica 01 (Poly Haven): the single tree source asset. Its four embedded plant variants are normalized into individual tree meshes; exactly one variant is placed at each of 26 tree locations with scale variation. This avoids instancing the full four-plant display group at every location.
-- Shrub 03 and Weed Plant 02 (Poly Haven): low vegetation and ground cover, placed through shared MultiMesh batches.
+- Shrub 03 and Weed Plant 02 (Poly Haven): 18 small shrub clusters and 45 scaled grass strips, placed through shared MultiMesh batches.
 - Ground 109, Ground 106, Grass 003 and Rock 058 (ambientCG): layered ground PBR textures used by the terrain shader.
 - Concrete 034 (ambientCG): albedo, normal and roughness maps for the shared roof batch.
 - Rock Moss Set 01 and Boulder 01 (Poly Haven): four perimeter rock props with convex collision proxies.
@@ -18,7 +18,7 @@ All listed environment assets are CC0 1.0 Universal. Detailed source pages and t
 
 The first layout contains 23 buildings: 20 residential homes, two shopfronts and one industrial building. Repeated facade modules share MultiMesh batches across the town; all roofs share one colorized, PBR-textured MultiMesh batch. Buildings are exterior-only shells: windows are opaque and reflective, doors are visual facade pieces, and four collision walls plus a roof collider prevent entry into the unmodelled interiors.
 
-Two cross streets join the residential rows to the main avenue. Their collision and visual surfaces meet the main road without covering its center surface; the avenue curbs are interrupted at the junctions. Desktop Forward+ uses screen-space reflections for glazing, while mobile uses the environment reflection path.
+Two cross streets join the residential rows to the main avenue. Road surfaces, collision segments, curbs, concrete shoulders and longitudinal markings all stop at the junction openings, so there are no raised shoulder slabs or continuous lane markings crossing the intersections. Desktop Forward+ uses screen-space reflections for glazing, while mobile uses the environment reflection path.
 
 Tree variants, shrubs and weeds are grouped by source mesh. Mobile tree shadows are disabled, and only compact trunk collision capsules are retained. The town sits on a broad level footprint with soft perimeter hills and distant rock props.
 
