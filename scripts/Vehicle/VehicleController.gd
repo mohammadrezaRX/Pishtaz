@@ -1,6 +1,8 @@
 extends RigidBody3D
 class_name VehicleController
 
+signal gear_shifted(previous_gear: int, new_gear: int, automatic: bool)
+
 const WHEEL_VISUAL_SPIN_SIGNS := [1.0, -1.0, 1.0, -1.0]
 
 static func get_wheel_visual_spin_sign(index: int) -> float:
@@ -91,6 +93,7 @@ func _ready() -> void:
 	_physics_system = VehiclePhysics.new()
 	_physics_system.name = "VehiclePhysics"
 	_physics_system.configure(self, vehicle_config)
+	_physics_system.gear_shifted.connect(_on_gear_shifted)
 	add_child(_physics_system)
 
 func _refresh_connected_joypad() -> void:
@@ -127,13 +130,19 @@ func get_speed_kmh() -> float:
 func get_physics_debug_data() -> Dictionary:
 	return {} if _physics_system == null else _physics_system.get_debug_data()
 
-func shift_up() -> void:
-	if _physics_system != null:
-		_physics_system.shift_up()
+func shift_up() -> bool:
+	return false if _physics_system == null else _physics_system.shift_up()
 
-func shift_down() -> void:
-	if _physics_system != null:
-		_physics_system.shift_down()
+func shift_down() -> bool:
+	return false if _physics_system == null else _physics_system.shift_down()
+
+
+func get_drivetrain_audio_state() -> Dictionary:
+	return {} if _physics_system == null else _physics_system.get_drivetrain_audio_state()
+
+
+func _on_gear_shifted(previous_gear: int, new_gear: int, automatic: bool) -> void:
+	gear_shifted.emit(previous_gear, new_gear, automatic)
 
 func _physics_process(_delta: float) -> void:
 	if _physics_system == null:
@@ -143,8 +152,8 @@ func _physics_process(_delta: float) -> void:
 		keyboard_steering -= 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 		keyboard_steering += 1.0
-	var keyboard_throttle := 1.0 if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) else 0.0
-	var keyboard_brake := 1.0 if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) else 0.0
+	var keyboard_throttle := 1.0 if Input.is_key_pressed(KEY_W) else 0.0
+	var keyboard_brake := 1.0 if Input.is_key_pressed(KEY_S) else 0.0
 	var handbrake := maxf(_touch_handbrake, 1.0 if Input.is_key_pressed(KEY_SPACE) else 0.0)
 	var clutch := maxf(_touch_clutch, 1.0 if Input.is_key_pressed(KEY_C) else 0.0)
 	var reverse_key_pressed := Input.is_key_pressed(KEY_R)
@@ -162,8 +171,8 @@ func _physics_process(_delta: float) -> void:
 	var steering := clampf(keyboard_steering + gamepad_steering + _touch_steering, -1.0, 1.0)
 	var throttle := maxf(keyboard_throttle, maxf(gamepad_throttle, _touch_throttle))
 	var brake := maxf(keyboard_brake, maxf(gamepad_brake, _touch_brake))
-	var up_pressed := Input.is_key_pressed(KEY_E)
-	var down_pressed := Input.is_key_pressed(KEY_Q)
+	var up_pressed := Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_E)
+	var down_pressed := Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_Q)
 	if up_pressed and not _shift_up_was_pressed:
 		shift_up()
 	if down_pressed and not _shift_down_was_pressed:
