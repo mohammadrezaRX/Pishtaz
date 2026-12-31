@@ -249,7 +249,8 @@ func _build_residential_rows() -> void:
 
 func _build_residential_building(building_name: String, center: Vector2,
 		width_units: int, depth_units: int, floor_count: int, yaw: float,
-		seed_value: int, include_door: bool, roof_color: Color) -> void:
+		seed_value: int, include_door: bool, roof_color: Color,
+		building_type: String = "residential") -> void:
 	var width := float(width_units) * 3.0
 	var depth := float(depth_units) * 3.0
 	var wall_height := float(floor_count) * 3.0
@@ -257,7 +258,7 @@ func _build_residential_building(building_name: String, center: Vector2,
 	building.name = building_name
 	building.position = Vector3(center.x, _terrain.height_at(center.x, center.y), center.y)
 	building.rotation.y = yaw
-	building.set_meta("building_type", "residential")
+	building.set_meta("building_type", building_type)
 	building.set_meta("footprint", Vector2(width, depth))
 	add_child(building)
 
@@ -315,7 +316,10 @@ func _build_residential_building(building_name: String, center: Vector2,
 	_add_building_shell_collision(building, width, depth, wall_height)
 	_queue_roof(building, width, depth, wall_height, roof_color)
 	_building_count += 1
-	_residential_count += 1
+	if building_type == "commercial":
+		_commercial_count += 1
+	else:
+		_residential_count += 1
 
 
 func _build_apartment_blocks() -> void:
@@ -331,14 +335,13 @@ func _build_apartment_blocks() -> void:
 	)
 	_build_residential_building(
 		"WestShopfront", Vector2(-61.0, -7.0),
-		3, 2, 2, -PI * 0.5, 401, true, Color(0.30, 0.35, 0.31)
+		3, 2, 2, -PI * 0.5, 401, true, Color(0.30, 0.35, 0.31), "commercial"
 	)
 	_build_residential_building(
 		"EastShopfront", Vector2(61.0, 15.0),
-		3, 2, 2, PI * 0.5, 402, true, Color(0.47, 0.38, 0.28)
+		3, 2, 2, PI * 0.5, 402, true, Color(0.47, 0.38, 0.28), "commercial"
 	)
-	_commercial_count = 2
-
+	
 
 func _build_factory_block() -> void:
 	if _factory_source == null:
