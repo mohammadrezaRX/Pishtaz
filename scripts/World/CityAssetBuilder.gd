@@ -288,14 +288,17 @@ func _build_residential_building(building_name: String, center: Vector2,
 			_queue_module(building, "apartment", _apartment_source, right_piece,
 				Vector3(half_width, y, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
 
+
+	for column in range(width_units):
 		_queue_module(building, "apartment", _apartment_source, "base_standard_01",
-			Vector3(-half_width + 3.0, 0.0, -half_depth - 0.035))
+			Vector3(-half_width + float(column + 1) * 3.0, 0.0, -half_depth - 0.035))
 		_queue_module(building, "apartment", _apartment_source, "base_standard_01",
-			Vector3(-half_width, 0.0, half_depth + 0.035), PI)
+			Vector3(-half_width + float(column) * 3.0, 0.0, half_depth + 0.035), PI)
+	for side_column in range(depth_units):
 		_queue_module(building, "apartment", _apartment_source, "base_standard_01",
-			Vector3(-half_width - 0.035, 0.0, -half_depth), PI * 0.5)
+			Vector3(-half_width - 0.035, 0.0, -half_depth + float(side_column) * 3.0), PI * 0.5)
 		_queue_module(building, "apartment", _apartment_source, "base_standard_01",
-			Vector3(half_width + 0.035, 0.0, -half_depth + 3.0), -PI * 0.5)
+			Vector3(half_width + 0.035, 0.0, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
 
 	var cornice_y := wall_height - 0.20
 	for column in range(width_units):
@@ -444,6 +447,7 @@ func _build_vegetation() -> void:
 			tree_points.append(Vector2(side * 105.0, z))
 	var tree_transforms := _make_vegetation_transforms(tree_points, 82031, 0.82, 1.12)
 	_tree_instance_count = _add_vegetation_asset_batches("pachira_aquatica_01", TREE_ASSET, tree_transforms)
+	_add_tree_trunk_collisions(tree_transforms)
 
 	var shrub_points: Array[Vector2] = [
 		Vector2(-31.0, -129.0), Vector2(-33.0, -88.0), Vector2(-31.0, -45.0),
@@ -537,18 +541,13 @@ func _relative_transform_to_root(node: Node3D, model_root: Node3D) -> Transform3
 	return result
 
 
-func _add_tree_trunk_collisions() -> void:
-	# The visual canopy is instanced; only a compact trunk proxy is needed for driving.
+func _add_tree_trunk_collisions(placements: Array[Transform3D]) -> void:
+	# The visual canopy is instanced; only compact trunk proxies are physical.
 	var body := StaticBody3D.new()
 	body.name = "CityTreeTrunkCollisions"
-	for batch in range(18):
-		pass
-	# Tree points are deterministic and mirror the first 18 roadside placements.
-	for index in range(9):
-		var z := -150.0 + float(index) * 38.0
-		_add_tree_trunk_shape(body, Vector3(-24.5, _terrain.height_at(-24.5, z), z), 0.92)
-		var east_z := z + 13.0
-		_add_tree_trunk_shape(body, Vector3(24.5, _terrain.height_at(24.5, east_z), east_z), 0.92)
+	for placement in placements:
+		var scale_value := placement.basis.get_scale().y
+		_add_tree_trunk_shape(body, placement.origin, scale_value)
 	add_child(body)
 
 
@@ -657,7 +656,3 @@ func get_city_audit_data() -> Dictionary:
 		"vegetation_batch_count": _vegetation_batch_count,
 		"rock_prop_count": _placed_model_count
 	}
-
-
-func _add_tree_trunk_collisions_after_build() -> void:
-	_add_tree_trunk_collisions()
