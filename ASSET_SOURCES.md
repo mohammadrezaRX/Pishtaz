@@ -15,7 +15,7 @@ All listed environment assets are CC0 1.0 Universal. Detailed source pages and t
 
 ## Rendering strategy
 
-Building modules of the same type are merged into shared MultiMesh batches across the town. Roof slabs are another shared batch with per-instance colors. The buildings are exterior-only shells: windows are made opaque and reflective, roofs are closed, and four collision walls prevent entering the unmodelled interiors. Desktop Forward+ uses screen-space reflections; mobile keeps the cheaper sky-based reflection path.
+Building modules of the same type are merged into shared MultiMesh batches across the town. Roof slabs are another shared batch with per-instance colors. The buildings are exterior-only shells: windows are made opaque and reflective, roofs are closed, and four collision walls plus a roof collision prevent entering the unmodelled interiors. Desktop Forward+ uses screen-space reflections; mobile keeps the cheaper sky-based reflection path.
 
 Vegetation models are instanced by source mesh, not duplicated scene trees. Tree shadows are disabled for mobile-friendly rendering, and only compact trunk collision capsules are retained. The central town sits on a broad level footprint; surrounding noise and macro-hills provide a distant skyline.
 
