@@ -11,8 +11,18 @@ func set_gear_ratio(value: float) -> void:
 	_current_gear_ratio = absf(value)
 
 
-func update(throttle: float, average_driven_wheel_angular_speed: float, clutch_engagement: float, config: VehicleConfig, delta: float) -> void:
+func update(
+	throttle: float,
+	average_driven_wheel_angular_speed: float,
+	clutch_engagement: float,
+	config: VehicleConfig,
+	delta: float,
+	engine_rotation_sign: float = 1.0
+) -> void:
 	throttle_state = move_toward(throttle_state, clampf(throttle, 0.0, 1.0), config.throttle_response * delta)
+	var rotation_sign := signf(engine_rotation_sign)
+	if is_zero_approx(rotation_sign):
+		rotation_sign = 1.0
 	var coupling := clampf(clutch_engagement, 0.0, 1.0)
 	var total_ratio := maxf(config.final_drive * _current_gear_ratio, 0.0)
 	var coupled_rpm := absf(average_driven_wheel_angular_speed) * total_ratio * 60.0 / TAU
@@ -29,10 +39,12 @@ func update(throttle: float, average_driven_wheel_angular_speed: float, clutch_e
 	var rate := config.engine_rpm_rise_rate if target_rpm > rpm else config.engine_rpm_fall_rate
 	rpm = move_toward(rpm, target_rpm, rate * inertia_scale * maxf(delta, 0.0))
 
-	var combustion_torque := evaluate_torque(throttle_state, rpm, config)
+	var combustion_torque := evaluate_torque(throttle_state, rpm, config) if rotation_sign > 0.0 else 0.0
 	var closed_throttle_blend := 1.0 - smoothstep(0.02, 0.10, throttle_state)
 	engine_braking_torque_nm = evaluate_engine_braking_torque(rpm, config) * closed_throttle_blend
-	output_torque = combustion_torque - engine_braking_torque_nm
+	# Engine drag always opposes actual crank rotation. This sign is essential
+	# when the car rolls backward in a forward gear or coasts in reverse.
+	output_torque = combustion_torque - engine_braking_torque_nm * rotation_sign
 	# Idle-speed control may support a free-running/disconnected engine, but it
 	# must not add positive drive torque through a fully connected gearbox.
 	if coupling < 0.25 and rpm < config.idle_rpm + 100.0 and throttle_state < 0.08:
