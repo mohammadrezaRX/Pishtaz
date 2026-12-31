@@ -369,11 +369,19 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var rock_root := city_assets.get_node_or_null(rock_name) as Node3D if city_assets != null else null
 		var rock_collision := rock_root.get_node_or_null("ApproximateStaticCollision") as StaticBody3D if rock_root != null else null
 		var rock_shapes := rock_collision.find_children("*", "CollisionShape3D", true, false) if rock_collision != null else []
-		if rock_shapes.is_empty():
-			push_error("CITY_ROCK_COLLISION_AUDIT_FAIL %s has no solid mesh collision." % rock_name)
+		var rock_meshes := rock_root.find_children("*", "GeometryInstance3D", true, false) if rock_root != null else []
+		var collision_visibility_mismatch := false
+		for rock_mesh_node in rock_meshes:
+			var rock_mesh := rock_mesh_node as GeometryInstance3D
+			if rock_mesh != null and rock_mesh.visibility_range_end < 479.0:
+				collision_visibility_mismatch = true
+		if rock_shapes.is_empty() or collision_visibility_mismatch:
+			push_error("CITY_ROCK_COLLISION_AUDIT_FAIL %s shapes=%d collision_visual_range_mismatch=%s." % [
+				rock_name, rock_shapes.size(), collision_visibility_mismatch
+			])
 			failed = true
 		else:
-			print("CITY_ROCK_COLLISION_AUDIT_PASS %s convex_shapes=%d" % [rock_name, rock_shapes.size()])
+			print("CITY_ROCK_COLLISION_AUDIT_PASS %s convex_shapes=%d visible_through_collision_range=true" % [rock_name, rock_shapes.size()])
 
 	var camera := scene.get_node_or_null("ChaseCamera") as PishtazChaseCamera
 	if camera == null or camera.base_distance < 8.0 or camera.look_ahead_distance < 1.0 or camera.speed_fov_gain < 4.0:
