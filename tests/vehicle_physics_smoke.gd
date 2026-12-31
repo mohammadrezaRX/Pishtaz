@@ -146,20 +146,24 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: lower gears do not provide substantially stronger engine braking than fifth gear.")
 		return false
 	var stationary_drag := ENGINE_SCRIPT.new()
-	if stationary_drag.evaluate_engine_braking_torque(0.0, config) < config.engine_stall_resistance_torque * 0.95:
-		push_error("Vehicle test failed: below-idle compression resistance is missing.")
+	if stationary_drag.evaluate_engine_braking_torque(0.0, config) > 0.01:
+		push_error("Vehicle test failed: a stopped engine must not create continuous driveline braking torque.")
+		return false
+	if stationary_drag.evaluate_engine_braking_torque(250.0, config) < 5.0:
+		push_error("Vehicle test failed: engine drag did not rise from zero as the engine begins rotating.")
 		return false
 	var five_degree_grade_force := config.mass * 9.81 * sin(deg_to_rad(5.0))
-	var first_gear_static_drag_force := (
-		config.engine_stall_resistance_torque * config.gear_ratios[0]
+	var representative_engine_drag := stationary_drag.evaluate_engine_braking_torque(1500.0, config)
+	var first_gear_braking_force := (
+		representative_engine_drag * config.gear_ratios[0]
 		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
 	)
-	var fifth_gear_static_drag_force := (
-		config.engine_stall_resistance_torque * config.gear_ratios[4]
+	var fifth_gear_braking_force := (
+		representative_engine_drag * config.gear_ratios[4]
 		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
 	)
-	if first_gear_static_drag_force <= five_degree_grade_force or fifth_gear_static_drag_force >= five_degree_grade_force:
-		push_error("Vehicle test failed: 5-degree grade resistance does not scale correctly with the selected gear.")
+	if five_degree_grade_force <= 0.0 or first_gear_braking_force <= fifth_gear_braking_force * 4.0:
+		push_error("Vehicle test failed: incline gravity or gear-dependent engine braking comparison is invalid.")
 		return false
 	print("VEHICLE_ENGINE_BRAKING_PASS fifth_drag=%.1fNm fifth_force=%.1fN third_force=%.1fN" % [
 		fifth_gear_drag_nm, fifth_gear_braking_force, third_gear_braking_force
@@ -320,13 +324,14 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: clutch assistance disconnected the engine without a brake input.")
 		return false
 
+	var driven_wheel_test_indices: Array[int] = [0, 1]
 	var airborne_wheels: Array = []
 	for angular_speed in [12.0, 8.0]:
 		var airborne_wheel = WHEEL_STATE_SCRIPT.new()
 		airborne_wheel.is_grounded = false
 		airborne_wheel.angular_velocity = angular_speed
 		airborne_wheels.append(airborne_wheel)
-	var airborne_driveline_speed := VehiclePhysics.average_driven_wheel_speeds(airborne_wheels, [0, 1])
+	var airborne_driveline_speed := VehiclePhysics.average_driven_wheel_speeds(airborne_wheels, driven_wheel_test_indices)
 	if absf(airborne_driveline_speed.x - 10.0) > 0.001 or absf(airborne_driveline_speed.y - 10.0) > 0.001:
 		push_error("Vehicle test failed: airborne driven-wheel spin was excluded from engine coupling or gear safety.")
 		return false
@@ -338,9 +343,18 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	negative_wheel.angular_velocity = -8.0
 	counter_rotating_wheels.append(positive_wheel)
 	counter_rotating_wheels.append(negative_wheel)
-	var signed_driveline_speed := VehiclePhysics.average_driven_wheel_speeds(counter_rotating_wheels, [0, 1])
+	var signed_driveline_speed := VehiclePhysics.average_driven_wheel_speeds(counter_rotating_wheels, driven_wheel_test_indices)
 	if absf(signed_driveline_speed.x - 10.0) > 0.001 or absf(signed_driveline_speed.y - 2.0) > 0.001:
 		push_error("Vehicle test failed: driveline mean speed lost absolute or signed wheel rotation information.")
+		return false
+
+	var reverse_spin_braked := VehiclePhysics.apply_wheel_brake_torque(-10.0, 12.0, 1.0, 0.5, -8.0, 1.0)
+	if absf(reverse_spin_braked - -4.0) > 0.001:
+		push_error("Vehicle test failed: braking did not oppose the post-drive wheel rotation after its direction changed.")
+		return false
+	var wheel_braked_to_stop := VehiclePhysics.apply_wheel_brake_torque(-2.0, 12.0, 1.0, 0.5, -1.0, -2.0)
+	if not is_zero_approx(wheel_braked_to_stop):
+		push_error("Vehicle test failed: wheel brake integration crossed through zero instead of stopping the wheel.")
 		return false
 
 	# Oversteer on a right-hand turn brakes the outside front-left wheel.
