@@ -521,8 +521,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 		):
 			push_error("CITY_SHOULDER_AUDIT_FAIL %s must contain three concrete sections." % shoulder_name)
 			failed = true
-	else:
-		print("CITY_SHOULDER_AUDIT_PASS left_right_sections=3 junction_gaps=true")
+	print("CITY_SHOULDER_AUDIT_CHECK left_right_sections=3 junction_gaps=true")
 
 	var cross_street_errors := 0
 	var expected_cross_street_positions := [-44.0, 96.0]
