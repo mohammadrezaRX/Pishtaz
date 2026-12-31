@@ -432,6 +432,20 @@ func _build_roadside_props() -> void:
 	_add_multimesh_batch("RoadsideLampArmBatch", arm_mesh, lamp_metal, arm_transforms)
 	_add_multimesh_batch("RoadsideLampFixtureBatch", fixture_mesh, lamp_glow, fixture_transforms)
 
+	# Keep the lightweight lamp meshes batched for rendering, but give every pole
+	# a small physical collider so the player cannot pass through street furniture.
+	for index in range(lamp_positions.size()):
+		var pole_body := StaticBody3D.new()
+		pole_body.name = "RoadsideLampCollision_%02d" % index
+		pole_body.position = lamp_positions[index] + Vector3(0.0, 3.1, 0.0)
+		add_child(pole_body)
+		var pole_collision := CollisionShape3D.new()
+		var pole_shape := CylinderShape3D.new()
+		pole_shape.radius = 0.075
+		pole_shape.height = 6.2
+		pole_collision.shape = pole_shape
+		pole_body.add_child(pole_collision)
+
 
 func _build_city_assets() -> void:
 	var city_assets := CityAssetBuilder.new()
