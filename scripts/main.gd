@@ -22,6 +22,7 @@ var terrain_generator: TerrainGenerator
 var asphalt_material: StandardMaterial3D
 var concrete_material: StandardMaterial3D
 var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "brake": false, "handbrake": false, "clutch": false, "reverse": false}
+var _touch_control_buttons: Dictionary = {}
 
 var _mobile_mode := false
 var _debug_refresh_accumulator := 0.0
@@ -611,6 +612,7 @@ func _build_hud() -> void:
 	_create_gear_indicator(overlay)
 	_create_gear_shift_button(overlay, "▲", -232.0, -188.0, true)
 	_create_gear_shift_button(overlay, "▼", -184.0, -140.0, false)
+	_layout_touch_controls()
 
 func _on_asphalt_tile_changed(tile_size_m: float) -> void:
 	if is_instance_valid(asphalt_material):
@@ -707,6 +709,8 @@ func _set_debug_panel_visible(visible: bool) -> void:
 
 func _create_touch_button(parent: Control, button_text: String, action: String, anchor_x: float, left_offset: float, right_offset: float) -> void:
 	var button := Button.new()
+	button.name = "TouchControl_" + action
+	_touch_control_buttons[action] = button
 	button.text = button_text
 	button.anchor_left = anchor_x
 	button.anchor_right = anchor_x
@@ -738,6 +742,8 @@ func _create_touch_button(parent: Control, button_text: String, action: String, 
 
 func _create_touch_toggle_button(parent: Control, button_text: String, action: String, anchor_x: float, left_offset: float, right_offset: float) -> void:
 	var button := Button.new()
+	button.name = "TouchControl_" + action
+	_touch_control_buttons[action] = button
 	button.text = button_text
 	button.anchor_left = anchor_x
 	button.anchor_right = anchor_x
@@ -763,8 +769,49 @@ func _set_touch_toggle_state(pressed: bool, action: String) -> void:
 func _set_touch_state(action: String, pressed: bool) -> void:
 	touch_state[action] = pressed
 
+static func get_touch_control_layout(viewport_width: float) -> Dictionary:
+	if viewport_width >= 960.0:
+		return {
+			"left": {"anchor": 0.0, "left": 24.0, "right": 136.0},
+			"right": {"anchor": 0.0, "left": 148.0, "right": 260.0},
+			"handbrake": {"anchor": 0.5, "left": -216.0, "right": -76.0},
+			"reverse": {"anchor": 0.5, "left": -56.0, "right": 56.0},
+			"clutch": {"anchor": 0.5, "left": 76.0, "right": 216.0},
+			"brake": {"anchor": 1.0, "left": -260.0, "right": -136.0},
+			"gas": {"anchor": 1.0, "left": -124.0, "right": -12.0}
+		}
+	var button_width := clampf((viewport_width - 72.0) / 7.0, 60.0, 90.0)
+	var gap := 8.0
+	var center_width := button_width * 3.0 + gap * 2.0
+	var center_start := -center_width * 0.5
+	return {
+		"left": {"anchor": 0.0, "left": 12.0, "right": 12.0 + button_width},
+		"right": {"anchor": 0.0, "left": 12.0 + button_width + gap, "right": 12.0 + button_width * 2.0 + gap},
+		"handbrake": {"anchor": 0.5, "left": center_start, "right": center_start + button_width},
+		"reverse": {"anchor": 0.5, "left": center_start + button_width + gap, "right": center_start + button_width * 2.0 + gap},
+		"clutch": {"anchor": 0.5, "left": center_start + button_width * 2.0 + gap * 2.0, "right": center_start + center_width},
+		"brake": {"anchor": 1.0, "left": -12.0 - button_width * 2.0 - gap, "right": -12.0 - button_width - gap},
+		"gas": {"anchor": 1.0, "left": -12.0 - button_width, "right": -12.0}
+	}
+
+
 func _layout_touch_controls() -> void:
-	pass
+	if _touch_control_buttons.is_empty():
+		return
+	var viewport_width := get_viewport_rect().size.x
+	var layouts := get_touch_control_layout(viewport_width)
+	for action in layouts:
+		var button := _touch_control_buttons.get(action) as Button
+		if button == null:
+			continue
+		var layout: Dictionary = layouts[action]
+		var anchor := float(layout["anchor"])
+		button.anchor_left = anchor
+		button.anchor_right = anchor
+		button.offset_left = float(layout["left"])
+		button.offset_right = float(layout["right"])
+		button.offset_top = -130.0
+		button.offset_bottom = -18.0
 
 func _add_multimesh_batch(batch_name: String, mesh: Mesh, material: Material, transforms: Array[Transform3D]) -> MultiMeshInstance3D:
 	if transforms.is_empty():
