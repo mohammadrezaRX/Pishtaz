@@ -83,7 +83,6 @@ $modelIds = @(
     'rock_moss_set_01',
     'boulder_01',
     'modular_urban_apartments_facade',
-    'modular_factory_facade',
     'modular_factory_facade'
 )
 $apiHeaders = @{ 'User-Agent' = 'PISHTAZ-GameAssetImporter/1.0 (Godot 4.8 game project)' }
