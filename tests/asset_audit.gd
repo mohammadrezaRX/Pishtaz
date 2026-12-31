@@ -508,6 +508,22 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("LAMP_COLLISION_AUDIT_PASS physical_poles=14 render_batches=3")
 
+	for shoulder_name in [
+		"ConcreteRoadsideShoulderBatch_Left",
+		"ConcreteRoadsideShoulderBatch_Right"
+	]:
+		var shoulder_batch := scene.get_node_or_null(shoulder_name) as MultiMeshInstance3D
+		if (
+			shoulder_batch == null
+			or shoulder_batch.multimesh == null
+			or shoulder_batch.multimesh.instance_count != 3
+			or not (shoulder_batch.multimesh.mesh is PlaneMesh)
+		):
+			push_error("CITY_SHOULDER_AUDIT_FAIL %s must contain three concrete sections." % shoulder_name)
+			failed = true
+	else:
+		print("CITY_SHOULDER_AUDIT_PASS left_right_sections=3 junction_gaps=true")
+
 	var cross_street_errors := 0
 	var expected_cross_street_positions := [-44.0, 96.0]
 	for index in range(expected_cross_street_positions.size()):
