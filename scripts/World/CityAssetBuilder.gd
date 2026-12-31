@@ -257,8 +257,39 @@ func _build_factory_block() -> void:
 	_add_building_shell_collision(building, 24.0, 12.0, 6.0)
 
 
+func _add_approximate_static_collision(model_root: Node3D) -> int:
+	# Solid rock meshes receive convex physics proxies. Foliage remains non-solid.
+	var collision_body := StaticBody3D.new()
+	collision_body.name = "ApproximateStaticCollision"
+	model_root.add_child(collision_body)
+	var shape_count := 0
+	for node in model_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var shape := mesh_instance.mesh.create_convex_shape(true, false)
+		if shape == null:
+			continue
+		var relative_transform := mesh_instance.transform
+		var parent := mesh_instance.get_parent()
+		while parent != null and parent != model_root:
+			if parent is Node3D:
+				relative_transform = (parent as Node3D).transform * relative_transform
+			parent = parent.get_parent()
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		collision.transform = relative_transform
+		collision_body.add_child(collision)
+		shape_count += 1
+	if shape_count == 0:
+		collision_body.queue_free()
+		push_warning("CITY_ROCK_COLLISION_SKIP no convex mesh shapes could be generated for %s." % model_root.name)
+	return shape_count
+
+
 func _place_model(asset_name: String, x: float, z: float, scale_value: float,
-		yaw: float = 0.0, far_distance: float = 150.0, cast_shadows: bool = false) -> Node3D:
+		yaw: float = 0.0, far_distance: float = 150.0, cast_shadows: bool = false,
+		solid_collision: bool = false) -> Node3D:
 	var path := MODEL_ROOT + asset_name + "/" + asset_name + "_1k.gltf"
 	var instance := _load_model_root(path, false)
 	if instance == null:
@@ -278,6 +309,10 @@ func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 			if cast_shadows and not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		)
 	add_child(instance)
+	if solid_collision:
+		var collision_shapes := _add_approximate_static_collision(instance)
+		if collision_shapes == 0:
+			push_error("CITY_ROCK_COLLISION_FAIL solid asset has no collision shapes: " + asset_name)
 	_placed_model_count += 1
 	return instance
 
@@ -307,8 +342,8 @@ func _build_vegetation() -> void:
 
 
 func _build_rocks() -> void:
-	_place_model("rock_moss_set_01", -122.0, -92.0, 0.9, 0.6, 190.0, true)
-	_place_model("boulder_01", 112.0, 144.0, 0.72, 1.8, 190.0, true)
+	_place_model("rock_moss_set_01", -122.0, -92.0, 0.9, 0.6, 190.0, true, true)
+	_place_model("boulder_01", 112.0, 144.0, 0.72, 1.8, 190.0, true, true)
 
 
 func _make_roof_material() -> StandardMaterial3D:
