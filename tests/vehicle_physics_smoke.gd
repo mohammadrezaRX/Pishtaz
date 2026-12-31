@@ -9,6 +9,7 @@ const TCS_SCRIPT = preload("res://scripts/Vehicle/Physics/TractionControl.gd")
 const CLUTCH_SCRIPT = preload("res://scripts/Vehicle/Physics/Clutch.gd")
 const ENGINE_SCRIPT = preload("res://scripts/Vehicle/Physics/Engine.gd")
 const TRANSMISSION_SCRIPT = preload("res://scripts/Vehicle/Physics/Transmission.gd")
+const WHEEL_STATE_SCRIPT = preload("res://scripts/Vehicle/Physics/WheelState.gd")
 const STABILITY_SCRIPT = preload("res://scripts/Vehicle/Physics/StabilityControl.gd")
 const STEERING_SCRIPT = preload("res://scripts/Vehicle/Physics/Steering.gd")
 const PARS_TU5_CONFIG = preload("res://scripts/Vehicle/Configs/peugeot_pars_tu5_be4.tres")
@@ -317,6 +318,29 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		return false
 	if VehiclePhysics.should_apply_idle_clutch_assist(0.0, 0.0, 0.0, 0.0, config):
 		push_error("Vehicle test failed: clutch assistance disconnected the engine without a brake input.")
+		return false
+
+	var airborne_wheels: Array = []
+	for angular_speed in [12.0, 8.0]:
+		var airborne_wheel = WHEEL_STATE_SCRIPT.new()
+		airborne_wheel.is_grounded = false
+		airborne_wheel.angular_velocity = angular_speed
+		airborne_wheels.append(airborne_wheel)
+	var airborne_driveline_speed := VehiclePhysics.average_driven_wheel_speeds(airborne_wheels, [0, 1])
+	if absf(airborne_driveline_speed.x - 10.0) > 0.001 or absf(airborne_driveline_speed.y - 10.0) > 0.001:
+		push_error("Vehicle test failed: airborne driven-wheel spin was excluded from engine coupling or gear safety.")
+		return false
+
+	var counter_rotating_wheels: Array = []
+	var positive_wheel = WHEEL_STATE_SCRIPT.new()
+	positive_wheel.angular_velocity = 12.0
+	var negative_wheel = WHEEL_STATE_SCRIPT.new()
+	negative_wheel.angular_velocity = -8.0
+	counter_rotating_wheels.append(positive_wheel)
+	counter_rotating_wheels.append(negative_wheel)
+	var signed_driveline_speed := VehiclePhysics.average_driven_wheel_speeds(counter_rotating_wheels, [0, 1])
+	if absf(signed_driveline_speed.x - 10.0) > 0.001 or absf(signed_driveline_speed.y - 2.0) > 0.001:
+		push_error("Vehicle test failed: driveline mean speed lost absolute or signed wheel rotation information.")
 		return false
 
 	# Oversteer on a right-hand turn brakes the outside front-left wheel.
