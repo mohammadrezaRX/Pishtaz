@@ -248,22 +248,48 @@ func _audit_procedural_vehicle_geometry() -> void:
 			push_error("CITY_MODEL_AUDIT_FAIL missing imported city models: " + ", ".join(missing_models))
 			failed = true
 
-		if tree_count != 26 or shrub_count != 18 or weed_count != 20 or vegetation_batch_count < 15 or vegetation_batch_count > 18:
-			push_error("CITY_VEGETATION_AUDIT_FAIL trees=%d shrubs=%d weeds=%d batches=%d" % [
-				tree_count, shrub_count, weed_count, vegetation_batch_count
+		var tree_variant_counts: Dictionary = city_data.get("tree_variant_instance_counts", {})
+		var variant_total := 0
+		var invalid_tree_variant_counts := false
+		for variant_name in ["a", "b", "c", "d"]:
+			var variant_count := int(tree_variant_counts.get(variant_name, 0))
+			variant_total += variant_count
+			if variant_count < 6 or variant_count > 7:
+				invalid_tree_variant_counts = true
+		if (
+			tree_count != 26
+			or variant_total != tree_count
+			or invalid_tree_variant_counts
+			or shrub_count != 18
+			or weed_count != 20
+			or vegetation_batch_count < 15
+			or vegetation_batch_count > 18
+		):
+			push_error("CITY_VEGETATION_AUDIT_FAIL trees=%d variants=%s shrubs=%d weeds=%d batches=%d" % [
+				tree_count, str(tree_variant_counts), shrub_count, weed_count, vegetation_batch_count
 			])
 			failed = true
 		else:
-			print("CITY_VEGETATION_AUDIT_PASS one_tree_asset=26_instances shrub=18 ground_plants=20 batches=%d" % vegetation_batch_count)
+			print("CITY_VEGETATION_AUDIT_PASS one_variant_per_tree=true trees=%d variants=%s shrubs=18 ground_plants=20 batches=%d" % [
+				tree_count, str(tree_variant_counts), vegetation_batch_count
+			])
 
 		var tree_collisions := city_assets.get_node_or_null("CityTreeTrunkCollisions") as StaticBody3D
-		if tree_collisions == null or tree_collisions.get_child_count() != tree_count:
-			push_error("CITY_TREE_COLLISION_AUDIT_FAIL expected one trunk proxy per tree; expected=%d actual=%d" % [
-				tree_count, tree_collisions.get_child_count() if tree_collisions != null else -1
+		var tree_collision_errors := 0
+		if tree_collisions != null:
+			for collision_node in tree_collisions.get_children():
+				var collision := collision_node as CollisionShape3D
+				var capsule := collision.shape as CapsuleShape3D if collision != null else null
+				if capsule == null or capsule.height < 2.5 or capsule.height > 5.2 or capsule.radius < 0.4 or capsule.radius > 0.75:
+					tree_collision_errors += 1
+		if tree_collisions == null or tree_collisions.get_child_count() != tree_count or tree_collision_errors > 0:
+			push_error("CITY_TREE_COLLISION_AUDIT_FAIL expected=%d actual=%d invalid_shapes=%d" % [
+				tree_count, tree_collisions.get_child_count() if tree_collisions != null else -1,
+				tree_collision_errors
 			])
 			failed = true
 		else:
-			print("CITY_TREE_COLLISION_AUDIT_PASS trunk_proxies=%d" % tree_count)
+			print("CITY_TREE_COLLISION_AUDIT_PASS trunk_proxies=%d dimensions_match_variants=true" % tree_count)
 
 		if rock_count != 4:
 			push_error("CITY_ROCK_AUDIT_FAIL expected four distant rock props, got %d." % rock_count)
