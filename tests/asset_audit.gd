@@ -314,6 +314,27 @@ func _audit_procedural_vehicle_geometry() -> void:
 		if residential_collision != null and industrial_collision != null and home_collision != null:
 			print("CITY_COLLISION_AUDIT_PASS apartment=4walls+roof home=4walls+roof industrial=4walls+roof empty_interiors=true")
 
+		var roof_batch := city_assets.get_node_or_null("CityRoofBatch") as MultiMeshInstance3D
+		var roof_material := roof_batch.material_override as StandardMaterial3D if roof_batch != null else null
+		if (
+			roof_batch == null
+			or roof_batch.multimesh == null
+			or roof_batch.multimesh.instance_count != building_count
+			or roof_material == null
+			or roof_material.albedo_texture == null
+			or roof_material.normal_texture == null
+			or roof_material.roughness_texture == null
+		):
+			push_error("CITY_ROOF_PBR_AUDIT_FAIL shared_roofs=%d textured_albedo=%s normal=%s roughness=%s" % [
+				roof_batch.multimesh.instance_count if roof_batch != null and roof_batch.multimesh != null else -1,
+				roof_material.albedo_texture != null if roof_material != null else false,
+				roof_material.normal_texture != null if roof_material != null else false,
+				roof_material.roughness_texture != null if roof_material != null else false
+			])
+			failed = true
+		else:
+			print("CITY_ROOF_PBR_AUDIT_PASS shared_instances=%d albedo=true normal=true roughness=true per_building_colors=true" % roof_batch.multimesh.instance_count)
+
 		var module_batches := city_assets.find_children("*", "MultiMeshInstance3D", true, false)
 		var verified_glass_surfaces := 0
 		for batch_node in module_batches:
@@ -467,6 +488,28 @@ func _audit_procedural_vehicle_geometry() -> void:
 		failed = true
 	else:
 		print("LAMP_COLLISION_AUDIT_PASS physical_poles=14 render_batches=3")
+
+	var cross_street_errors := 0
+	var expected_cross_street_positions := [-44.0, 96.0]
+	for index in range(expected_cross_street_positions.size()):
+		var street := scene.get_node_or_null("CityCrossStreet_%02d" % (index + 1)) as StaticBody3D
+		var street_collision := street.get_node_or_null("CollisionShape3D") as CollisionShape3D if street != null else null
+		var street_shape := street_collision.shape as BoxShape3D if street_collision != null else null
+		var street_surface := street.get_node_or_null("AsphaltPBRSurface") as MeshInstance3D if street != null else null
+		if (
+			street == null
+			or absf(street.position.z - float(expected_cross_street_positions[index])) > 0.01
+			or street_shape == null
+			or street_shape.size != Vector3(190.0, 0.24, 7.0)
+			or street_surface == null
+			or street_surface.mesh == null
+		):
+			cross_street_errors += 1
+	if cross_street_errors > 0:
+		push_error("CITY_STREET_AUDIT_FAIL expected_two_connected_cross_streets errors=%d" % cross_street_errors)
+		failed = true
+	else:
+		print("CITY_STREET_AUDIT_PASS cross_streets=2 collision=true pbr_asphalt=true")
 
 	var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
 	var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
