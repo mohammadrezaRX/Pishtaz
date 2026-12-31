@@ -7,7 +7,7 @@ const MAX_LOADING_PROGRESS := 100.0
 const SPLASH_FALLBACK_PATH := "res://Assets/Splash/file_0000000024a8924696a8c1d9bb1b0c10.png"
 
 var splash_image_path: String = SPLASH_FALLBACK_PATH
-var initial_progress: float = MAX_LOADING_PROGRESS
+var initial_progress: float = 70.0
 var _composition: Control
 var _progress_bar: ProgressBar
 var _exit_started := false
