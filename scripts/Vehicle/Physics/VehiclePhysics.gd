@@ -430,7 +430,7 @@ func _emit_transmission_shift_if_changed(previous_sequence: int) -> void:
 
 func shift_up() -> bool:
 	var previous_sequence := _transmission.shift_sequence
-	var shifted := _transmission.shift_up(config, _clutch.engagement)
+	var shifted := _transmission.shift_up(config, _clutch.engagement, _average_driven_wheel_angular_speed)
 	_emit_transmission_shift_if_changed(previous_sequence)
 	return shifted
 
