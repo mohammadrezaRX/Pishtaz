@@ -291,6 +291,16 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: a pressed clutch pedal did not disengage the clutch while coasting.")
 		return false
 
+	if not VehiclePhysics.should_apply_idle_clutch_assist(0.10, 1.0, 0.0, 0.0, config):
+		push_error("Vehicle test failed: brake-held near-stop clutch assistance was not available.")
+		return false
+	if VehiclePhysics.should_apply_idle_clutch_assist(0.50, 1.0, 0.0, 0.0, config):
+		push_error("Vehicle test failed: clutch assistance disconnected the engine while the vehicle was still rolling.")
+		return false
+	if VehiclePhysics.should_apply_idle_clutch_assist(0.0, 0.0, 0.0, 0.0, config):
+		push_error("Vehicle test failed: clutch assistance disconnected the engine without a brake input.")
+		return false
+
 	# Oversteer on a right-hand turn brakes the outside front-left wheel.
 	var oversteer_brakes: Array[float] = stability.get_selective_brake_torques(-0.5, -1.0, 0.35, 0.0, config, 4)
 	if oversteer_brakes[0] <= 0.0 or oversteer_brakes[1] > 0.0 or oversteer_brakes[2] > 0.0 or oversteer_brakes[3] > 0.0:
