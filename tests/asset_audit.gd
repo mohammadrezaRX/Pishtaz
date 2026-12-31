@@ -119,7 +119,15 @@ func _audit_procedural_vehicle_geometry() -> void:
 			push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL lightweight mobile terrain shader could not be loaded.")
 			failed = true
 		else:
-			print("MOBILE_TERRAIN_SHADER_AUDIT_PASS four_albedo_layers=true no_normal_roughness_ao_fetches=true")
+			var mobile_shader_source := mobile_terrain_shader.source_code
+			if not mobile_shader_source.contains("uv * 0.23") or not mobile_shader_source.contains("uv * 0.37"):
+				push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL blend masks must use the same low-frequency samples as desktop.")
+				failed = true
+			elif mobile_shader_source.contains("grass_normal") or mobile_shader_source.contains("grass_roughness") or mobile_shader_source.contains("grass_ao"):
+				push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL mobile shader unexpectedly includes desktop-only PBR map sampling.")
+				failed = true
+			else:
+				print("MOBILE_TERRAIN_SHADER_AUDIT_PASS desktop_mask_parity=true four_albedo_layers=true desktop_pbr_fetches_omitted=true")
 
 		var terrain_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
 		var terrain_material: ShaderMaterial = null
@@ -334,6 +342,18 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("SCENE_BATCH_AUDIT_PASS lamp_fixtures=rectangular")
 
+	var lamp_collision_count := 0
+	for index in range(14):
+		var lamp_body := scene.get_node_or_null("RoadsideLampCollision_%02d" % index) as StaticBody3D
+		var lamp_shape := lamp_body.get_node_or_null("CollisionShape3D") as CollisionShape3D if lamp_body != null else null
+		if lamp_shape != null and lamp_shape.shape is CylinderShape3D:
+			lamp_collision_count += 1
+	if lamp_collision_count != 14:
+		push_error("LAMP_COLLISION_AUDIT_FAIL expected 14 pole colliders, got %d." % lamp_collision_count)
+		failed = true
+	else:
+		print("LAMP_COLLISION_AUDIT_PASS physical_poles=14 render_batches=3")
+
 	var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
 	var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
 	if residential_collision == null or residential_collision.get_child_count() != 4:
@@ -344,6 +364,16 @@ func _audit_procedural_vehicle_geometry() -> void:
 		failed = true
 	if residential_collision != null and industrial_collision != null:
 		print("CITY_COLLISION_AUDIT_PASS residential_shell=true industrial_shell=true")
+
+	for rock_name in ["rock_moss_set_01", "boulder_01"]:
+		var rock_root := city_assets.get_node_or_null(rock_name) as Node3D if city_assets != null else null
+		var rock_collision := rock_root.get_node_or_null("ApproximateStaticCollision") as StaticBody3D if rock_root != null else null
+		var rock_shapes := rock_collision.find_children("*", "CollisionShape3D", true, false) if rock_collision != null else []
+		if rock_shapes.is_empty():
+			push_error("CITY_ROCK_COLLISION_AUDIT_FAIL %s has no solid mesh collision." % rock_name)
+			failed = true
+		else:
+			print("CITY_ROCK_COLLISION_AUDIT_PASS %s convex_shapes=%d" % [rock_name, rock_shapes.size()])
 
 	var camera := scene.get_node_or_null("ChaseCamera") as PishtazChaseCamera
 	if camera == null or camera.base_distance < 8.0 or camera.look_ahead_distance < 1.0 or camera.speed_fov_gain < 4.0:
