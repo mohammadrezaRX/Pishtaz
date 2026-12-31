@@ -533,8 +533,24 @@ func _build_vegetation() -> void:
 		var east_z := z + 6.5
 		if absf(east_z + 44.0) > 8.0 and absf(east_z - 96.0) > 8.0:
 			weed_points.append(Vector2(18.5, east_z))
-	var weed_transforms := _make_vegetation_transforms(weed_points, 82033, 3.0, 4.0)
+	var weed_transforms := _make_grass_strip_transforms(weed_points, 82033, 2.5, 2.9)
 	_weed_instance_count = _add_vegetation_asset_batches("weed_plant_02", WEED_ASSET, weed_transforms)
+
+
+func _make_grass_strip_transforms(points: Array[Vector2], seed_value: int,
+		minimum_scale: float, maximum_scale: float) -> Array[Transform3D]:
+	var transforms: Array[Transform3D] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for point in points:
+		var scale_value := rng.randf_range(minimum_scale, maximum_scale)
+		# The five tufts form a local +X strip. Face it away from the avenue so
+		# the expanded grass clump stays on the verge rather than over asphalt.
+		var yaw := PI if point.x < 0.0 else 0.0
+		var origin := Vector3(point.x, _terrain.height_at(point.x, point.y), point.y)
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_value)
+		transforms.append(Transform3D(basis, origin))
+	return transforms
 
 
 func _make_vegetation_transforms(points: Array[Vector2], seed_value: int,
