@@ -368,7 +368,19 @@ func _build_road() -> void:
 	surface.material_override = asphalt_material
 	road.add_child(surface)
 	for side in [-1.0, 1.0]:
-		_add_static_box("ConcreteRoadCurb", Vector3(0.42, 0.48, ROAD_LENGTH), Vector3(side * 11.0, 0.26, 0.0), concrete_material)
+		# Leave ten-metre openings where the two town streets meet the avenue.
+		var curb_segments := [
+			Vector2(-119.5, 141.0),
+			Vector2(26.0, 130.0),
+			Vector2(145.5, 89.0)
+		]
+		for segment in curb_segments:
+			_add_static_box(
+				"ConcreteRoadCurb",
+				Vector3(0.42, 0.48, segment.y),
+				Vector3(side * 11.0, 0.26, segment.x),
+				concrete_material
+			)
 		var shoulder := MeshInstance3D.new()
 		shoulder.name = "ConcreteRoadsideShoulder"
 		var shoulder_plane := PlaneMesh.new()
@@ -394,22 +406,27 @@ func _build_city_streets() -> void:
 		physics.friction = 1.0
 		street.physics_material_override = physics
 
-		var collision := CollisionShape3D.new()
-		collision.name = "CollisionShape3D"
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(190.0, 0.24, 7.0)
-		collision.shape = shape
-		street.add_child(collision)
+		# The main avenue already owns the central eleven-metre span. Build
+		# matching west/east halves so intersections share one surface and collider.
+		for side in [-1.0, 1.0]:
+			var segment_center_x := side * 53.0
+			var collision := CollisionShape3D.new()
+			collision.name = "CollisionShape3D_West" if side < 0.0 else "CollisionShape3D_East"
+			var shape := BoxShape3D.new()
+			shape.size = Vector3(84.0, 0.24, 7.0)
+			collision.shape = shape
+			collision.position.x = segment_center_x
+			street.add_child(collision)
 
-		var surface := MeshInstance3D.new()
-		surface.name = "AsphaltPBRSurface"
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(190.0, 7.0)
-		surface.mesh = plane
-		surface.position.y = 0.125
-		surface.material_override = street_material
-		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		street.add_child(surface)
+			var surface := MeshInstance3D.new()
+			surface.name = "AsphaltPBRSurface_West" if side < 0.0 else "AsphaltPBRSurface_East"
+			var plane := PlaneMesh.new()
+			plane.size = Vector2(84.0, 7.0)
+			surface.mesh = plane
+			surface.position = Vector3(segment_center_x, 0.125, 0.0)
+			surface.material_override = street_material
+			surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			street.add_child(surface)
 		add_child(street)
 
 
