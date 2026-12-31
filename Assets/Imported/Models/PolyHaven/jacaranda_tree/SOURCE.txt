@@ -1,4 +1,0 @@
-Asset: jacaranda_tree
-Source: https://polyhaven.com/a/jacaranda_tree
-License: CC0 1.0 Universal
-Format: glTF/GLB, 1K delivery where available
