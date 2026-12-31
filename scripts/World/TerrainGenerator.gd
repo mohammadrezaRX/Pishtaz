@@ -6,6 +6,7 @@ const CHUNK_SIZE := 128.0
 const GRID_RESOLUTION := 65
 const COLLISION_GRID_RESOLUTION := int(CHUNK_SIZE) + 1
 const CHUNK_COUNT := 4
+const TOWN_PAD_FADE_WIDTH := 30.0
 
 var _broad_noise := FastNoiseLite.new()
 var _detail_noise := FastNoiseLite.new()
@@ -16,7 +17,7 @@ var _pad_heights: Array[float] = []
 # A broad, level town footprint keeps every modular building upright while
 # the terrain outside it rises into the surrounding hills.
 var _flatten_pads: Array[Vector3] = [
-	Vector3(0.0, 0.0, 182.0)
+	Vector3(0.0, 0.0, 205.0)
 ]
 
 func set_texture_scale(tile_size_m: float) -> void:
@@ -66,7 +67,7 @@ func height_at(world_x: float, world_z: float) -> float:
 		var offset := Vector2(world_x - pad.x, world_z - pad.y)
 		if offset.length_squared() >= pad.z * pad.z:
 			continue
-		var fade := _smoothstep(pad.z - 7.0, pad.z, offset.length())
+		var fade := _smoothstep(pad.z - TOWN_PAD_FADE_WIDTH, pad.z, offset.length())
 		height = lerpf(_pad_heights[index], height, fade)
 	return height
 
