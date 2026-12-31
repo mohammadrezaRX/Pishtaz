@@ -179,15 +179,15 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		representative_engine_drag * config.gear_ratios[0]
 		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
 	)
-	var fifth_gear_braking_force := (
+	var representative_fifth_gear_braking_force := (
 		representative_engine_drag * config.gear_ratios[4]
 		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
 	)
-	if five_degree_grade_force <= 0.0 or first_gear_braking_force <= fifth_gear_braking_force * 4.0:
+	if five_degree_grade_force <= 0.0 or first_gear_braking_force <= representative_fifth_gear_braking_force * 4.0:
 		push_error("Vehicle test failed: incline gravity or gear-dependent engine braking comparison is invalid.")
 		return false
 	print("VEHICLE_ENGINE_BRAKING_PASS fifth_drag=%.1fNm fifth_force=%.1fN third_force=%.1fN" % [
-		fifth_gear_drag_nm, fifth_gear_braking_force, third_gear_braking_force
+		fifth_gear_drag_nm, representative_fifth_gear_braking_force, third_gear_braking_force
 	])
 
 	var left_bump := config.get_wheel_geometry_effects(0, 0.12)
