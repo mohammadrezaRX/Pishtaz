@@ -506,7 +506,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 
 	var lamp_collision_count := 0
 	for index in range(14):
-		var lamp_body := scene.get_node_or_null("RoadsideLampCollision_%02d" % index) as StaticBody3D
+		var lamp_body := scene.find_child("RoadsideLampCollision_%02d" % index, true, false) as StaticBody3D
 		var lamp_shape := lamp_body.get_node_or_null("CollisionShape3D") as CollisionShape3D if lamp_body != null else null
 		if lamp_shape != null and lamp_shape.shape is CylinderShape3D:
 			lamp_collision_count += 1
