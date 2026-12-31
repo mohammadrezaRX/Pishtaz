@@ -119,7 +119,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 			push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL lightweight mobile terrain shader could not be loaded.")
 			failed = true
 		else:
-			var mobile_shader_source: String = mobile_terrain_shader.source_code
+			var mobile_shader_source: String = mobile_terrain_shader.code
 			if not mobile_shader_source.contains("uv * 0.23") or not mobile_shader_source.contains("uv * 0.37"):
 				push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL blend masks must use the same low-frequency samples as desktop.")
 				failed = true
