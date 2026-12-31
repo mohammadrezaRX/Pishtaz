@@ -98,16 +98,18 @@ func _release_source_kits() -> void:
 	_factory_source = null
 
 
-func _load_model_root(path: String) -> Node3D:
+func _load_model_root(path: String, required: bool = true) -> Node3D:
 	if not ResourceLoader.exists(path):
-		push_error("Missing required city asset: " + path)
+		if required:
+			push_error("Missing required city asset: " + path)
 		return null
 	var packed := load(path) as PackedScene
 	if packed == null:
-		push_error("Could not import city glTF as PackedScene: " + path)
+		if required:
+			push_error("Could not import city glTF as PackedScene: " + path)
 		return null
 	var instance := packed.instantiate() as Node3D
-	if instance == null:
+	if instance == null and required:
 		push_error("City glTF root must be Node3D: " + path)
 	return instance
 
