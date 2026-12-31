@@ -63,6 +63,7 @@ func _initialize_gameplay() -> void:
 	await _build_ground()
 	_set_loading_progress(86.0)
 	_build_road()
+	_build_city_streets()
 	_build_road_markings()
 	await get_tree().process_frame
 	await _build_city_assets()
@@ -376,6 +377,41 @@ func _build_road() -> void:
 		shoulder.position = Vector3(side * 12.75, 0.006, 0.0)
 		shoulder.material_override = concrete_material
 		add_child(shoulder)
+
+func _build_city_streets() -> void:
+	# Two short cross streets connect the residential rows to the main avenue.
+	# They occupy the gaps between alternating house rows and reuse asphalt PBR.
+	var street_material := asphalt_material.duplicate() as StandardMaterial3D
+	street_material.uv1_scale = Vector3(10.0, 0.37, 1.0)
+	var street_positions := [-44.0, 96.0]
+	for index in range(street_positions.size()):
+		var z := float(street_positions[index])
+		var street := StaticBody3D.new()
+		street.name = "CityCrossStreet_%02d" % (index + 1)
+		street.position = Vector3(0.0, 0.0, z)
+		street.set_meta("surface_friction", 1.08)
+		var physics := PhysicsMaterial.new()
+		physics.friction = 1.0
+		street.physics_material_override = physics
+
+		var collision := CollisionShape3D.new()
+		collision.name = "CollisionShape3D"
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(190.0, 0.24, 7.0)
+		collision.shape = shape
+		street.add_child(collision)
+
+		var surface := MeshInstance3D.new()
+		surface.name = "AsphaltPBRSurface"
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(190.0, 7.0)
+		surface.mesh = plane
+		surface.position.y = 0.125
+		surface.material_override = street_material
+		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		street.add_child(surface)
+		add_child(street)
+
 
 func _build_road_markings() -> void:
 	var line := _make_material(Color(0.88, 0.89, 0.84), 0.85)
