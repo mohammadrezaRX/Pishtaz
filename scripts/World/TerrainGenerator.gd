@@ -116,7 +116,7 @@ func _configure_noise() -> void:
 	_ridge_noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_ridge_noise.fractal_octaves = 3
 
-	# Cache the two flattened-pad elevations once; recomputing these noise samples
+	# Cache the flattened-pad elevation once; recomputing this noise sample
 	# for every terrain vertex was multiplying startup work by five per vertex.
 	_pad_heights.clear()
 	for pad in _flatten_pads:
