@@ -32,6 +32,7 @@ var _module_batch_count := 0
 var _module_instance_count := 0
 var _reflective_glass_surface_count := 0
 var _tree_instance_count := 0
+var _tree_variant_instance_counts: Dictionary = {"a": 0, "b": 0, "c": 0, "d": 0}
 var _shrub_instance_count := 0
 var _weed_instance_count := 0
 var _vegetation_batch_count := 0
@@ -488,8 +489,9 @@ func _build_vegetation() -> void:
 	for side in [-1.0, 1.0]:
 		for z in [-118.0, -48.0, 36.0, 108.0]:
 			tree_points.append(Vector2(side * 105.0, z))
-	var tree_transforms := _make_vegetation_transforms(tree_points, 82031, 0.82, 1.12)
-	_tree_instance_count = _add_vegetation_asset_batches("pachira_aquatica_01", TREE_ASSET, tree_transforms)
+	var tree_placements := _make_vegetation_transforms(tree_points, 82031, 0.94, 1.06)
+	var tree_transforms := _add_pachira_tree_variant_batches(tree_placements)
+	_tree_instance_count = tree_transforms.size()
 	_add_tree_trunk_collisions(tree_transforms)
 
 	var shrub_points: Array[Vector2] = [
@@ -587,21 +589,119 @@ func _relative_transform_to_root(node: Node3D, model_root: Node3D) -> Transform3
 	return result
 
 
+func _add_pachira_tree_variant_batches(placements: Array[Transform3D]) -> Array[Transform3D]:
+	# The source glTF is a presentation row of four separate Pachira variants.
+	# Select exactly one variant per location instead of rendering all four at
+	# every location. Normalize each pair to its own trunk origin before batching.
+	var final_placements: Array[Transform3D] = []
+	var variant_names := ["a", "b", "c", "d"]
+	var variant_scales := [3.30, 5.20, 3.90, 2.80]
+	var variant_sources: Dictionary = {"a": [], "b": [], "c": [], "d": []}
+	var variant_roots: Dictionary = {}
+	if placements.is_empty() or not ResourceLoader.exists(TREE_ASSET):
+		push_warning("Pachira tree asset is unavailable; skipping tree placement.")
+		return final_placements
+
+	var packed := load(TREE_ASSET) as PackedScene
+	if packed == null:
+		push_warning("Could not load Pachira glTF; skipping tree placement.")
+		return final_placements
+	var asset_root := packed.instantiate() as Node3D
+	if asset_root == null:
+		return final_placements
+
+	var mesh_nodes := asset_root.find_children("*", "MeshInstance3D", true, false)
+	for mesh_node in mesh_nodes:
+		var source := mesh_node as MeshInstance3D
+		if source == null or source.mesh == null:
+			continue
+		var source_name := str(source.name)
+		for variant_name in variant_names:
+			if not source_name.ends_with("_" + variant_name):
+				continue
+			var variant_list: Array = variant_sources[variant_name]
+			variant_list.append(source)
+			variant_sources[variant_name] = variant_list
+			if source_name.contains("_bark_"):
+				variant_roots[variant_name] = _relative_transform_to_root(source, asset_root)
+			break
+
+	for variant_name in variant_names:
+		if not variant_roots.has(variant_name) or (variant_sources[variant_name] as Array).size() < 2:
+			push_error("CITY_TREE_VARIANT_FAIL incomplete Pachira mesh pair: " + variant_name)
+			asset_root.free()
+			return []
+
+	var grouped_placements: Dictionary = {"a": [], "b": [], "c": [], "d": []}
+	for index in range(placements.size()):
+		var variant_index := index % variant_names.size()
+		var variant_name: String = variant_names[variant_index]
+		var source_placement: Transform3D = placements[index]
+		var scale_value := float(variant_scales[variant_index])
+		var final_transform := Transform3D(
+			source_placement.basis.scaled(Vector3.ONE * scale_value),
+			source_placement.origin
+		)
+		final_placements.append(final_transform)
+		var group: Array = grouped_placements[variant_name]
+		group.append(final_transform)
+		grouped_placements[variant_name] = group
+		_tree_variant_instance_counts[variant_name] = int(_tree_variant_instance_counts[variant_name]) + 1
+
+	for variant_name in variant_names:
+		var variant_root: Transform3D = variant_roots[variant_name]
+		var inverse_variant_root := variant_root.affine_inverse()
+		var variant_placements: Array = grouped_placements[variant_name]
+		for mesh_node in variant_sources[variant_name]:
+			var source := mesh_node as MeshInstance3D
+			var relative_transform := inverse_variant_root * _relative_transform_to_root(source, asset_root)
+			var multimesh := MultiMesh.new()
+			multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multimesh.mesh = source.mesh
+			multimesh.instance_count = variant_placements.size()
+			var mesh_bounds := source.mesh.get_aabb()
+			var combined_bounds := AABB()
+			for index in range(variant_placements.size()):
+				var placement: Transform3D = variant_placements[index]
+				var instance_transform := placement * relative_transform
+				multimesh.set_instance_transform(index, instance_transform)
+				var instance_bounds: AABB = instance_transform * mesh_bounds
+				combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
+			multimesh.custom_aabb = combined_bounds.grow(0.7)
+			var batch := MultiMeshInstance3D.new()
+			batch.name = "CityTree_%s_%s" % [variant_name, str(source.name)]
+			batch.multimesh = multimesh
+			batch.cast_shadow = (
+				GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			)
+			add_child(batch)
+			_vegetation_batch_count += 1
+	asset_root.free()
+	return final_placements
+
+
 func _add_tree_trunk_collisions(placements: Array[Transform3D]) -> void:
-	# The visual canopy is instanced; only compact trunk proxies are physical.
+	# One compact trunk proxy per visible tree; the broad canopy stays non-solid.
 	var body := StaticBody3D.new()
 	body.name = "CityTreeTrunkCollisions"
-	for placement in placements:
-		var scale_value := placement.basis.get_scale().y
-		_add_tree_trunk_shape(body, placement.origin, scale_value)
+	var trunk_heights := [0.84, 0.58, 1.02, 1.62]
+	var trunk_radii := [0.15, 0.11, 0.17, 0.20]
+	for index in range(placements.size()):
+		var variant_index := index % 4
+		var scale_value := placements[index].basis.get_scale().y
+		var trunk_height := float(trunk_heights[variant_index]) * scale_value
+		var trunk_radius := float(trunk_radii[variant_index]) * scale_value
+		_add_tree_trunk_shape(body, placements[index].origin, trunk_height, trunk_radius)
 	add_child(body)
 
 
-func _add_tree_trunk_shape(parent: Node3D, base_position: Vector3, scale_value: float) -> void:
+func _add_tree_trunk_shape(parent: Node3D, base_position: Vector3,
+		trunk_height: float, trunk_radius: float) -> void:
 	var collision := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.22 * scale_value
-	capsule.height = 3.2 * scale_value
+	capsule.radius = trunk_radius
+	capsule.height = maxf(trunk_height, trunk_radius * 2.0)
 	collision.shape = capsule
 	collision.position = base_position + Vector3(0.0, capsule.height * 0.5, 0.0)
 	parent.add_child(collision)
@@ -697,6 +797,7 @@ func get_city_audit_data() -> Dictionary:
 		"roof_instance_count": _roof_transforms.size(),
 		"reflective_glass_surface_count": _reflective_glass_surface_count,
 		"tree_instance_count": _tree_instance_count,
+		"tree_variant_instance_counts": _tree_variant_instance_counts.duplicate(),
 		"shrub_instance_count": _shrub_instance_count,
 		"weed_instance_count": _weed_instance_count,
 		"vegetation_batch_count": _vegetation_batch_count,
