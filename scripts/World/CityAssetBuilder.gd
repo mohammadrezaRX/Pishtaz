@@ -138,7 +138,15 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 			if material_copy is StandardMaterial3D:
 				var standard := material_copy as StandardMaterial3D
 				var material_hint := (active_material.resource_name + " " + active_material.resource_path).to_lower()
-				if material_hint.contains("glass"):
+				var is_named_glass := material_hint.contains("glass")
+				# The official glTF kits place glazing as the second primitive on
+				# window/entry meshes. This fallback is stable even when an importer
+				# does not preserve the original material resource name.
+				var is_known_glass_surface := (
+					source_name in ["window_centered_large_01", "window_centered_medium_01", "door_centered_large_01"]
+					and surface == 1
+				)
+				if is_named_glass or is_known_glass_surface:
 					# Opaque reflective glazing hides the unmodelled hollow interior.
 					standard.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 					standard.albedo_color = Color(0.34, 0.46, 0.56, 1.0)
