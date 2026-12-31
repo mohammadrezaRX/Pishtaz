@@ -833,8 +833,8 @@ func get_city_audit_data() -> Dictionary:
 		"reflective_glass_surface_count": _reflective_glass_surface_count,
 		"tree_instance_count": _tree_instance_count,
 		"tree_variant_instance_counts": _tree_variant_instance_counts.duplicate(),
-		"shrub_instance_count": _shrub_instance_count,
-		"weed_instance_count": _weed_instance_count,
+		"shrub_cluster_count": _shrub_instance_count,
+		"grass_strip_count": _weed_instance_count,
 		"vegetation_batch_count": _vegetation_batch_count,
 		"rock_prop_count": _placed_model_count
 	}
