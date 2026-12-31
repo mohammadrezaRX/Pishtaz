@@ -313,8 +313,8 @@ func _run_vehicle_test() -> void:
 	var static_front := float(resting.get("front_normal_load", 0.0))
 	var static_rear := float(resting.get("rear_normal_load", 0.0))
 	var idle_speed_kmh := float(vehicle.call("get_speed_kmh"))
-	if idle_speed_kmh > 0.20 or not bool(resting.get("idle_clutch_assist", false)):
-		push_error("Vehicle test failed: an uncommanded idle creep remains (%.3f km/h)." % idle_speed_kmh)
+	if idle_speed_kmh > 0.20 or bool(resting.get("idle_clutch_assist", false)):
+		push_error("Vehicle test failed: neutral should prevent idle creep without using an in-gear clutch assist (%.3f km/h)." % idle_speed_kmh)
 		quit(1)
 		return
 	for wheel_data in resting.get("wheels", []):
@@ -338,8 +338,11 @@ func _run_vehicle_test() -> void:
 		quit(1)
 		return
 
+	vehicle.call("set_touch_input", 0.0, 0.0, 0.0, 0.0, 1.0)
+	for i in range(40):
+		await physics_frame
 	if not bool(vehicle.call("shift_up")):
-		push_error("Vehicle test failed: manual Peugeot did not engage first gear from neutral.")
+		push_error("Vehicle test failed: manual Peugeot did not engage first gear from neutral with the clutch pedal pressed.")
 		quit(1)
 		return
 	vehicle.call("set_touch_input", 0.0, 0.75, 0.0)
