@@ -108,6 +108,37 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: TU5 torque curve must reproduce 142 Nm at 4000 rpm.")
 		return false
 
+	# Closed throttle must create wheel-coupled negative torque in tall and low gears.
+	var coast_engine := ENGINE_SCRIPT.new()
+	var road_speed_mps := 50.0 / 3.6
+	var road_wheel_omega := road_speed_mps / config.wheel_radius
+	coast_engine.set_gear_ratio(config.gear_ratios[4])
+	coast_engine.update(0.0, road_wheel_omega, 1.0, config, 1.0)
+	var fifth_gear_drag_nm: float = coast_engine.engine_braking_torque_nm
+	var fifth_gear_braking_force := (
+		absf(coast_engine.output_torque) * config.gear_ratios[4]
+		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
+	)
+	if coast_engine.rpm >= config.idle_rpm or coast_engine.output_torque >= -7.0:
+		push_error("Vehicle test failed: fifth-gear overrun did not follow wheel RPM below idle and produce engine braking.")
+		return false
+	coast_engine.set_gear_ratio(config.gear_ratios[2])
+	coast_engine.update(0.0, road_wheel_omega, 1.0, config, 1.0)
+	var third_gear_braking_force := (
+		absf(coast_engine.output_torque) * config.gear_ratios[2]
+		* config.final_drive * config.drivetrain_efficiency / config.wheel_radius
+	)
+	if third_gear_braking_force <= fifth_gear_braking_force * 2.5:
+		push_error("Vehicle test failed: lower gears do not provide substantially stronger engine braking than fifth gear.")
+		return false
+	var stationary_drag := ENGINE_SCRIPT.new()
+	if stationary_drag.evaluate_engine_braking_torque(0.0, config) < config.engine_stall_resistance_torque * 0.95:
+		push_error("Vehicle test failed: below-idle compression resistance is missing.")
+		return false
+	print("VEHICLE_ENGINE_BRAKING_PASS fifth_drag=%.1fNm fifth_force=%.1fN third_force=%.1fN" % [
+		fifth_gear_drag_nm, fifth_gear_braking_force, third_gear_braking_force
+	])
+
 	var left_bump := config.get_wheel_geometry_effects(0, 0.12)
 	var right_bump := config.get_wheel_geometry_effects(1, 0.12)
 	var left_rest := config.get_wheel_geometry_effects(0, 0.0)
@@ -236,11 +267,21 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		push_error("Vehicle test failed: TCS torque modulation is invalid.")
 		return false
 
-	clutch.update(0.0, config, 0.1)
+	clutch.update(0.0, config, 0.1, 1.0, 0.70)
 	var launch: float = clutch.engagement
-	clutch.update(8.0, config, 0.5)
+	clutch.update(8.0, config, 0.5, 1.0, 0.70)
 	if launch <= 0.0 or clutch.engagement <= launch:
-		push_error("Vehicle test failed: clutch engagement progression is invalid.")
+		push_error("Vehicle test failed: launch clutch engagement progression is invalid.")
+		return false
+	var coast_clutch := CLUTCH_SCRIPT.new()
+	coast_clutch.update(1.0, config, 0.20, 1.0, 0.0)
+	if coast_clutch.engagement < 0.99:
+		push_error("Vehicle test failed: closed-throttle coasting did not fully reconnect the clutch.")
+		return false
+	var released_clutch := CLUTCH_SCRIPT.new()
+	released_clutch.update(4.0, config, 0.20, 0.0, 0.0)
+	if released_clutch.engagement > 0.01:
+		push_error("Vehicle test failed: a pressed clutch pedal did not disengage the clutch while coasting.")
 		return false
 
 	# Oversteer on a right-hand turn brakes the outside front-left wheel.
