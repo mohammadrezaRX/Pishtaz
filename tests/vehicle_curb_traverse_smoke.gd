@@ -67,6 +67,12 @@ func _run_curb_traversal_test() -> void:
 		push_error("Vehicle curb test failed: four wheel states are not available.")
 		quit(1)
 		return
+	# The Pars configuration uses a manual gearbox and starts in neutral.
+	# Select first gear explicitly before asking the car to climb the curb.
+	if not bool(vehicle.call("shift_up")):
+		push_error("Vehicle curb test failed: could not select first gear from neutral.")
+		quit(1)
+		return
 
 	vehicle.call("set_touch_input", 0.0, 0.70, 0.0)
 	var saw_front_on_curb := false
