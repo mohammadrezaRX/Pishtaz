@@ -19,4 +19,4 @@ Building modules of the same type are merged into shared MultiMesh batches acros
 
 Vegetation models are instanced by source mesh, not duplicated scene trees. Tree shadows are disabled for mobile-friendly rendering, and only compact trunk collision capsules are retained. The central town sits on a broad level footprint; surrounding noise and macro-hills provide a distant skyline.
 
-These are first-pass layout and asset choices. Actual renderer performance, visual seams, collision, and Android package size still require a separate build and device validation.
+Unused Jacaranda/Quiver tree models and unrelated environment packs remain available in source history but are excluded by the Android export filter; the selected Pachira model is included. These are first-pass layout and asset choices. Actual renderer performance, visual seams, collision, and Android package size still require a separate build and device validation.
