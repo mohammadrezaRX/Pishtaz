@@ -10,8 +10,8 @@ const REMOVED_VEHICLE_MODELS := [
 ]
 
 const EXPECTED_BATCHES := {
-	"RoadEdgeMarkingBatch": 2,
-	"ParkingLaneMarkingBatch": 2,
+	"RoadEdgeMarkingBatch": 6,
+	"ParkingLaneMarkingBatch": 6,
 	"CenterLaneMarkingBatch": 26,
 	"ParkingBayMarkingBatch": 14,
 	"RoadsideLampPoleBatch": 14,
