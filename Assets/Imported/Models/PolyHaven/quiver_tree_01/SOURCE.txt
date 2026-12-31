@@ -1,4 +1,0 @@
-Asset: quiver_tree_01
-Source: https://polyhaven.com/a/quiver_tree_01
-License: CC0 1.0 Universal
-Format: glTF/GLB, 1K delivery where available
