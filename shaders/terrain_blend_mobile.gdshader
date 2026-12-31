@@ -9,10 +9,27 @@ uniform sampler2D rock_albedo : source_color, repeat_enable;
 uniform float texture_scale = 0.075;
 varying vec3 world_position;
 varying vec3 world_normal;
+varying vec4 terrain_weights;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+
+	// Evaluate the low-frequency blend masks once per terrain vertex instead
+	// of sampling them for every mobile fragment. The terrain grid is dense
+	// enough to interpolate these broad masks without visible blockiness.
+	vec2 uv = world_position.xz * texture_scale;
+	float soil_variation = textureLod(soil_albedo, uv * 0.23, 0.0).r;
+	float leaf_variation = textureLod(leaf_mud_albedo, uv * 0.37, 0.0).g;
+	float slope = clamp(1.0 - normalize(world_normal).y, 0.0, 1.0);
+	float rock_weight = smoothstep(0.24, 0.68, slope);
+	float mud_weight = clamp(0.08 + soil_variation * 0.55 + leaf_variation * 0.12, 0.0, 0.62);
+	mud_weight *= 1.0 - rock_weight;
+	float leaf_weight = clamp((leaf_variation - 0.26) * 0.23, 0.0, 0.18);
+	leaf_weight *= 1.0 - rock_weight;
+	float grass_weight = max(0.02, 1.0 - rock_weight - mud_weight - leaf_weight);
+	float weight_sum = max(0.001, grass_weight + mud_weight + leaf_weight + rock_weight);
+	terrain_weights = vec4(grass_weight, mud_weight, leaf_weight, rock_weight) / weight_sum;
 }
 
 void fragment() {
@@ -24,23 +41,12 @@ void fragment() {
 	vec3 leaf_mud_color = texture(leaf_mud_albedo, uv).rgb;
 	vec3 rock_color = texture(rock_albedo, uv).rgb;
 
-	float slope = clamp(1.0 - normalize(world_normal).y, 0.0, 1.0);
-	// Match desktop blend masks: low-frequency color samples drive material
-	// distribution so switching renderer does not change terrain appearance.
-	float soil_variation = texture(soil_albedo, uv * 0.23).r;
-	float leaf_variation = texture(leaf_mud_albedo, uv * 0.37).g;
-	float rock_weight = smoothstep(0.24, 0.68, slope);
-	float mud_weight = clamp(0.08 + soil_variation * 0.55 + leaf_variation * 0.12, 0.0, 0.62);
-	mud_weight *= 1.0 - rock_weight;
-	float leaf_weight = clamp((leaf_variation - 0.26) * 0.23, 0.0, 0.18);
-	leaf_weight *= 1.0 - rock_weight;
-	float grass_weight = max(0.02, 1.0 - rock_weight - mud_weight - leaf_weight);
-	float weight_sum = max(0.001, grass_weight + mud_weight + leaf_weight + rock_weight);
-
-	grass_weight /= weight_sum;
-	mud_weight /= weight_sum;
-	leaf_weight /= weight_sum;
-	rock_weight /= weight_sum;
+	// Blend weights are interpolated from the vertex stage. This removes
+	// two low-frequency texture fetches from every mobile fragment.
+	float grass_weight = terrain_weights.x;
+	float mud_weight = terrain_weights.y;
+	float leaf_weight = terrain_weights.z;
+	float rock_weight = terrain_weights.w;
 
 	ALBEDO = grass_color * grass_weight
 		+ soil_color * mud_weight
