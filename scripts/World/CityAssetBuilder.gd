@@ -533,7 +533,7 @@ func _build_vegetation() -> void:
 		var east_z := z + 6.5
 		if absf(east_z + 44.0) > 8.0 and absf(east_z - 96.0) > 8.0:
 			weed_points.append(Vector2(18.5, east_z))
-	var weed_transforms := _make_grass_strip_transforms(weed_points, 82033, 2.5, 2.9)
+	var weed_transforms := _make_grass_strip_transforms(weed_points, 82033, 2.3, 2.7)
 	_weed_instance_count = _add_vegetation_asset_batches("weed_plant_02", WEED_ASSET, weed_transforms)
 
 
