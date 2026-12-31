@@ -67,6 +67,34 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if not neutral_transmission.shift_up(config, 0.0) or neutral_transmission.get_display_gear() != 1:
 		push_error("Vehicle test failed: shifting up from neutral did not engage first gear.")
 		return false
+
+	var neutral_speed_lock := TRANSMISSION_SCRIPT.new()
+	neutral_speed_lock.neutral_selected = true
+	var first_gear_redline_omega := config.redline_rpm * TAU / (60.0 * config.final_drive * config.gear_ratios[0])
+	if neutral_speed_lock.shift_up(config, 0.0, first_gear_redline_omega * 1.05):
+		push_error("Vehicle test failed: first gear engaged from neutral at an engine over-rev road speed.")
+		return false
+	var overrev_lock := TRANSMISSION_SCRIPT.new()
+	overrev_lock.gear_index = 4
+	var fourth_gear_redline_omega := config.redline_rpm * TAU / (60.0 * config.final_drive * config.gear_ratios[3])
+	if overrev_lock.shift_down(config, 0.0, fourth_gear_redline_omega * 1.05):
+		push_error("Vehicle test failed: downshift would over-rev the engine.")
+		return false
+	if not overrev_lock.shift_down(config, 0.0, fourth_gear_redline_omega * 0.80):
+		push_error("Vehicle test failed: safe downshift was incorrectly blocked.")
+		return false
+	var automatic_config := VehicleConfig.new()
+	automatic_config.automatic_transmission = true
+	automatic_config.gear_ratios = PackedFloat32Array([3.50, 1.90, 1.30, 1.00])
+	var automatic_transmission := TRANSMISSION_SCRIPT.new()
+	automatic_transmission.update(5800.0, 0.016, automatic_config, 1.0)
+	if automatic_transmission.get_display_gear() != 2 or not automatic_transmission.last_shift_was_automatic:
+		push_error("Vehicle test failed: automatic upshift did not report the correct gear event.")
+		return false
+	automatic_transmission.update(1500.0, 0.6, automatic_config, 0.0)
+	if automatic_transmission.get_display_gear() != 1 or not automatic_transmission.last_shift_was_automatic:
+		push_error("Vehicle test failed: automatic coast-down shift did not return to first gear.")
+		return false
 	var parking_steer: float = steering.get_max_steering_angle(0.0, config)
 	var highway_steer: float = steering.get_max_steering_angle(25.0, config)
 	var highway_lateral_g := 25.0 * 25.0 * tan(highway_steer) / config.wheelbase / 9.81
