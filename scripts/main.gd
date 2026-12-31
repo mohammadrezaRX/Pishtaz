@@ -158,6 +158,14 @@ func _refresh_debug_telemetry() -> void:
 			float(data.get("engine_load", 0.0)) * 100.0,
 			"AUTO" if bool(data.get("automatic_transmission", false)) else "MANUAL"
 		],
+		"Engine drag: %.1f Nm   Drivetrain brake: %.0f N" % [
+			float(data.get("engine_braking_torque_nm", 0.0)),
+			float(data.get("engine_braking_wheel_force_n", 0.0))
+		],
+		"Grade force: %+.0f N   Gravity along road: %+.2f m/s2" % [
+			float(data.get("grade_force_n", 0.0)),
+			float(data.get("grade_acceleration_mps2", 0.0))
+		],
 		"ABS: %s   TCS: %s   ESC: %s" % [
 			"ACTIVE" if bool(data.get("abs_active", false)) else "READY",
 			"ACTIVE" if bool(data.get("tcs_active", false)) else "READY",
