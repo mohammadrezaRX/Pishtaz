@@ -140,13 +140,30 @@ func shift_up(config: VehicleConfig, clutch_engagement: float) -> bool:
 	return get_display_gear() != previous_gear
 
 
-func shift_down(config: VehicleConfig, clutch_engagement: float) -> bool:
+func shift_down(
+	config: VehicleConfig,
+	clutch_engagement: float,
+	driven_wheel_angular_speed: float = 0.0
+) -> bool:
 	if config.automatic_transmission:
 		return false
 	if config.clutch_required_for_manual_shift and clutch_engagement > 0.25:
 		return false
 	if direction_change_pending or reverse_selected or neutral_selected or config.gear_ratios.is_empty() or shift_cooldown > 0.0:
 		return false
+	# Refuse a downshift if reconnecting the clutch at the current road speed
+	# would mechanically over-rev the engine. The driver must brake first.
+	if gear_index > 0:
+		var lower_gear_ratio: float = config.gear_ratios[gear_index - 1]
+		var predicted_engine_rpm := (
+			absf(driven_wheel_angular_speed)
+			* config.final_drive
+			* lower_gear_ratio
+			* 60.0
+			/ TAU
+		)
+		if predicted_engine_rpm >= config.redline_rpm * 0.98:
+			return false
 	var previous_gear := get_display_gear()
 	_begin_shift(-1, config)
 	return get_display_gear() != previous_gear
