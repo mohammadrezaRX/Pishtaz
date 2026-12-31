@@ -493,23 +493,34 @@ func _audit_procedural_vehicle_geometry() -> void:
 	var expected_cross_street_positions := [-44.0, 96.0]
 	for index in range(expected_cross_street_positions.size()):
 		var street := scene.get_node_or_null("CityCrossStreet_%02d" % (index + 1)) as StaticBody3D
-		var street_collision := street.get_node_or_null("CollisionShape3D") as CollisionShape3D if street != null else null
-		var street_shape := street_collision.shape as BoxShape3D if street_collision != null else null
-		var street_surface := street.get_node_or_null("AsphaltPBRSurface") as MeshInstance3D if street != null else null
+		var west_collision := street.get_node_or_null("CollisionShape3D_West") as CollisionShape3D if street != null else null
+		var east_collision := street.get_node_or_null("CollisionShape3D_East") as CollisionShape3D if street != null else null
+		var west_shape := west_collision.shape as BoxShape3D if west_collision != null else null
+		var east_shape := east_collision.shape as BoxShape3D if east_collision != null else null
+		var west_surface := street.get_node_or_null("AsphaltPBRSurface_West") as MeshInstance3D if street != null else null
+		var east_surface := street.get_node_or_null("AsphaltPBRSurface_East") as MeshInstance3D if street != null else null
+		var west_plane := west_surface.mesh as PlaneMesh if west_surface != null else null
+		var east_plane := east_surface.mesh as PlaneMesh if east_surface != null else null
 		if (
 			street == null
 			or absf(street.position.z - float(expected_cross_street_positions[index])) > 0.01
-			or street_shape == null
-			or street_shape.size != Vector3(190.0, 0.24, 7.0)
-			or street_surface == null
-			or street_surface.mesh == null
+			or west_shape == null
+			or east_shape == null
+			or west_shape.size != Vector3(84.0, 0.24, 7.0)
+			or east_shape.size != Vector3(84.0, 0.24, 7.0)
+			or west_collision.position.x >= 0.0
+			or east_collision.position.x <= 0.0
+			or west_plane == null
+			or east_plane == null
+			or west_plane.size != Vector2(84.0, 7.0)
+			or east_plane.size != Vector2(84.0, 7.0)
 		):
 			cross_street_errors += 1
 	if cross_street_errors > 0:
 		push_error("CITY_STREET_AUDIT_FAIL expected_two_connected_cross_streets errors=%d" % cross_street_errors)
 		failed = true
 	else:
-		print("CITY_STREET_AUDIT_PASS cross_streets=2 collision=true pbr_asphalt=true")
+		print("CITY_STREET_AUDIT_PASS cross_streets=2 west_east_segments=true shared_main_avenue_surface=true collision=true")
 
 	var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
 	var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
