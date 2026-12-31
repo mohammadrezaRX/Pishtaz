@@ -201,8 +201,8 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var roof_instance_count := int(city_data.get("roof_instance_count", 0))
 		var glass_surface_count := int(city_data.get("reflective_glass_surface_count", 0))
 		var tree_count := int(city_data.get("tree_instance_count", 0))
-		var shrub_count := int(city_data.get("shrub_instance_count", 0))
-		var weed_count := int(city_data.get("weed_instance_count", 0))
+		var shrub_count := int(city_data.get("shrub_cluster_count", 0))
+		var weed_count := int(city_data.get("grass_strip_count", 0))
 		var vegetation_batch_count := int(city_data.get("vegetation_batch_count", 0))
 		var rock_count := int(city_data.get("rock_prop_count", 0))
 		if (
