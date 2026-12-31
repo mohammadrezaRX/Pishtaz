@@ -29,8 +29,8 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 		var touch_rects: Array[Vector2] = []
 		for action in touch_actions:
 			var control_layout: Dictionary = touch_layout[action]
-			var left_edge := float(control_layout["anchor"]) * viewport_width + float(control_layout["left"])
-			var right_edge := float(control_layout["anchor"]) * viewport_width + float(control_layout["right"])
+			var left_edge: float = float(control_layout["anchor"]) * viewport_width + float(control_layout["left"])
+			var right_edge: float = float(control_layout["anchor"]) * viewport_width + float(control_layout["right"])
 			touch_rects.append(Vector2(left_edge, right_edge))
 		for first_index in range(touch_rects.size()):
 			for second_index in range(first_index + 1, touch_rects.size()):
