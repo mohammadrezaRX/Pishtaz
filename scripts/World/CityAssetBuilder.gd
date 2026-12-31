@@ -146,7 +146,10 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 				# window/entry meshes. This fallback is stable even when an importer
 				# does not preserve the original material resource name.
 				var is_known_glass_surface := (
-					source_name in ["window_centered_large_01", "window_centered_medium_01", "door_centered_large_01"]
+					source_name in [
+						"window_centered_large_01", "window_centered_double_01",
+						"window_centered_medium_01", "door_centered_large_01"
+					]
 					and surface == 1
 				)
 				if is_named_glass or is_known_glass_surface:
@@ -176,13 +179,21 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 func _queue_apartment_panel(building: Node3D, source_name: String,
 		local_position: Vector3, yaw: float = 0.0) -> void:
 	_queue_module(building, "apartment", _apartment_source, source_name, local_position, yaw)
-	if source_name == "wall_window_centered_large_01":
-		# The modular kit stores the wall opening and glazing as separate meshes.
+	if source_name.begins_with("wall_window_"):
+		# Window openings and matching glazing are separate kit meshes.
+		var window_mesh_name := source_name.substr(5)
 		_queue_module(building, "apartment", _apartment_source,
-			"window_centered_large_01", local_position, yaw)
+			window_mesh_name, local_position, yaw)
 	elif source_name == "wall_door_centered_large_01":
 		_queue_module(building, "apartment", _apartment_source,
 			"door_centered_large_01", local_position, yaw)
+
+
+func _random_apartment_window(rng: RandomNumberGenerator) -> String:
+	return (
+		"wall_window_centered_double_01"
+		if rng.randf() < 0.5 else "wall_window_centered_large_01"
+	)
 
 
 func _queue_factory_panel(building: Node3D, source_name: String,
@@ -301,6 +312,10 @@ func _build_residential_building(building_name: String, center: Vector2,
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
+	var primary_window_piece := (
+		"wall_window_centered_double_01"
+		if seed_value % 2 != 0 else "wall_window_centered_large_01"
+	)
 	var half_width := width * 0.5
 	var half_depth := depth * 0.5
 	for floor_index in range(floor_count):
@@ -309,19 +324,21 @@ func _build_residential_building(building_name: String, center: Vector2,
 			var front_piece := "wall_standard_standard_01"
 			if floor_index == 0 and include_door and column == int(width_units / 2):
 				front_piece = "wall_door_centered_large_01"
-			elif column == 0 or rng.randf() < 0.64:
-				# Guarantee at least one glazed window on every residential facade.
-				front_piece = "wall_window_centered_large_01"
+			elif column == 0:
+				# Guarantee one front window and alternate the building's primary style.
+				front_piece = primary_window_piece
+			elif rng.randf() < 0.64:
+				front_piece = _random_apartment_window(rng)
 			_queue_apartment_panel(building, front_piece,
 				Vector3(-half_width + float(column + 1) * 3.0, y, -half_depth))
 
-			var back_piece := "wall_window_centered_large_01" if rng.randf() < 0.28 else "wall_standard_standard_01"
+			var back_piece := _random_apartment_window(rng) if rng.randf() < 0.28 else "wall_standard_standard_01"
 			_queue_apartment_panel(building, back_piece,
 				Vector3(-half_width + float(column) * 3.0, y, half_depth), PI)
 
 		for side_column in range(depth_units):
-			var left_piece := "wall_window_centered_large_01" if rng.randf() < 0.18 else "wall_standard_standard_01"
-			var right_piece := "wall_window_centered_large_01" if rng.randf() < 0.18 else "wall_standard_standard_01"
+			var left_piece := _random_apartment_window(rng) if rng.randf() < 0.18 else "wall_standard_standard_01"
+			var right_piece := _random_apartment_window(rng) if rng.randf() < 0.18 else "wall_standard_standard_01"
 			_queue_apartment_panel(building, left_piece,
 				Vector3(-half_width, y, -half_depth + float(side_column) * 3.0), PI * 0.5)
 			_queue_apartment_panel(building, right_piece,
