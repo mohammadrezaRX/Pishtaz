@@ -20,6 +20,28 @@ func _initialize() -> void:
 	call_deferred("_run_vehicle_test")
 
 func _check_static_systems(config: VehicleConfig) -> bool:
+	var touch_actions := ["left", "right", "handbrake", "reverse", "clutch", "brake", "gas"]
+	for viewport_width in [720.0, 873.0, 959.0, 960.0, 1280.0]:
+		var touch_layout: Dictionary = MAIN_SCRIPT.get_touch_control_layout(viewport_width)
+		if touch_layout.size() != touch_actions.size():
+			push_error("Vehicle test failed: responsive touch layout is missing controls at width %.0f." % viewport_width)
+			return false
+		var touch_rects: Array[Vector2] = []
+		for action in touch_actions:
+			var control_layout: Dictionary = touch_layout[action]
+			var left_edge := float(control_layout["anchor"]) * viewport_width + float(control_layout["left"])
+			var right_edge := float(control_layout["anchor"]) * viewport_width + float(control_layout["right"])
+			touch_rects.append(Vector2(left_edge, right_edge))
+		for first_index in range(touch_rects.size()):
+			for second_index in range(first_index + 1, touch_rects.size()):
+				if minf(touch_rects[first_index].y, touch_rects[second_index].y) > maxf(touch_rects[first_index].x, touch_rects[second_index].x) + 0.01:
+					continue
+				if minf(touch_rects[first_index].y, touch_rects[second_index].y) > maxf(touch_rects[first_index].x, touch_rects[second_index].x):
+					continue
+				if touch_rects[first_index].x < touch_rects[second_index].y - 0.01 and touch_rects[first_index].y > touch_rects[second_index].x + 0.01:
+					push_error("Vehicle test failed: touch controls overlap at width %.0f (indices %d and %d)." % [viewport_width, first_index, second_index])
+					return false
+	print("TOUCH_LAYOUT_PASS no_horizontal_overlap=true widths=720,873,959,960,1280")
 	var brakes = BRAKE_SCRIPT.new()
 	var differential = DIFFERENTIAL_SCRIPT.new()
 	var tyre = TIRE_SCRIPT.new()
