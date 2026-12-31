@@ -25,6 +25,8 @@ var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "bra
 var _touch_control_buttons: Dictionary = {}
 
 var _mobile_mode := false
+var _mobile_fps_window_seconds := 0.0
+var _mobile_fps_window_frames := 0
 var _debug_refresh_accumulator := 0.0
 var _last_displayed_speed := -1
 var _last_displayed_gear := 999
@@ -100,6 +102,8 @@ func _notify_loading_overlay_gameplay_ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _mobile_mode:
+		_update_mobile_render_scale(delta)
 	if not is_instance_valid(player):
 		return
 	if is_instance_valid(speed_label):
@@ -150,7 +154,10 @@ func _refresh_debug_telemetry() -> void:
 			Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
 		],
 		"Physics collision pairs: %d" % roundi(Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS)),
-		"Mobile profile: %s" % ("ON" if _mobile_mode else "OFF"),
+		"Mobile profile: %s | 3D scale: %.2f" % [
+			"ON" if _mobile_mode else "OFF",
+			get_viewport().scaling_3d_scale
+		],
 		"RPM: %04d   GEAR: %s   CLUTCH: %d%%   ENGINE: %.0fNm" % [
 			roundi(float(data.get("rpm", 0.0))), str(data.get("gear", "-")),
 			roundi(float(data.get("clutch_engagement", 0.0)) * 100.0),
@@ -217,6 +224,28 @@ func _apply_mobile_runtime_profile(force_mobile: bool = false) -> void:
 	viewport.scaling_3d_scale = 0.85
 	viewport.anisotropic_filtering_level = Viewport.ANISOTROPY_2X
 	Engine.max_fps = 60
+
+
+func _update_mobile_render_scale(delta: float) -> void:
+	# Dynamic resolution preserves the full scene and material detail while
+	# reducing only the 3D render target when the GPU cannot sustain 60 FPS.
+	_mobile_fps_window_seconds += delta
+	_mobile_fps_window_frames += 1
+	if _mobile_fps_window_seconds < 1.25:
+		return
+	var measured_fps := float(_mobile_fps_window_frames) / maxf(_mobile_fps_window_seconds, 0.001)
+	var viewport := get_viewport()
+	var current_scale := viewport.scaling_3d_scale
+	var next_scale := current_scale
+	if measured_fps < 53.0:
+		next_scale = maxf(0.55, current_scale - 0.05)
+	elif measured_fps > 59.0:
+		next_scale = minf(0.90, current_scale + 0.025)
+	if not is_equal_approx(next_scale, current_scale):
+		viewport.scaling_3d_scale = next_scale
+		print("PISHTAZ_DYNAMIC_RESOLUTION fps=%.1f scale=%.2f" % [measured_fps, next_scale])
+	_mobile_fps_window_seconds = 0.0
+	_mobile_fps_window_frames = 0
 
 
 func _configure_sunlight_profile(sunlight: DirectionalLight3D, mobile: bool) -> void:
