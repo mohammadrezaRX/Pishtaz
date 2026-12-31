@@ -68,13 +68,18 @@ func _run_curb_traversal_test() -> void:
 		quit(1)
 		return
 	# The Pars configuration uses a manual gearbox and starts in neutral.
-	# Select first gear explicitly before asking the car to climb the curb.
+	# Depress the clutch, let the clutch state update, select first, then
+	# release the pedal before applying throttle.
+	vehicle.call("set_touch_input", 0.0, 0.0, 0.0, 0.0, 1.0)
+	for frame in range(3):
+		await physics_frame
 	if not bool(vehicle.call("shift_up")):
-		push_error("Vehicle curb test failed: could not select first gear from neutral.")
+		push_error("Vehicle curb test failed: could not select first gear from neutral with clutch depressed.")
 		quit(1)
 		return
-
-	vehicle.call("set_touch_input", 0.0, 0.70, 0.0)
+	for frame in range(24):
+		await physics_frame
+	vehicle.call("set_touch_input", 0.0, 0.70, 0.0, 0.0, 0.0)
 	var saw_front_on_curb := false
 	var saw_rear_on_curb := false
 	var max_front_contacts := 0
