@@ -6,7 +6,7 @@ const SPLASH_IMAGE_PATH := "res://Assets/Splash/file_0000000024a8924696a8c1d9bb1
 const BAR_WIDTH := 320.0
 const BAR_HEIGHT := 7.0
 const BAR_BOTTOM_MARGIN := 44.0
-const MAX_LOADING_PROGRESS := 90.0
+const MAX_LOADING_PROGRESS := 70.0
 
 var _load_requested := false
 var _transition_started := false
