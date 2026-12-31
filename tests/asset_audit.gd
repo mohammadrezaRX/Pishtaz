@@ -657,12 +657,12 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			print("LIGHTING_AUDIT_PASS glow=true depth_fog=true color_grading=true renderer=%s" % RenderingServer.get_current_rendering_method())
 
-	var world_environment := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
-	if world_environment == null or world_environment.environment == null:
+	var reflection_environment := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if reflection_environment == null or reflection_environment.environment == null:
 		push_error("WORLD_REFLECTION_AUDIT_FAIL world environment is missing.")
 		failed = true
 	elif RenderingServer.get_current_rendering_method() == "forward_plus":
-		if not world_environment.environment.ssr_enabled:
+		if not reflection_environment.environment.ssr_enabled:
 			push_error("WORLD_REFLECTION_AUDIT_FAIL desktop Forward+ SSR is disabled for reflective glazing.")
 			failed = true
 		else:
