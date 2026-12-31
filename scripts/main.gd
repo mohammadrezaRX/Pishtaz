@@ -367,13 +367,13 @@ func _build_road() -> void:
 	surface.position.y = 0.125
 	surface.material_override = asphalt_material
 	road.add_child(surface)
+	# Ten-metre openings align with the two seven-metre cross streets.
+	var curb_segments := [
+		Vector2(-119.5, 141.0),
+		Vector2(26.0, 130.0),
+		Vector2(145.5, 89.0)
+	]
 	for side in [-1.0, 1.0]:
-		# Leave ten-metre openings where the two town streets meet the avenue.
-		var curb_segments := [
-			Vector2(-119.5, 141.0),
-			Vector2(26.0, 130.0),
-			Vector2(145.5, 89.0)
-		]
 		for segment in curb_segments:
 			_add_static_box(
 				"ConcreteRoadCurb",
@@ -381,20 +381,22 @@ func _build_road() -> void:
 				Vector3(side * 11.0, 0.26, segment.x),
 				concrete_material
 			)
-	# Concrete shoulders stop with the curb segments so cross streets can
-	# meet the avenue without a raised slab running through each junction.
+
+	# Concrete shoulders use matching segments on both sides, leaving the
+	# cross-street junctions open instead of running raised slabs through them.
 	var shoulder_mesh := PlaneMesh.new()
 	shoulder_mesh.size = Vector2(2.8, 1.0)
-	var shoulder_transforms: Array[Transform3D] = []
-	for segment in curb_segments:
-		var shoulder_basis := Basis().scaled(Vector3(1.0, 1.0, segment.y))
-		shoulder_transforms.append(Transform3D(
-			shoulder_basis, Vector3(side * 12.75, 0.006, segment.x)
-		))
-	_add_multimesh_batch(
-		"ConcreteRoadsideShoulderBatch_Left" if side < 0.0 else "ConcreteRoadsideShoulderBatch_Right",
-		shoulder_mesh, concrete_material, shoulder_transforms
-	)
+	for side in [-1.0, 1.0]:
+		var shoulder_transforms: Array[Transform3D] = []
+		for segment in curb_segments:
+			var shoulder_basis := Basis().scaled(Vector3(1.0, 1.0, segment.y))
+			shoulder_transforms.append(Transform3D(
+				shoulder_basis, Vector3(side * 12.75, 0.006, segment.x)
+			))
+		_add_multimesh_batch(
+			"ConcreteRoadsideShoulderBatch_Left" if side < 0.0 else "ConcreteRoadsideShoulderBatch_Right",
+			shoulder_mesh, concrete_material, shoulder_transforms
+		)
 
 func _build_city_streets() -> void:
 	# Two short cross streets connect the residential rows to the main avenue.
