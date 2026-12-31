@@ -533,6 +533,17 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			print("LIGHTING_AUDIT_PASS glow=true depth_fog=true color_grading=true renderer=%s" % RenderingServer.get_current_rendering_method())
 
+	var world_environment := scene.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if world_environment == null or world_environment.environment == null:
+		push_error("WORLD_REFLECTION_AUDIT_FAIL world environment is missing.")
+		failed = true
+	elif RenderingServer.get_current_rendering_method() == "forward_plus":
+		if not world_environment.environment.ssr_enabled:
+			push_error("WORLD_REFLECTION_AUDIT_FAIL desktop Forward+ SSR is disabled for reflective glazing.")
+			failed = true
+		else:
+			print("WORLD_REFLECTION_AUDIT_PASS desktop_ssr=true mobile_ssr_omitted=true")
+
 	var sun := scene.get_node_or_null("Sun") as DirectionalLight3D
 	if sun == null or not sun.shadow_enabled or sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:
 		push_error("LIGHTING_AUDIT_FAIL desktop directional sunlight/two-split shadow profile is missing.")
