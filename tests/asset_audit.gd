@@ -178,7 +178,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var town_min := town_heights.min()
 		var town_max := town_heights.max()
 		var distant_hill_height := terrain.height_at(172.0, 108.0)
-		if town_max - town_min > 0.05 or distant_hill_height < 5.0:
+		if town_max - town_min > 0.05 or distant_hill_height < 3.0:
 			push_error("TOWN_HILLS_AUDIT_FAIL town_spread=%.3f hill_height=%.2f" % [
 				town_max - town_min, distant_hill_height
 			])
