@@ -92,6 +92,29 @@ static func average_driven_wheel_speeds(
 	return Vector2(absolute_sum / float(count), signed_sum / float(count))
 
 
+static func apply_wheel_brake_torque(
+	next_angular_speed: float,
+	brake_torque: float,
+	wheel_inertia: float,
+	delta: float,
+	road_speed: float,
+	previous_angular_speed: float
+) -> float:
+	if brake_torque <= 0.0 or delta <= 0.0:
+		return next_angular_speed
+	var brake_direction := signf(next_angular_speed)
+	if is_zero_approx(brake_direction):
+		brake_direction = signf(road_speed)
+	if is_zero_approx(brake_direction):
+		brake_direction = signf(previous_angular_speed)
+	if is_zero_approx(brake_direction):
+		return 0.0
+	var brake_delta := brake_torque / maxf(wheel_inertia, 0.1) * delta
+	if absf(next_angular_speed) <= brake_delta:
+		return 0.0
+	return next_angular_speed - brake_direction * brake_delta
+
+
 func configure(owner: RigidBody3D, vehicle_config: VehicleConfig) -> void:
 	chassis = owner
 	config = vehicle_config
@@ -446,14 +469,14 @@ func _integrate_wheel_rotation(wheel: VehicleWheelState, drive_torque: float, br
 		var rolling_direction := signf(wheel.angular_velocity) if absf(wheel.angular_velocity) > 0.2 else signf(road_speed)
 		free_torque -= rolling_torque * rolling_direction
 	var next_omega := wheel.angular_velocity + free_torque / inertia * delta
-	if brake_torque > 0.0:
-		var brake_direction := signf(wheel.angular_velocity) if absf(wheel.angular_velocity) > 0.2 else signf(road_speed)
-		if brake_direction != 0.0:
-			var brake_delta := brake_torque / inertia * delta
-			if signf(next_omega) == brake_direction and absf(next_omega) <= brake_delta:
-				next_omega = 0.0
-			else:
-				next_omega -= brake_direction * brake_delta
+	next_omega = apply_wheel_brake_torque(
+		next_omega,
+		brake_torque,
+		inertia,
+		delta,
+		road_speed,
+		wheel.angular_velocity
+	)
 	wheel.angular_velocity = clampf(next_omega, -240.0, 240.0)
 	wheel.spin_angle = wrapf(wheel.spin_angle + wheel.angular_velocity * delta, -PI, PI)
 
