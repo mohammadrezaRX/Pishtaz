@@ -344,8 +344,8 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	counter_rotating_wheels.append(positive_wheel)
 	counter_rotating_wheels.append(negative_wheel)
 	var signed_driveline_speed := VehiclePhysics.average_driven_wheel_speeds(counter_rotating_wheels, driven_wheel_test_indices)
-	if absf(signed_driveline_speed.x - 10.0) > 0.001 or absf(signed_driveline_speed.y - 2.0) > 0.001:
-		push_error("Vehicle test failed: driveline mean speed lost absolute or signed wheel rotation information.")
+	if absf(signed_driveline_speed.x - 2.0) > 0.001 or absf(signed_driveline_speed.y - 2.0) > 0.001:
+		push_error("Vehicle test failed: open differential did not use mean signed axle speed for engine RPM.")
 		return false
 
 	var reverse_spin_braked := VehiclePhysics.apply_wheel_brake_torque(-10.0, 12.0, 1.0, 0.5, -8.0, 1.0)
