@@ -39,11 +39,14 @@ func update(
 	var rate := config.engine_rpm_rise_rate if target_rpm > rpm else config.engine_rpm_fall_rate
 	rpm = move_toward(rpm, target_rpm, rate * inertia_scale * maxf(delta, 0.0))
 
-	var combustion_torque := evaluate_torque(throttle_state, rpm, config) if rotation_sign > 0.0 else 0.0
+	# Combustion remains available whenever the driver requests throttle.
+	# The signed drivetrain ratio determines wheel direction; suppressing
+	# combustion when the wheels momentarily roll against the selected gear
+	# traps the car after a forward/reverse direction change.
+	var combustion_torque := evaluate_torque(throttle_state, rpm, config)
 	var closed_throttle_blend := 1.0 - smoothstep(0.02, 0.10, throttle_state)
 	engine_braking_torque_nm = evaluate_engine_braking_torque(rpm, config) * closed_throttle_blend
-	# Engine drag always opposes actual crank rotation. This sign is essential
-	# when the car rolls backward in a forward gear or coasts in reverse.
+	# Engine drag still opposes the crank rotation implied by wheel motion.
 	output_torque = combustion_torque - engine_braking_torque_nm * rotation_sign
 	# Idle-speed control may support a free-running/disconnected engine, but it
 	# must not add positive drive torque through a fully connected gearbox.
