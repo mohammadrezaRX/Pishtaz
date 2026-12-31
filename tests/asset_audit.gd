@@ -276,17 +276,17 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
 		var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
 		var home_collision := scene.get_node_or_null("City01RealAssets/WestHome_00/BuildingCollision") as StaticBody3D
-		if residential_collision == null or residential_collision.get_child_count() != 4:
+		if residential_collision == null or residential_collision.get_child_count() != 5:
 			push_error("CITY_COLLISION_AUDIT_FAIL residential building shell collision is missing.")
 			failed = true
-		if industrial_collision == null or industrial_collision.get_child_count() != 4:
+		if industrial_collision == null or industrial_collision.get_child_count() != 5:
 			push_error("CITY_COLLISION_AUDIT_FAIL industrial building shell collision is missing.")
 			failed = true
-		if home_collision == null or home_collision.get_child_count() != 4:
+		if home_collision == null or home_collision.get_child_count() != 5:
 			push_error("CITY_COLLISION_AUDIT_FAIL modular home shell collision is missing.")
 			failed = true
 		if residential_collision != null and industrial_collision != null and home_collision != null:
-			print("CITY_COLLISION_AUDIT_PASS apartment=4walls home=4walls industrial=4walls empty_interiors=true")
+			print("CITY_COLLISION_AUDIT_PASS apartment=4walls+roof home=4walls+roof industrial=4walls+roof empty_interiors=true")
 
 		var module_batches := city_assets.find_children("*", "MultiMeshInstance3D", true, false)
 		var verified_glass_surfaces := 0
