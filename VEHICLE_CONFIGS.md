@@ -36,6 +36,16 @@ Final drive is 4.529. Speeds are calculated from the selected ratio, final drive
 
 The owner's manual does not print the BE4 tooth-pair table. Gearbox families can have variants, so the exact gearbox stamping/serial on a particular vehicle remains the final authority if a specific production year or replacement gearbox must be matched.
 
+## Engine braking, overrun and hill behaviour
+
+The TU5 profile now has a separate closed-throttle engine-drag curve. It includes a below-idle compression-resistance approximation and an RPM-dependent pumping-loss region while the engine is turning. These values are simulation calibration, not factory-published measurements. In a coupled gear, engine RPM follows driven-wheel speed below idle instead of being clamped to idle; this allows lugging/near-stall resistance to reach the wheels.
+
+With the accelerator released and the clutch pedal released, the clutch is commanded toward full coupling quickly. The launch-bite limiter is reserved for powered launches. The anti-stall clutch assist is now permitted only near standstill while the service brake or handbrake is held; it no longer opens the clutch just because the vehicle is rolling slowly downhill.
+
+Engine-braking force depends on engine drag torque, selected ratio, final drive, drivetrain efficiency and tyre contact. A lower gear provides substantially more resistance than fifth. Fifth gear is not expected to hold a steep descent by itself: gravity may still accelerate the car, which is physically plausible. The Debug panel reports engine drag torque, estimated drivetrain braking force, gravity component along the road and estimated grade force so those competing forces can be inspected separately.
+
+Regression checks cover closed-throttle torque in fifth and third, below-idle coupling, coasting clutch engagement, clutch-pedal override and brake-gated anti-stall assistance. A complete Godot incline simulation and device validation still need to be run before calling the behaviour verified.
+
 ## Values requiring vehicle-specific calibration
 
 The owner's manual does not publish the complete measured engine torque curve, static front axle weight fraction, centre-of-gravity height, exact track width, spring rates, damper curves or tyre Magic-Formula coefficients. The intermediate torque-curve samples, idle speed/redline, and chassis/suspension entries remain tunable simulation estimates, not claimed factory measurements. The editable static front-weight fraction also derives the longitudinal centre-of-mass position from wheelbase when `derive_longitudinal_center_of_mass_from_weight_distribution` is enabled, so the spring preload, axle balance and rigid-body moment balance stay consistent.
