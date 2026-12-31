@@ -126,7 +126,11 @@ func select_reverse(enabled: bool, vehicle_speed: float, _clutch_engagement: flo
 		direction_change_pending = true
 
 
-func shift_up(config: VehicleConfig, clutch_engagement: float) -> bool:
+func shift_up(
+	config: VehicleConfig,
+	clutch_engagement: float,
+	driven_wheel_angular_speed: float = 0.0
+) -> bool:
 	if config.automatic_transmission:
 		return false
 	if config.clutch_required_for_manual_shift and clutch_engagement > 0.25:
@@ -135,6 +139,18 @@ func shift_up(config: VehicleConfig, clutch_engagement: float) -> bool:
 		return false
 	if not neutral_selected and gear_index >= config.gear_ratios.size() - 1:
 		return false
+	# Engaging first from neutral at road speed can over-rev the engine too.
+	if neutral_selected:
+		var first_gear_ratio: float = config.gear_ratios[0]
+		var predicted_engine_rpm := (
+			absf(driven_wheel_angular_speed)
+			* config.final_drive
+			* first_gear_ratio
+			* 60.0
+			/ TAU
+		)
+		if predicted_engine_rpm >= config.redline_rpm * 0.98:
+			return false
 	var previous_gear := get_display_gear()
 	_begin_shift(1, config)
 	return get_display_gear() != previous_gear
