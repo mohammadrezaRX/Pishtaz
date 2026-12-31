@@ -505,16 +505,18 @@ func _build_vegetation() -> void:
 	var shrub_transforms := _make_vegetation_transforms(shrub_points, 82032, 0.72, 1.18)
 	_shrub_instance_count = _add_vegetation_asset_batches("shrub_03", SHRUB_ASSET, shrub_transforms)
 
-	var weed_points: Array[Vector2] = [
-		Vector2(-18.5, -155.0), Vector2(-19.0, -121.0), Vector2(-18.0, -87.0),
-		Vector2(-19.0, -53.0), Vector2(-18.0, -19.0), Vector2(-19.0, 15.0),
-		Vector2(-18.0, 49.0), Vector2(-19.0, 83.0), Vector2(-18.0, 117.0),
-		Vector2(-19.0, 151.0), Vector2(18.5, -138.0), Vector2(19.0, -104.0),
-		Vector2(18.0, -70.0), Vector2(19.0, -36.0), Vector2(18.0, -2.0),
-		Vector2(19.0, 32.0), Vector2(18.0, 66.0), Vector2(19.0, 100.0),
-		Vector2(18.0, 134.0), Vector2(19.0, 168.0)
-	]
-	var weed_transforms := _make_vegetation_transforms(weed_points, 82033, 0.62, 1.05)
+	# The weed asset is a five-tuft grass strip. Scale the strip enough to
+	# read from the chase camera, then distribute strips along both town verges.
+	# Leave the two cross-street carriageways clear.
+	var weed_points: Array[Vector2] = []
+	for index in range(25):
+		var z := -160.0 + float(index) * 13.0
+		if absf(z + 44.0) > 8.0 and absf(z - 96.0) > 8.0:
+			weed_points.append(Vector2(-18.5, z))
+		var east_z := z + 6.5
+		if absf(east_z + 44.0) > 8.0 and absf(east_z - 96.0) > 8.0:
+			weed_points.append(Vector2(18.5, east_z))
+	var weed_transforms := _make_vegetation_transforms(weed_points, 82033, 3.0, 4.0)
 	_weed_instance_count = _add_vegetation_asset_batches("weed_plant_02", WEED_ASSET, weed_transforms)
 
 
