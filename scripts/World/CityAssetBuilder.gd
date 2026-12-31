@@ -152,6 +152,9 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 					# Opaque reflective glazing hides the unmodelled hollow interior.
 					standard.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 					standard.albedo_color = Color(0.34, 0.46, 0.56, 1.0)
+					# Do not let the source ORM map attenuate the reflective glass factor.
+					standard.metallic_texture = null
+					standard.roughness_texture = null
 					standard.metallic = 0.86
 					standard.metallic_specular = 0.95
 					standard.roughness = 0.10
