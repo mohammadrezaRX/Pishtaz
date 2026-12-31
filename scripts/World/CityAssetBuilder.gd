@@ -305,7 +305,8 @@ func _build_residential_building(building_name: String, center: Vector2,
 			var front_piece := "wall_standard_standard_01"
 			if floor_index == 0 and include_door and column == int(width_units / 2):
 				front_piece = "wall_door_centered_large_01"
-			elif rng.randf() < 0.64:
+			elif column == 0 or rng.randf() < 0.64:
+				# Guarantee at least one glazed window on every residential facade.
 				front_piece = "wall_window_centered_large_01"
 			_queue_apartment_panel(building, front_piece,
 				Vector3(-half_width + float(column + 1) * 3.0, y, -half_depth))
