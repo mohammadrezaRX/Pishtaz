@@ -169,60 +169,141 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			print("TERRAIN_HEIGHT_AUDIT_PASS relief=%.2fm" % (max_height - min_height))
 
+		var town_heights: Array[float] = [
+			terrain.height_at(-42.0, -70.0),
+			terrain.height_at(42.0, 52.0),
+			terrain.height_at(77.0, -22.0),
+			terrain.height_at(-94.0, 132.0)
+		]
+		var town_min := town_heights.min()
+		var town_max := town_heights.max()
+		var distant_hill_height := terrain.height_at(172.0, 108.0)
+		if town_max - town_min > 0.05 or distant_hill_height < 5.0:
+			push_error("TOWN_HILLS_AUDIT_FAIL town_spread=%.3f hill_height=%.2f" % [
+				town_max - town_min, distant_hill_height
+			])
+			failed = true
+		else:
+			print("TOWN_HILLS_AUDIT_PASS level_town=true distant_hill=%.2fm" % distant_hill_height)
+
 	var city_assets := scene.get_node_or_null("City01RealAssets") as CityAssetBuilder
 	if city_assets == null:
 		push_error("CITY_ASSET_AUDIT_FAIL city asset builder is missing.")
 		failed = true
 	else:
-		var apartment := city_assets.get_node_or_null("ResidentialApartmentBlock") as Node3D
-		var factory := city_assets.get_node_or_null("IndustrialFactoryBlock") as Node3D
-		var apartment_batches := apartment.find_children("*", "MultiMeshInstance3D", true, false) if apartment != null else []
-		var factory_batches := factory.find_children("*", "MultiMeshInstance3D", true, false) if factory != null else []
-		var apartment_instances := 0
-		var factory_instances := 0
-		for batch_node in apartment_batches:
-			var batch := batch_node as MultiMeshInstance3D
-			if batch.multimesh != null:
-				apartment_instances += batch.multimesh.instance_count
-		for batch_node in factory_batches:
-			var batch := batch_node as MultiMeshInstance3D
-			if batch.multimesh != null:
-				factory_instances += batch.multimesh.instance_count
-		if apartment_batches.size() != 3 or factory_batches.size() != 3 or apartment_instances != 72 or factory_instances != 38:
-			push_error("CITY_BUILDING_AUDIT_FAIL apartment_batches=%d apartment_instances=%d factory_batches=%d factory_instances=%d" % [
-				apartment_batches.size(), apartment_instances, factory_batches.size(), factory_instances
+		var city_data: Dictionary = city_assets.call("get_city_audit_data")
+		var building_count := int(city_data.get("building_count", 0))
+		var residential_count := int(city_data.get("residential_count", 0))
+		var commercial_count := int(city_data.get("commercial_count", 0))
+		var warehouse_count := int(city_data.get("warehouse_count", 0))
+		var module_batch_count := int(city_data.get("module_batch_count", 0))
+		var module_instance_count := int(city_data.get("module_instance_count", 0))
+		var roof_instance_count := int(city_data.get("roof_instance_count", 0))
+		var glass_surface_count := int(city_data.get("reflective_glass_surface_count", 0))
+		var tree_count := int(city_data.get("tree_instance_count", 0))
+		var shrub_count := int(city_data.get("shrub_instance_count", 0))
+		var weed_count := int(city_data.get("weed_instance_count", 0))
+		var vegetation_batch_count := int(city_data.get("vegetation_batch_count", 0))
+		var rock_count := int(city_data.get("rock_prop_count", 0))
+		if (
+			building_count != 23
+			or residential_count != 20
+			or commercial_count != 2
+			or warehouse_count != 1
+			or roof_instance_count != building_count
+		):
+			push_error("CITY_LAYOUT_AUDIT_FAIL buildings=%d residential=%d commercial=%d warehouse=%d roofs=%d" % [
+				building_count, residential_count, commercial_count, warehouse_count, roof_instance_count
 			])
 			failed = true
 		else:
-			print("CITY_BUILDING_AUDIT_PASS apartment_batches=3 modules=72 factory_batches=3 modules=38 draw_call_batches=6")
+			print("CITY_LAYOUT_AUDIT_PASS buildings=23 residential=20 commercial=2 warehouse=1 unique_roofs=23")
 
-		# Temporary tree-free size-test build: all tree placements and their
-		# asset families are intentionally excluded from this branch only.
+		if module_batch_count < 8 or module_batch_count > 16 or module_instance_count < 300:
+			push_error("CITY_MULTIMESH_AUDIT_FAIL shared_batches=%d module_instances=%d" % [
+				module_batch_count, module_instance_count
+			])
+			failed = true
+		else:
+			print("CITY_MULTIMESH_AUDIT_PASS shared_module_batches=%d repeated_modules=%d" % [
+				module_batch_count, module_instance_count
+			])
+
+		if glass_surface_count < 1:
+			push_error("CITY_GLASS_AUDIT_FAIL imported building glass surfaces were not converted to opaque reflective material.")
+			failed = true
+		else:
+			print("CITY_GLASS_AUDIT_PASS opaque_reflective_surfaces=%d" % glass_surface_count)
+
 		var required_models := [
-			"shrub_03", "weed_plant_02", "rock_moss_set_01", "boulder_01"
+			"pachira_aquatica_01", "shrub_03", "weed_plant_02",
+			"rock_moss_set_01", "boulder_01"
 		]
 		var missing_models: Array[String] = []
 		for model_name in required_models:
-			var found := false
-			for child in city_assets.get_children():
-				if child.name == model_name and child is Node3D:
-					if child.find_children("*", "GeometryInstance3D", true, false).size() > 0:
-						found = true
-						break
-			if not found:
+			var model_path := "res://Assets/Imported/Models/PolyHaven/%s/%s_1k.gltf" % [model_name, model_name]
+			if not ResourceLoader.exists(model_path):
 				missing_models.append(model_name)
-		var unexpected_trees: Array[String] = []
-		for tree_name in ["jacaranda_tree", "pachira_aquatica_01", "quiver_tree_01"]:
-			if city_assets.get_node_or_null(tree_name) != null:
-				unexpected_trees.append(tree_name)
 		if not missing_models.is_empty():
-			push_error("CITY_MODEL_AUDIT_FAIL missing instantiated models: " + ", ".join(missing_models))
+			push_error("CITY_MODEL_AUDIT_FAIL missing imported city models: " + ", ".join(missing_models))
 			failed = true
-		if not unexpected_trees.is_empty():
-			push_error("CITY_MODEL_AUDIT_FAIL trees must be absent in the temporary size build: " + ", ".join(unexpected_trees))
+
+		if tree_count != 26 or shrub_count != 18 or weed_count != 20 or vegetation_batch_count < 15 or vegetation_batch_count > 18:
+			push_error("CITY_VEGETATION_AUDIT_FAIL trees=%d shrubs=%d weeds=%d batches=%d" % [
+				tree_count, shrub_count, weed_count, vegetation_batch_count
+			])
 			failed = true
-		if missing_models.is_empty() and unexpected_trees.is_empty():
-			print("CITY_MODEL_AUDIT_PASS trees=false shrubs=true ground_plants=true rocks=true")
+		else:
+			print("CITY_VEGETATION_AUDIT_PASS one_tree_asset=26_instances shrub=18 ground_plants=20 batches=%d" % vegetation_batch_count)
+
+		var tree_collisions := city_assets.get_node_or_null("CityTreeTrunkCollisions") as StaticBody3D
+		if tree_collisions == null or tree_collisions.get_child_count() != tree_count:
+			push_error("CITY_TREE_COLLISION_AUDIT_FAIL expected one trunk proxy per tree; expected=%d actual=%d" % [
+				tree_count, tree_collisions.get_child_count() if tree_collisions != null else -1
+			])
+			failed = true
+		else:
+			print("CITY_TREE_COLLISION_AUDIT_PASS trunk_proxies=%d" % tree_count)
+
+		if rock_count != 4:
+			push_error("CITY_ROCK_AUDIT_FAIL expected four distant rock props, got %d." % rock_count)
+			failed = true
+
+		if city_assets.get_node_or_null("jacaranda_tree") != null:
+			push_error("CITY_TREE_AUDIT_FAIL heavyweight jacaranda asset must not be instantiated.")
+			failed = true
+
+		var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
+		var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
+		var home_collision := scene.get_node_or_null("City01RealAssets/WestHome_00/BuildingCollision") as StaticBody3D
+		if residential_collision == null or residential_collision.get_child_count() != 4:
+			push_error("CITY_COLLISION_AUDIT_FAIL residential building shell collision is missing.")
+			failed = true
+		if industrial_collision == null or industrial_collision.get_child_count() != 4:
+			push_error("CITY_COLLISION_AUDIT_FAIL industrial building shell collision is missing.")
+			failed = true
+		if home_collision == null or home_collision.get_child_count() != 4:
+			push_error("CITY_COLLISION_AUDIT_FAIL modular home shell collision is missing.")
+			failed = true
+		if residential_collision != null and industrial_collision != null and home_collision != null:
+			print("CITY_COLLISION_AUDIT_PASS apartment=4walls home=4walls industrial=4walls empty_interiors=true")
+
+		var module_batches := city_assets.find_children("*", "MultiMeshInstance3D", true, false)
+		var verified_glass_surfaces := 0
+		for batch_node in module_batches:
+			var batch := batch_node as MultiMeshInstance3D
+			if batch == null or batch.multimesh == null or batch.multimesh.mesh == null:
+				continue
+			var mesh := batch.multimesh.mesh
+			for surface_index in range(mesh.get_surface_count()):
+				var glass_material := mesh.surface_get_material(surface_index) as StandardMaterial3D
+				if glass_material != null and glass_material.metallic >= 0.7 and glass_material.roughness <= 0.12 and glass_material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+					verified_glass_surfaces += 1
+		if verified_glass_surfaces < 1:
+			push_error("CITY_GLASS_AUDIT_FAIL no opaque low-roughness metallic glazing material was found in building batches.")
+			failed = true
+		else:
+			print("CITY_GLASS_AUDIT_PASS verified_opaque_reflective_materials=%d" % verified_glass_surfaces)
 
 	for removed_placeholder in [
 		"ParkedCarVisualBatch", "ParkedCarsCollision",
@@ -482,5 +563,5 @@ func _audit_procedural_vehicle_geometry() -> void:
 	if failed:
 		quit(1)
 	else:
-		print("VEHICLE_ASSET_AUDIT_COMPLETE terrain_chunks=16 buildings=2 real_models=16 trees=0 road_batches=4 lamp_batches=3")
+		print("PISHTAZ_CITY_ASSET_AUDIT_COMPLETE buildings=23 trees=26 vegetation_batches=15+ module_batches=shared hills=true empty_shells=true")
 		quit(0)
