@@ -44,7 +44,7 @@ With the accelerator released and the clutch pedal released, the clutch is comma
 
 Engine-braking force depends on engine drag torque, selected ratio, final drive, drivetrain efficiency and tyre contact. A lower gear provides substantially more resistance than fifth. Fifth gear is not expected to hold a steep descent by itself: gravity may still accelerate the car, which is physically plausible. The Debug panel reports engine drag torque, estimated drivetrain braking force, gravity component along the road and estimated grade force so those competing forces can be inspected separately.
 
-Regression checks cover closed-throttle torque in fifth and third, below-idle coupling, coasting clutch engagement, clutch-pedal override and brake-gated anti-stall assistance. A complete Godot incline simulation and device validation still need to be run before calling the behaviour verified.
+Regression checks cover closed-throttle torque in fifth and third, below-idle coupling, resistance on a 5-degree grade, coasting clutch engagement, clutch-pedal override, brake-gated anti-stall assistance and correct drag direction when the wheels rotate backward. A complete Godot incline simulation and device validation still need to be run before calling the behaviour verified.
 
 ## Values requiring vehicle-specific calibration
 
