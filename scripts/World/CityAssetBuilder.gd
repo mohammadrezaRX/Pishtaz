@@ -263,14 +263,17 @@ func _add_approximate_static_collision(model_root: Node3D) -> int:
 	collision_body.name = "ApproximateStaticCollision"
 	model_root.add_child(collision_body)
 	var shape_count := 0
-	for node in model_root.find_children("*", "MeshInstance3D", true, false):
+	var mesh_nodes := model_root.find_children("*", "MeshInstance3D", true, false)
+	if model_root is MeshInstance3D:
+		mesh_nodes.push_front(model_root)
+	for node in mesh_nodes:
 		var mesh_instance := node as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		var shape := mesh_instance.mesh.create_convex_shape(true, false)
 		if shape == null:
 			continue
-		var relative_transform := mesh_instance.transform
+		var relative_transform := Transform3D.IDENTITY if mesh_instance == model_root else mesh_instance.transform
 		var parent := mesh_instance.get_parent()
 		while parent != null and parent != model_root:
 			if parent is Node3D:
@@ -318,8 +321,8 @@ func _place_model(asset_name: String, x: float, z: float, scale_value: float,
 
 
 func _build_vegetation() -> void:
-	# A small hero tree anchors the neighborhood green space; smaller assets repeat
-	# around roads and lots with distance visibility limits for mobile devices.
+	# Trees are intentionally excluded from this experimental lightweight build;
+	# shrubs and ground plants provide the remaining vegetation.
 
 	var shrub_positions := [
 		Vector2(-42.0, -24.0), Vector2(-52.0, 16.0), Vector2(-36.0, 54.0),
