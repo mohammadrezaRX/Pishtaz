@@ -80,10 +80,17 @@ class_name VehicleConfig
 @export_range(1000.0, 16000.0, 1.0) var engine_rpm_rise_rate: float = 7800.0
 @export_range(1000.0, 12000.0, 1.0) var engine_rpm_fall_rate: float = 6200.0
 @export_range(0.5, 8.0, 0.01) var throttle_response: float = 4.0
-@export_range(0.0, 100.0, 0.1) var engine_braking_torque: float = 28.0
+# Maximum fallback coast-down drag for profiles without a measured/calibrated curve.
+@export_range(0.0, 100.0, 0.1) var engine_braking_torque: float = 45.0
+# Approximate compression resistance when the coupled engine is dragged below idle RPM.
+@export_range(0.0, 100.0, 0.1) var engine_stall_resistance_torque: float = 24.0
 @export_range(0.0, 100.0, 0.1) var idle_control_torque: float = 25.0
 @export var engine_torque_curve_rpm: PackedFloat32Array = PackedFloat32Array()
 @export var engine_torque_curve_nm: PackedFloat32Array = PackedFloat32Array()
+# Closed-throttle pumping/compression drag curve. These are calibration values,
+# not factory-published engine torque specifications.
+@export var engine_braking_curve_rpm: PackedFloat32Array = PackedFloat32Array()
+@export var engine_braking_curve_nm: PackedFloat32Array = PackedFloat32Array()
 @export var gear_ratios: PackedFloat32Array = PackedFloat32Array([3.45, 1.87, 1.36, 1.05, 0.85])
 @export_range(2.0, 6.0, 0.001) var final_drive: float = 4.20
 @export_range(0.65, 1.0, 0.001) var drivetrain_efficiency: float = 0.88
@@ -93,6 +100,7 @@ class_name VehicleConfig
 @export_range(0.05, 0.5, 0.001) var clutch_launch_engagement: float = 0.20
 @export_range(0.5, 8.0, 0.01) var clutch_engage_rate: float = 2.4
 @export_range(1.0, 12.0, 0.01) var clutch_release_rate: float = 5.0
+@export_range(1.0, 20.0, 0.1) var clutch_coast_engage_rate: float = 8.0
 @export_range(100.0, 1000.0, 0.1) var clutch_max_torque: float = 420.0
 @export_range(0.1, 2.5, 0.01) var clutch_idle_hold_speed: float = 1.5
 @export_range(0.0, 0.2, 0.005) var clutch_idle_hold_throttle: float = 0.03
