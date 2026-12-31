@@ -1,6 +1,8 @@
 extends Node
 class_name VehiclePhysics
 
+signal gear_shifted(previous_gear: int, new_gear: int, automatic: bool)
+
 var chassis: RigidBody3D
 var config: VehicleConfig
 var _wheels: Array[VehicleWheelState] = []
@@ -45,6 +47,7 @@ var _idle_clutch_assist_active := false
 func configure(owner: RigidBody3D, vehicle_config: VehicleConfig) -> void:
 	chassis = owner
 	config = vehicle_config
+	_transmission.neutral_selected = not config.automatic_transmission
 	var gravity_direction: Vector3 = ProjectSettings.get_setting("physics/3d/default_gravity_vector", Vector3.DOWN)
 	_gravity_vector = gravity_direction.normalized() * float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 	_wheels.clear()
@@ -124,7 +127,9 @@ func _simulate_vehicle(delta: float) -> void:
 	# A manual car cannot transmit idle-control torque at a standstill without
 	# either creeping or stalling. Use a gentle anti-stall clutch assist until
 	# the driver requests throttle; the normal clutch model resumes on launch.
+	var shift_sequence_before := _transmission.shift_sequence
 	_transmission.select_reverse(_reverse_input, forward_speed, _clutch.engagement, config)
+	_emit_transmission_shift_if_changed(shift_sequence_before)
 	var direction_change_pending := _transmission.direction_change_pending
 	var effective_throttle := 0.0 if direction_change_pending else _throttle_input
 	_idle_clutch_assist_active = (
@@ -136,10 +141,13 @@ func _simulate_vehicle(delta: float) -> void:
 	# Open the clutch during a direction change so engine torque cannot fight the brakes.
 	var clutch_driver_pedal := 0.0 if direction_change_pending or _idle_clutch_assist_active else (1.0 - _clutch_input)
 	_clutch.update(forward_speed, config, delta, clutch_driver_pedal)
+	shift_sequence_before = _transmission.shift_sequence
 	_transmission.update(_engine.rpm, delta, config, effective_throttle)
+	_emit_transmission_shift_if_changed(shift_sequence_before)
 	var gear_ratio := _transmission.get_ratio(config)
 	_engine.set_gear_ratio(gear_ratio)
-	_engine.update(effective_throttle, average_omega, _clutch.engagement, config, delta)
+	var engine_clutch_engagement := 0.0 if _transmission.neutral_selected else _clutch.engagement
+	_engine.update(effective_throttle, average_omega, engine_clutch_engagement, config, delta)
 	var clutch_torque := _clutch.transmit_torque(_engine.output_torque, config)
 	var total_torque := 0.0
 	if not direction_change_pending:
@@ -408,11 +416,28 @@ func _apply_aerodynamics(up: Vector3) -> void:
 	if downforce > 0.0:
 		chassis.apply_central_force(-up * downforce)
 
+func _emit_transmission_shift_if_changed(previous_sequence: int) -> void:
+	if _transmission.shift_sequence == previous_sequence:
+		return
+	gear_shifted.emit(
+		_transmission.last_shift_from,
+		_transmission.last_shift_to,
+		_transmission.last_shift_was_automatic
+	)
+
+
 func shift_up() -> bool:
-	return _transmission.shift_up(config, _clutch.engagement)
+	var previous_sequence := _transmission.shift_sequence
+	var shifted := _transmission.shift_up(config, _clutch.engagement)
+	_emit_transmission_shift_if_changed(previous_sequence)
+	return shifted
+
 
 func shift_down() -> bool:
-	return _transmission.shift_down(config, _clutch.engagement)
+	var previous_sequence := _transmission.shift_sequence
+	var shifted := _transmission.shift_down(config, _clutch.engagement)
+	_emit_transmission_shift_if_changed(previous_sequence)
+	return shifted
 
 func get_wheel_visual_values(index: int) -> Vector3:
 	if index < 0 or index >= _wheels.size():
@@ -426,6 +451,41 @@ func get_wheel_visual_geometry(index: int) -> Vector2:
 		return Vector2.ZERO
 	var wheel := _wheels[index]
 	return Vector2(wheel.camber_angle, wheel.lateral_offset)
+
+
+func get_drivetrain_audio_state() -> Dictionary:
+	var gear_ratio := _transmission.get_ratio(config)
+	var current_rpm := _engine.rpm
+	var redline_speed := config.get_speed_kmh_for_ratio(gear_ratio, config.redline_rpm)
+	var shift_progress := 1.0
+	if _transmission.shift_remaining > 0.0:
+		shift_progress = clampf(
+			1.0 - _transmission.shift_remaining / maxf(config.gear_shift_duration, 0.01),
+			0.0,
+			1.0
+		)
+	return {
+		"engine_rpm": current_rpm,
+		"engine_rpm_normalized": clampf((current_rpm - config.idle_rpm) / maxf(config.redline_rpm - config.idle_rpm, 1.0), 0.0, 1.0),
+		"engine_torque_nm": _engine.output_torque,
+		"engine_load": clampf(absf(_engine.output_torque) / maxf(config.peak_engine_torque, 1.0), 0.0, 1.0),
+		"throttle": _engine.throttle_state,
+		"gear": _transmission.get_display_gear(),
+		"gear_ratio": gear_ratio,
+		"gear_speed_at_current_rpm_kmh": config.get_speed_kmh_for_ratio(gear_ratio, current_rpm),
+		"gear_redline_speed_kmh": redline_speed,
+		"clutch_engagement": _clutch.engagement,
+		"automatic": config.automatic_transmission,
+		"neutral": _transmission.neutral_selected,
+		"reverse": _transmission.reverse_selected,
+		"shift_active": _transmission.shift_remaining > 0.0,
+		"shift_progress": shift_progress,
+		"shift_sequence": _transmission.shift_sequence,
+		"shift_from": _transmission.last_shift_from,
+		"shift_to": _transmission.last_shift_to,
+		"shift_was_automatic": _transmission.last_shift_was_automatic,
+		"vehicle_speed_kmh": _vehicle_speed * 3.6
+	}
 
 
 func get_debug_data() -> Dictionary:
@@ -468,7 +528,15 @@ func get_debug_data() -> Dictionary:
 		"speed_mps": _vehicle_speed,
 		"rpm": _engine.rpm,
 		"engine_torque": _engine.output_torque,
-		"gear": -1 if _transmission.reverse_selected else _transmission.gear_index + 1,
+		"throttle": _engine.throttle_state,
+		"engine_load": clampf(absf(_engine.output_torque) / maxf(config.peak_engine_torque, 1.0), 0.0, 1.0),
+		"gear": _transmission.get_display_gear(),
+		"gear_ratio": _transmission.get_ratio(config),
+		"gear_speed_kmh": config.get_speed_kmh_for_ratio(_transmission.get_ratio(config), _engine.rpm),
+		"gear_redline_speed_kmh": config.get_speed_kmh_for_ratio(_transmission.get_ratio(config), config.redline_rpm),
+		"automatic_transmission": config.automatic_transmission,
+		"neutral_selected": _transmission.neutral_selected,
+		"shift_sequence": _transmission.shift_sequence,
 		"direction_change_pending": _transmission.direction_change_pending,
 		"signed_speed_mps": chassis.linear_velocity.dot(-chassis.global_transform.basis.z.normalized()),
 		"shift_remaining": _transmission.shift_remaining,
