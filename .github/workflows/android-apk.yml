@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   build-android:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch'
     name: Build Android APK (Godot 4.8)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
