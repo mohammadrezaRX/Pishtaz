@@ -47,6 +47,26 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if config.automatic_transmission or config.gear_ratios.size() != 5:
 		push_error("Vehicle test failed: Peugeot Pars TU5 profile must be five-speed manual.")
 		return false
+
+	var expected_ratios := PackedFloat32Array([3.445, 1.85, 1.28, 0.968, 0.756])
+	for gear_index in range(expected_ratios.size()):
+		if absf(config.gear_ratios[gear_index] - expected_ratios[gear_index]) > 0.0001:
+			push_error("Vehicle test failed: Peugeot Pars BE4 gear ratio %d does not match the documented set." % (gear_index + 1))
+			return false
+	if absf(config.final_drive - 4.529) > 0.0001:
+		push_error("Vehicle test failed: Peugeot Pars BE4 final drive does not match the documented set.")
+		return false
+	if absf(config.get_gear_speed_kmh(5, 5600.0) - 189.6) > 0.4:
+		push_error("Vehicle test failed: fifth-gear speed derivation does not match the 5600 rpm reference.")
+		return false
+	var neutral_transmission := TRANSMISSION_SCRIPT.new()
+	neutral_transmission.neutral_selected = true
+	if neutral_transmission.get_display_gear() != 0 or neutral_transmission.get_ratio(config) != 0.0:
+		push_error("Vehicle test failed: neutral must display N and transmit no wheel torque.")
+		return false
+	if not neutral_transmission.shift_up(config, 0.0) or neutral_transmission.get_display_gear() != 1:
+		push_error("Vehicle test failed: shifting up from neutral did not engage first gear.")
+		return false
 	var parking_steer: float = steering.get_max_steering_angle(0.0, config)
 	var highway_steer: float = steering.get_max_steering_angle(25.0, config)
 	var highway_lateral_g := 25.0 * 25.0 * tan(highway_steer) / config.wheelbase / 9.81
@@ -290,6 +310,10 @@ func _run_vehicle_test() -> void:
 		quit(1)
 		return
 
+	if not bool(vehicle.call("shift_up")):
+		push_error("Vehicle test failed: manual Peugeot did not engage first gear from neutral.")
+		quit(1)
+		return
 	vehicle.call("set_touch_input", 0.0, 0.75, 0.0)
 	for i in range(180):
 		await physics_frame
