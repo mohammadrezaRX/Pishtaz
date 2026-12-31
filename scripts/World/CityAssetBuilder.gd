@@ -159,6 +159,29 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 	_module_batches[batch_key] = batch_data
 
 
+func _queue_apartment_panel(building: Node3D, source_name: String,
+		local_position: Vector3, yaw: float = 0.0) -> void:
+	_queue_module(building, "apartment", _apartment_source, source_name, local_position, yaw)
+	if source_name == "wall_window_centered_large_01":
+		# The modular kit stores the wall opening and glazing as separate meshes.
+		_queue_module(building, "apartment", _apartment_source,
+			"window_centered_large_01", local_position, yaw)
+	elif source_name == "wall_door_centered_large_01":
+		_queue_module(building, "apartment", _apartment_source,
+			"door_centered_large_01", local_position, yaw)
+
+
+func _queue_factory_panel(building: Node3D, source_name: String,
+		local_position: Vector3, yaw: float = 0.0) -> void:
+	_queue_module(building, "factory", _factory_source, source_name, local_position, yaw)
+	if source_name == "wall_window_centered_medium_01":
+		_queue_module(building, "factory", _factory_source,
+			"window_centered_medium_01", local_position, yaw)
+	elif source_name == "wall_door_garage_centered_01":
+		_queue_module(building, "factory", _factory_source,
+			"door_garage_centered_01", local_position, yaw)
+
+
 func _flush_module_batches() -> void:
 	for batch_key in _module_batches:
 		var batch_data: Dictionary = _module_batches[batch_key]
@@ -274,19 +297,19 @@ func _build_residential_building(building_name: String, center: Vector2,
 				front_piece = "wall_door_centered_large_01"
 			elif rng.randf() < 0.64:
 				front_piece = "wall_window_centered_large_01"
-			_queue_module(building, "apartment", _apartment_source, front_piece,
+			_queue_apartment_panel(building, front_piece,
 				Vector3(-half_width + float(column + 1) * 3.0, y, -half_depth))
 
 			var back_piece := "wall_window_centered_large_01" if rng.randf() < 0.28 else "wall_standard_standard_01"
-			_queue_module(building, "apartment", _apartment_source, back_piece,
+			_queue_apartment_panel(building, back_piece,
 				Vector3(-half_width + float(column) * 3.0, y, half_depth), PI)
 
 		for side_column in range(depth_units):
 			var left_piece := "wall_window_centered_large_01" if rng.randf() < 0.18 else "wall_standard_standard_01"
 			var right_piece := "wall_window_centered_large_01" if rng.randf() < 0.18 else "wall_standard_standard_01"
-			_queue_module(building, "apartment", _apartment_source, left_piece,
+			_queue_apartment_panel(building, left_piece,
 				Vector3(-half_width, y, -half_depth + float(side_column) * 3.0), PI * 0.5)
-			_queue_module(building, "apartment", _apartment_source, right_piece,
+			_queue_apartment_panel(building, right_piece,
 				Vector3(half_width, y, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
 
 
@@ -363,9 +386,9 @@ func _build_factory_block() -> void:
 	var half_width := width * 0.5
 	var half_depth := depth * 0.5
 	# Two six-metre loading doors give the industrial edge a distinct silhouette.
-	_queue_module(building, "factory", _factory_source, "wall_door_garage_centered_01",
+	_queue_factory_panel(building, "wall_door_garage_centered_01",
 		Vector3(-6.0, 0.0, -half_depth))
-	_queue_module(building, "factory", _factory_source, "wall_door_garage_centered_01",
+	_queue_factory_panel(building, "wall_door_garage_centered_01",
 		Vector3(12.0, 0.0, -half_depth))
 	for column in range(width_units):
 		var front_piece := "wall_standard_standard_01"
@@ -374,11 +397,11 @@ func _build_factory_block() -> void:
 		if column < 2 or column > 5:
 			if column == 0 or column == 1 or column == 6 or column == 7:
 				continue
-		_queue_module(building, "factory", _factory_source, front_piece,
-				Vector3(-half_width + float(column + 1) * 3.0, 0.0, -half_depth))
+		_queue_factory_panel(building, front_piece,
+			Vector3(-half_width + float(column + 1) * 3.0, 0.0, -half_depth))
 	for column in range(width_units):
 		var upper_piece := "wall_window_centered_medium_01" if column % 2 == 0 else "wall_standard_standard_01"
-		_queue_module(building, "factory", _factory_source, upper_piece,
+		_queue_factory_panel(building, upper_piece,
 			Vector3(-half_width + float(column + 1) * 3.0, 3.0, -half_depth))
 		_queue_module(building, "factory", _factory_source, "wall_standard_standard_01",
 			Vector3(-half_width + float(column) * 3.0, 3.0, half_depth), PI)
@@ -389,9 +412,9 @@ func _build_factory_block() -> void:
 		for floor_index in range(floor_count):
 			var y := float(floor_index) * 3.0
 			var side_piece := "wall_window_centered_medium_01" if floor_index == 1 and side_column % 2 == 0 else "wall_standard_standard_01"
-			_queue_module(building, "factory", _factory_source, side_piece,
+			_queue_factory_panel(building, side_piece,
 				Vector3(-half_width, y, -half_depth + float(side_column) * 3.0), PI * 0.5)
-			_queue_module(building, "factory", _factory_source, side_piece,
+			_queue_factory_panel(building, side_piece,
 				Vector3(half_width, y, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
 
 	for column in range(width_units):
