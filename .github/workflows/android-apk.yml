@@ -37,7 +37,7 @@ concurrency:
 
 jobs:
   build-android:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/debug/release-size-test-2026-12-31')
     name: Build Android APK (Godot 4.8)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -122,18 +122,13 @@ jobs:
           test -s Assets/Imported/Models/PolyHaven/modular_factory_facade/modular_factory_facade_1k.gltf
           echo "Full world and vehicle source assets retained for the installation build."
           du -sh Assets
-          
+
       - name: Validate and import project
         shell: bash
         run: |
           set -euo pipefail
           "$GODOT_BIN" --version
           "$GODOT_BIN" --headless --editor --path . --quit 2>&1 | tee "$RUNNER_TEMP/godot-import.log"
-          # The supplied GTA-derived FBX references 21 external DDS/TGA
-          # files that are not part of the handoff. Godot logs those known
-          # missing-image messages as ERROR while still importing the scene.
-          # Treat script/parse errors as fatal here; geometry and node hierarchy
-          # are validated again by the gameplay smoke and Peugeot asset audit.
           if grep -Eq 'SCRIPT ERROR:|Parse Error:|Failed to load script' "$RUNNER_TEMP/godot-import.log"; then
             echo "::error::Godot project import encountered a script or parse error."
             exit 1
@@ -174,7 +169,6 @@ jobs:
             exit 1
           fi
 
-      # Pure input helpers stay on VehicleController, avoiding startup-order dependencies.
       - name: Run four-wheel vehicle physics acceptance tests
         shell: bash
         run: |
@@ -231,10 +225,10 @@ jobs:
           test -s build/Pishtaz-release.apk
           file build/Pishtaz-release.apk
           python3 - <<'PY'
-          import os, sys, zipfile
+          import os, zipfile
           apk = "build/Pishtaz-release.apk"
           size = os.path.getsize(apk)
-          baseline = 354952153  # Existing ARM64 debug APK from run 52817688791.
+          baseline = 354952153
           print(f"RELEASE_APK_BYTES={size}")
           print(f"DEBUG_BASELINE_BYTES={baseline}")
           print(f"SIZE_REDUCTION_PERCENT={(baseline-size)/baseline*100:.2f}")
