@@ -47,6 +47,27 @@ var _gravity_vector := Vector3(0.0, -9.8, 0.0)
 var _has_previous_velocity := false
 var _idle_clutch_assist_active := false
 
+
+static func should_apply_idle_clutch_assist(
+	vehicle_speed: float,
+	service_brake: float,
+	handbrake: float,
+	throttle: float,
+	config: VehicleConfig,
+	automatic: bool = false,
+	neutral: bool = false,
+	direction_change_pending: bool = false
+) -> bool:
+	return (
+		not direction_change_pending
+		and not automatic
+		and not neutral
+		and absf(vehicle_speed) < config.clutch_idle_hold_speed
+		and (service_brake > 0.08 or handbrake > 0.08)
+		and throttle < config.clutch_idle_hold_throttle
+	)
+
+
 func configure(owner: RigidBody3D, vehicle_config: VehicleConfig) -> void:
 	chassis = owner
 	config = vehicle_config
@@ -137,13 +158,15 @@ func _simulate_vehicle(delta: float) -> void:
 	_emit_transmission_shift_if_changed(shift_sequence_before)
 	var direction_change_pending := _transmission.direction_change_pending
 	var effective_throttle := 0.0 if direction_change_pending else _throttle_input
-	_idle_clutch_assist_active = (
-		not direction_change_pending
-		and not config.automatic_transmission
-		and not _transmission.neutral_selected
-		and absf(forward_speed) < config.clutch_idle_hold_speed
-		and (_brake_input > 0.08 or _handbrake_input > 0.08)
-		and effective_throttle < config.clutch_idle_hold_throttle
+	_idle_clutch_assist_active = should_apply_idle_clutch_assist(
+		forward_speed,
+		_brake_input,
+		_handbrake_input,
+		effective_throttle,
+		config,
+		config.automatic_transmission,
+		_transmission.neutral_selected,
+		direction_change_pending
 	)
 	# Open the clutch during a direction change so engine torque cannot fight the brakes.
 	var clutch_driver_pedal := 0.0 if direction_change_pending or _idle_clutch_assist_active else (1.0 - _clutch_input)
