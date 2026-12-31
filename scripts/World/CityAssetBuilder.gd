@@ -458,6 +458,9 @@ func _add_building_shell_collision(parent: Node3D, width: float, depth: float, h
 	_add_collision_box(body, Vector3(width, height, thickness), Vector3(0.0, height * 0.5, depth * 0.5))
 	_add_collision_box(body, Vector3(thickness, height, depth), Vector3(-width * 0.5, height * 0.5, 0.0))
 	_add_collision_box(body, Vector3(thickness, height, depth), Vector3(width * 0.5, height * 0.5, 0.0))
+	# Close the unmodelled shell physically from above as well.
+	_add_collision_box(body, Vector3(width + 0.72, 0.28, depth + 0.72),
+		Vector3(0.0, height + 0.14, 0.0))
 	parent.add_child(body)
 
 
