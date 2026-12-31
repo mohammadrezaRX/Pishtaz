@@ -28,6 +28,14 @@ The Pars TU5 profile now uses the BE4 five-speed gearset published in an Iranian
 
 Final drive is 4.529. Speeds are calculated from the selected ratio, final drive, nominal 195/60 R15 rolling radius and engine RPM. They are kinematic reference values, not per-gear speed limiters. Real road speed still depends on engine load, available power, aerodynamic drag, tyre slip and road grade. The owner's-manual stated maximum speed (about 190 km/h for the cited manual TU5 version) is therefore a validation reference for the full vehicle, not a hard-coded speed cap.
 
+## Reference sources and model-year notes
+
+- [Iran Khodro Pars owner's manual — technical data, weights and tyre sizes](https://manualzz.com/doc/53328320/iran-khodro-pars-owner-s-manual): lists the TU5JP4L4 with a five-speed BE4 manual gearbox, 1185 kg reference mass, 195/60 R15 tyre option and 190 km/h manual maximum speed. A newer Pars manual edition lists 105 hp at 5600 rpm and 142 Nm at 4000 rpm; older editions list 108 hp at 5600 rpm for TU5. This profile follows the newer 105 hp rating.
+- [Iran Khodro after-sales service — Pars LX electrical service guide](https://cargeek.live/docs/IKCO_ParsLX_Electronics_ManualService.pdf): identifies the Pars LX with TU5 and is used as the model-specific application reference.
+- [BE4 technical training reference — gear ratios](https://cargeek.live/docs/%DA%A9%D8%A7%D8%B1%DA%AF%D8%A7%D9%87%20%D8%A7%D9%86%D8%AA%D9%82%D8%A7%D9%84%20%D9%82%D8%AF%D8%B1%D8%AA%20-%20%D9%81%D8%B5%D9%84%20%D8%B3%D9%87.pdf): lists the BE4 five-speed ratios and final-drive ratio used above. This is a technical training reference, not a gearset code/serial confirmation for every production year.
+
+The owner's manual does not print the BE4 tooth-pair table. Gearbox families can have variants, so the exact gearbox stamping/serial on a particular vehicle remains the final authority if a specific production year or replacement gearbox must be matched.
+
 ## Values requiring vehicle-specific calibration
 
 The owner's manual does not publish the complete measured engine torque curve, static front axle weight fraction, centre-of-gravity height, exact track width, spring rates, damper curves or tyre Magic-Formula coefficients. The intermediate torque-curve samples, idle speed/redline, and chassis/suspension entries remain tunable simulation estimates, not claimed factory measurements. The editable static front-weight fraction also derives the longitudinal centre-of-mass position from wheelbase when `derive_longitudinal_center_of_mass_from_weight_distribution` is enabled, so the spring preload, axle balance and rigid-body moment balance stay consistent.
