@@ -443,8 +443,10 @@ func _build_road() -> void:
 func _build_city_streets() -> void:
 	# A connected neighbourhood grid: parallel collector streets link residential
 	# blocks to four cross streets and the main avenue.
-	var street_material := asphalt_material.duplicate() as StandardMaterial3D
-	street_material.uv1_scale = Vector3(1.0, 340.0 / ROAD_ASPHALT_TILE_SIZE, 1.0)
+	var side_street_material := asphalt_material.duplicate() as StandardMaterial3D
+	side_street_material.uv1_scale = Vector3(1.0, 340.0 / ROAD_ASPHALT_TILE_SIZE, 1.0)
+	var cross_street_material := asphalt_material.duplicate() as StandardMaterial3D
+	cross_street_material.uv1_scale = Vector3(139.0 / ROAD_ASPHALT_TILE_SIZE, 8.0 / ROAD_ASPHALT_TILE_SIZE, 1.0)
 	for side_index in range(CITY_SIDE_ROAD_X.size()):
 		var x := float(CITY_SIDE_ROAD_X[side_index])
 		var street := StaticBody3D.new()
@@ -455,16 +457,18 @@ func _build_city_streets() -> void:
 		physics.friction = 1.0
 		street.physics_material_override = physics
 		var collision := CollisionShape3D.new()
+		collision.name = "CollisionShape3D_SideRoad"
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(8.0, 0.24, 340.0)
 		collision.shape = shape
 		street.add_child(collision)
 		var surface := MeshInstance3D.new()
+		surface.name = "AsphaltPBRSurface_SideRoad"
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(8.0, 340.0)
 		surface.mesh = plane
 		surface.position.y = 0.125
-		surface.material_override = street_material
+		surface.material_override = side_street_material
 		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		street.add_child(surface)
 		add_child(street)
@@ -493,7 +497,7 @@ func _build_city_streets() -> void:
 			plane.size = Vector2(segment_width, 8.0)
 			surface.mesh = plane
 			surface.position = Vector3(segment_center_x, 0.125, 0.0)
-			surface.material_override = street_material
+			surface.material_override = cross_street_material
 			surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			street.add_child(surface)
 		add_child(street)
