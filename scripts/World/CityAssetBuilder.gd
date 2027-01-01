@@ -16,6 +16,13 @@ const ROOF_COLORS: Array[Color] = [
 	Color(0.48, 0.40, 0.30)
 ]
 
+const FACADE_TINTS: Array[Color] = [
+	Color(0.96, 0.91, 0.82), Color(0.82, 0.86, 0.84),
+	Color(0.91, 0.84, 0.74), Color(0.79, 0.82, 0.86),
+	Color(0.88, 0.89, 0.81), Color(0.93, 0.86, 0.82),
+	Color(0.82, 0.78, 0.70)
+]
+
 var _terrain: TerrainGenerator
 var _apartment_source: Node3D
 var _factory_source: Node3D
@@ -148,6 +155,7 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 			var material_copy := active_material.duplicate() as Material
 			if material_copy is StandardMaterial3D:
 				var standard := material_copy as StandardMaterial3D
+				standard.vertex_color_use_as_albedo = true
 				var material_hint := (active_material.resource_name + " " + active_material.resource_path).to_lower()
 				var is_named_glass := material_hint.contains("glass")
 				# The official glTF kits place glazing as the second primitive on
@@ -174,13 +182,17 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 			batch_mesh.surface_set_material(surface, material_copy)
 		_module_batches[batch_key] = {
 			"mesh": batch_mesh,
-			"transforms": []
+			"transforms": [],
+			"colors": []
 		}
 	var batch_data: Dictionary = _module_batches[batch_key]
 	var transforms: Array = batch_data["transforms"]
+	var colors: Array = batch_data["colors"]
 	var module_transform := Transform3D(Basis(Vector3.UP, yaw), local_position)
 	transforms.append(building.transform * module_transform)
+	colors.append(building.get_meta("facade_tint", Color.WHITE))
 	batch_data["transforms"] = transforms
+	batch_data["colors"] = colors
 	_module_batches[batch_key] = batch_data
 
 
@@ -220,10 +232,12 @@ func _flush_module_batches() -> void:
 		var batch_data: Dictionary = _module_batches[batch_key]
 		var source_mesh := batch_data["mesh"] as Mesh
 		var transforms: Array = batch_data["transforms"]
+		var colors: Array = batch_data["colors"]
 		if source_mesh == null or transforms.is_empty():
 			continue
 		var multimesh := MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = true
 		multimesh.mesh = source_mesh
 		multimesh.instance_count = transforms.size()
 		var mesh_bounds := source_mesh.get_aabb()
@@ -231,6 +245,7 @@ func _flush_module_batches() -> void:
 		for index in range(transforms.size()):
 			var instance_transform: Transform3D = transforms[index]
 			multimesh.set_instance_transform(index, instance_transform)
+			multimesh.set_instance_color(index, colors[index])
 			var instance_bounds: AABB = instance_transform * mesh_bounds
 			combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
 		multimesh.custom_aabb = combined_bounds.grow(0.45)
@@ -325,6 +340,7 @@ func _build_residential_building(building_name: String, center: Vector2,
 	building.rotation.y = yaw
 	building.set_meta("building_type", building_type)
 	building.set_meta("footprint", Vector2(width, depth))
+	building.set_meta("facade_tint", FACADE_TINTS[posmod(seed_value, FACADE_TINTS.size())])
 	add_child(building)
 
 	var rng := RandomNumberGenerator.new()
@@ -430,6 +446,7 @@ func _build_factory_block() -> void:
 	building.position = Vector3(center.x, _terrain.height_at(center.x, center.y), center.y)
 	building.rotation.y = -PI * 0.5
 	building.set_meta("building_type", "industrial")
+	building.set_meta("facade_tint", Color(0.78, 0.81, 0.79))
 	add_child(building)
 
 	var half_width := width * 0.5
