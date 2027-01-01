@@ -577,14 +577,19 @@ func _build_vegetation() -> void:
 	for side in [-1.0, 1.0]:
 		for z in [-118.0, -48.0, 36.0, 108.0]:
 			tree_points.append(Vector2(side * 105.0, z))
+	# Remove any tree candidate that intersects a carriageway or junction.
+	var clear_tree_points: Array[Vector2] = []
+	for point in tree_points:
+		if not _is_near_road_corridor(point, 8.0):
+			clear_tree_points.append(point)
 	var fringe_rng := RandomNumberGenerator.new()
 	fringe_rng.seed = 82034
 	for side in [-1.0, 1.0]:
-		for index in range(6):
-			var z := -160.0 + float(index) * 62.0 + fringe_rng.randf_range(-14.0, 14.0)
+		for index in range(11):
+			var z := -170.0 + float(index) * 34.0 + fringe_rng.randf_range(-10.0, 10.0)
 			var x := side * fringe_rng.randf_range(162.0, 178.0)
-			tree_points.append(Vector2(x, z))
-	var tree_placements := _make_vegetation_transforms(tree_points, 82031, 0.94, 1.06)
+			clear_tree_points.append(Vector2(x, z))
+	var tree_placements := _make_vegetation_transforms(clear_tree_points, 82031, 0.94, 1.06)
 	var tree_transforms := _add_pachira_tree_variant_batches(tree_placements)
 	_tree_instance_count = tree_transforms.size()
 	_add_tree_trunk_collisions(tree_transforms)
@@ -599,7 +604,7 @@ func _build_vegetation() -> void:
 	]
 	for side in [-1.0, 1.0]:
 		for z in [-168.0, -112.0, -56.0, 20.0, 84.0, 148.0]:
-			shrub_points.append(Vector2(side * 148.0, z + fringe_rng.randf_range(-12.0, 12.0)))
+			shrub_points.append(Vector2(side * 166.0, z + fringe_rng.randf_range(-12.0, 12.0)))
 	var shrub_transforms := _make_vegetation_transforms(shrub_points, 82032, 0.72, 1.18)
 	_shrub_instance_count = _add_vegetation_asset_batches("shrub_03", SHRUB_ASSET, shrub_transforms)
 
@@ -609,20 +614,35 @@ func _build_vegetation() -> void:
 	var weed_points: Array[Vector2] = []
 	for index in range(25):
 		var z := -160.0 + float(index) * 13.0
-		if absf(z + 44.0) > 8.0 and absf(z - 96.0) > 8.0:
-			weed_points.append(Vector2(-18.5, z))
-		var east_z := z + 6.5
-		if absf(east_z + 44.0) > 8.0 and absf(east_z - 96.0) > 8.0:
-			weed_points.append(Vector2(18.5, east_z))
+		var west_point := Vector2(-18.5, z)
+		if not _is_near_road_corridor(west_point, 5.0):
+			weed_points.append(west_point)
+		var east_point := Vector2(18.5, z + 6.5)
+		if not _is_near_road_corridor(east_point, 5.0):
+			weed_points.append(east_point))
 	# Add irregular natural grass patches on the outer hills; the road verge
 	# strips remain sparse and carefully clear of the carriageways.
 	for side in [-1.0, 1.0]:
 		for index in range(40):
 			var grass_x := side * fringe_rng.randf_range(138.0, 224.0)
 			var grass_z := fringe_rng.randf_range(-224.0, 224.0)
-			weed_points.append(Vector2(grass_x, grass_z))
+			var grass_point := Vector2(grass_x, grass_z)
+			if not _is_near_road_corridor(grass_point, 6.0):
+				weed_points.append(grass_point)
 	var weed_transforms := _make_grass_strip_transforms(weed_points, 82033, 2.0, 2.9)
 	_weed_instance_count = _add_vegetation_asset_batches("weed_plant_02", WEED_ASSET, weed_transforms)
+
+
+func _is_near_road_corridor(point: Vector2, margin: float = 0.0) -> bool:
+	if absf(point.x) <= 11.0 + margin:
+		return true
+	for road_x in [-82.0, 82.0]:
+		if absf(point.x - float(road_x)) <= 4.0 + margin:
+			return true
+	for junction_z in [-96.5, -26.5, 43.5, 113.5]:
+		if absf(point.y - float(junction_z)) <= 4.0 + margin and absf(point.x) <= 150.0 + margin:
+			return true
+	return false
 
 
 func _make_grass_strip_transforms(points: Array[Vector2], seed_value: int,
