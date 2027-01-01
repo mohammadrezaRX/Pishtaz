@@ -749,6 +749,7 @@ func _build_hud() -> void:
 	graphics_label.add_theme_font_size_override("font_size", 12)
 	debug_content.add_child(graphics_label)
 	graphics_quality_option = OptionButton.new()
+	graphics_quality_option.name = "GraphicsQualitySelector"
 	graphics_quality_option.custom_minimum_size = Vector2(330.0, 34.0)
 	graphics_quality_option.focus_mode = Control.FOCUS_NONE
 	for index in range(graphics_manager.get_profile_names().size()):
