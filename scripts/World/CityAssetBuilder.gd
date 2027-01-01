@@ -619,7 +619,7 @@ func _build_vegetation() -> void:
 			weed_points.append(west_point)
 		var east_point := Vector2(18.5, z + 6.5)
 		if not _is_near_road_corridor(east_point, 5.0):
-			weed_points.append(east_point))
+			weed_points.append(east_point)
 	# Add irregular natural grass patches on the outer hills; the road verge
 	# strips remain sparse and carefully clear of the carriageways.
 	for side in [-1.0, 1.0]:
@@ -740,6 +740,7 @@ func _add_vegetation_asset_batches(asset_name: String, asset_path: String,
 	_vegetation_batch_count += created_batches
 	return placements.size()
 
+
 func _relative_transform_to_root(node: Node3D, model_root: Node3D) -> Transform3D:
 	var result := node.transform
 	var parent := node.get_parent()
@@ -852,6 +853,7 @@ func _add_pachira_tree_variant_batches(placements: Array[Transform3D]) -> Array[
 				_vegetation_batch_count += 1
 	asset_root.free()
 	return final_placements
+
 
 func _add_tree_trunk_collisions(placements: Array[Transform3D]) -> void:
 	# One compact trunk proxy per visible tree; the broad canopy stays non-solid.
