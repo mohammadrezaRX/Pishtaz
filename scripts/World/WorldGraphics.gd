@@ -83,6 +83,130 @@ static func _add_terrain_triangle(
 		surface_tool.add_vertex(Vector3(point.x, terrain_height(point.x, point.y), point.y))
 
 
+static func build_vegetation(parent: Node3D) -> void:
+	# Instanced, collision-free landscape vegetation. Keep it outside the drivable
+	# corridor and the generated urban blocks; one batch per material/mesh.
+	var vegetation_root := Node3D.new()
+	vegetation_root.name = "InstancedLandscapeVegetation"
+	parent.add_child(vegetation_root)
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9042027
+
+	var trunk_material := StandardMaterial3D.new()
+	trunk_material.albedo_color = Color(0.22, 0.115, 0.055)
+	trunk_material.roughness = 1.0
+	var leaf_materials: Array[StandardMaterial3D] = []
+	for leaf_color in [
+		Color(0.105, 0.285, 0.105),
+		Color(0.16, 0.355, 0.12),
+		Color(0.235, 0.405, 0.15)
+	]:
+		var leaf := StandardMaterial3D.new()
+		leaf.albedo_color = leaf_color
+		leaf.roughness = 0.96
+		leaf_materials.append(leaf)
+
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.top_radius = 0.13
+	trunk_mesh.bottom_radius = 0.24
+	trunk_mesh.height = 3.8
+	var canopy_mesh := SphereMesh.new()
+	canopy_mesh.radius = 1.0
+	canopy_mesh.height = 2.0
+	canopy_mesh.radial_segments = 10
+	canopy_mesh.rings = 6
+
+	var trunk_transforms: Array[Transform3D] = []
+	var canopy_batches: Array = [[], [], []]
+	for tree_index in range(34):
+		var side := -1.0 if tree_index % 2 == 0 else 1.0
+		var x := side * rng.randf_range(92.0, 238.0)
+		var z := rng.randf_range(-230.0, 230.0)
+		if absf(z - 63.0) < 22.0 or absf(z + 63.0) < 22.0:
+			z += 28.0 if z >= 0.0 else -28.0
+		var ground_y := terrain_height(x, z)
+		var tree_scale := rng.randf_range(0.82, 1.28)
+		trunk_transforms.append(Transform3D(
+			Basis().scaled(Vector3(tree_scale, tree_scale, tree_scale)),
+			Vector3(x, ground_y + 1.9 * tree_scale, z)
+		))
+		# Five overlapping rounded crowns create a less artificial silhouette
+		# than stacked cones while retaining a very small mesh/material budget.
+		for cluster_index in range(5):
+			var offset := Vector3.ZERO
+			if cluster_index > 0:
+				var angle := float(cluster_index - 1) * TAU / 4.0 + rng.randf_range(-0.22, 0.22)
+				offset = Vector3(cos(angle) * 0.72, rng.randf_range(-0.18, 0.32), sin(angle) * 0.72)
+			var crown_scale := rng.randf_range(0.78, 1.08) * tree_scale
+			var material_index := rng.randi_range(0, leaf_materials.size() - 1)
+			var crown_position := Vector3(x, ground_y + 3.35 * tree_scale, z) + offset * tree_scale
+			canopy_batches[material_index].append(Transform3D(
+				Basis().scaled(Vector3(crown_scale * 1.12, crown_scale, crown_scale * 1.12)),
+				crown_position
+			))
+
+	_add_multimesh(vegetation_root, "DistantTreeTrunks", trunk_mesh, trunk_material, trunk_transforms)
+	for material_index in range(leaf_materials.size()):
+		_add_multimesh(
+			vegetation_root,
+			"DistantTreeCanopy%d" % material_index,
+			canopy_mesh,
+			leaf_materials[material_index],
+			canopy_batches[material_index]
+		)
+
+	# Low-profile grass tufts are decorative only: no physics bodies or collision.
+	# Two crossed tapered blades per tuft are instanced as a single mesh.
+	var grass_surface := SurfaceTool.new()
+	grass_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blade_colors := [
+		Color(0.30, 0.43, 0.16),
+		Color(0.43, 0.52, 0.20),
+		Color(0.20, 0.34, 0.12)
+	]
+	for blade_index in range(2):
+		var angle := float(blade_index) * PI * 0.5
+		var direction := Vector3(cos(angle), 0.0, sin(angle))
+		var side_vector := Vector3(-direction.z, 0.0, direction.x) * 0.075
+		var base := Vector3.ZERO
+		var tip := direction * 0.10 + Vector3(0.0, 0.62, 0.0)
+		var left := base - side_vector
+		var right := base + side_vector
+		grass_surface.set_color(blade_colors[blade_index])
+		grass_surface.add_vertex(left)
+		grass_surface.add_vertex(right)
+		grass_surface.add_vertex(tip)
+	grass_surface.generate_normals()
+	var grass_mesh := grass_surface.commit()
+	var grass_material := StandardMaterial3D.new()
+	grass_material.vertex_color_use_as_albedo = true
+	grass_material.roughness = 1.0
+	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var grass_transforms: Array[Transform3D] = []
+	for tuft_index in range(1050):
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var x := side * rng.randf_range(56.0, 246.0)
+		var z := rng.randf_range(-245.0, 245.0)
+		# Keep the cross streets and their shoulders clear.
+		if absf(z - 63.0) < 9.0 or absf(z + 63.0) < 9.0:
+			continue
+		var scale := rng.randf_range(0.68, 1.32)
+		var rotation := rng.randf_range(0.0, TAU)
+		var position := Vector3(x, terrain_height(x, z) + 0.015, z)
+		grass_transforms.append(Transform3D(
+			Basis(Vector3.UP, rotation).scaled(Vector3(scale, scale, scale)),
+			position
+		))
+	var grass_batch := _add_multimesh(
+		vegetation_root, "InstancedGrassTufts", grass_mesh, grass_material, grass_transforms
+	)
+	if grass_batch != null:
+		grass_batch.visibility_range_end = 105.0
+		grass_batch.visibility_range_end_margin = 12.0
+
+
 static func build_city(parent: Node3D, concrete_material: Material) -> void:
 	var city_root := Node3D.new()
 	city_root.name = "ProceduralCityBlocks"
