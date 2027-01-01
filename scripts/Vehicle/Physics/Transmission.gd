@@ -93,7 +93,8 @@ func get_torque_scale(config: VehicleConfig) -> float:
 	if shift_remaining <= 0.0:
 		return 1.0
 	var progress := 1.0 - shift_remaining / maxf(config.gear_shift_duration, 0.01)
-	return lerpf(0.22, 1.0, smoothstep(0.0, 1.0, progress))
+	# With the clutch disengaged, a manual shift briefly interrupts wheel torque.
+	return smoothstep(0.0, 1.0, progress)
 
 
 func select_reverse(enabled: bool, vehicle_speed: float, _clutch_engagement: float, config: VehicleConfig) -> void:
