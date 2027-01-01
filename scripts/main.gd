@@ -495,6 +495,109 @@ func _build_city_streets() -> void:
 			street.add_child(surface)
 		add_child(street)
 
+	_build_city_sidewalks()
+
+
+func _get_collector_road_segments() -> Array[Vector2]:
+	var segments: Array[Vector2] = []
+	var cursor := -170.0
+	for junction_value in CITY_CROSS_STREET_Z:
+		var junction_z := float(junction_value)
+		var opening_start := junction_z - 5.5
+		if opening_start > cursor:
+			segments.append(Vector2((cursor + opening_start) * 0.5, opening_start - cursor))
+		cursor = junction_z + 5.5
+	if 170.0 > cursor:
+		segments.append(Vector2((cursor + 170.0) * 0.5, 170.0 - cursor))
+	return segments
+
+
+func _queue_sidewalk_segment(
+	transforms: Array[Transform3D],
+	collision_body: StaticBody3D,
+	center: Vector3,
+	length: float,
+	crosswise: bool = false
+) -> void:
+	var basis := Basis()
+	if crosswise:
+		basis = Basis(Vector3.UP, PI * 0.5)
+	basis = basis.scaled(Vector3(1.0, 1.0, length))
+	transforms.append(Transform3D(basis, center))
+
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.8, 0.16, length)
+	collision.shape = shape
+	collision.position = center
+	if crosswise:
+		collision.rotation.y = PI * 0.5
+	collision_body.add_child(collision)
+
+
+func _build_city_sidewalks() -> void:
+	# Concrete walkways are a shared PBR MultiMesh, while a single static body
+	# carries the matching collision segments. Junction openings line up with
+	# the cross streets so paths join instead of ending at random road edges.
+	var sidewalk_mesh := BoxMesh.new()
+	sidewalk_mesh.size = Vector3(2.8, 0.16, 1.0)
+	var sidewalk_transforms: Array[Transform3D] = []
+	var collision_body := StaticBody3D.new()
+	collision_body.name = "CitySidewalkCollision"
+	collision_body.set_meta("surface_friction", 0.82)
+	var sidewalk_physics := PhysicsMaterial.new()
+	sidewalk_physics.friction = 0.86
+	collision_body.physics_material_override = sidewalk_physics
+	add_child(collision_body)
+	const SIDEWALK_CENTER_Y := 0.205
+
+	# Main avenue sidewalks sit directly beyond the existing concrete shoulders.
+	for side in [-1.0, 1.0]:
+		for segment in _get_main_road_curb_segments():
+			_queue_sidewalk_segment(
+				sidewalk_transforms, collision_body,
+				Vector3(float(side) * 15.55, SIDEWALK_CENTER_Y, segment.x),
+				segment.y
+			)
+
+	# Collector street walks stop for each cross-street junction, with a curb
+	# opening on both sides so the pedestrian route continues across the junction.
+	for side in [-1.0, 1.0]:
+		for segment in _get_collector_road_segments():
+			_queue_sidewalk_segment(
+				sidewalk_transforms, collision_body,
+				Vector3(float(side) * 87.4, SIDEWALK_CENTER_Y, segment.x),
+				segment.y
+			)
+
+	# Cross-street sidewalks are split around both collector roads and the main
+	# avenue, then meet the longitudinal walks at their edges.
+	var cross_segments: Array[Vector2] = [
+		Vector2(-118.0, 64.0),
+		Vector2(-46.075, 63.85),
+		Vector2(46.075, 63.85),
+		Vector2(118.0, 64.0)
+	]
+	for junction_value in CITY_CROSS_STREET_Z:
+		var junction_z := float(junction_value)
+		for side in [-1.0, 1.0]:
+			for segment in cross_segments:
+				_queue_sidewalk_segment(
+					sidewalk_transforms, collision_body,
+					Vector3(segment.x, SIDEWALK_CENTER_Y, junction_z + float(side) * 5.4),
+					segment.y,
+					true
+				)
+
+	var sidewalk_batch := _add_multimesh_batch(
+		"CitySidewalkPavers", sidewalk_mesh, concrete_material, sidewalk_transforms
+	)
+	if sidewalk_batch != null:
+		sidewalk_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	print("CITY_SIDEWALK_READY segments=%d collision_shapes=%d" % [
+		sidewalk_transforms.size(), collision_body.get_child_count()
+	])
+
 
 func _build_road_markings() -> void:
 	var line := _make_material(Color(0.88, 0.89, 0.84), 0.85)
