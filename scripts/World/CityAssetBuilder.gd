@@ -39,6 +39,7 @@ var _commercial_count := 0
 var _warehouse_count := 0
 var _module_batch_count := 0
 var _module_instance_count := 0
+var _crown_module_instance_count := 0
 var _reflective_glass_surface_count := 0
 var _tree_instance_count := 0
 var _tree_variant_instance_counts: Dictionary = {"a": 0, "b": 0, "c": 0, "d": 0}
@@ -197,6 +198,12 @@ func _queue_module(building: Node3D, kit_key: String, source_root: Node3D,
 	_module_batches[batch_key] = batch_data
 
 
+func _queue_crown_module(building: Node3D, local_position: Vector3, yaw: float = 0.0) -> void:
+	_queue_module(building, "apartment", _apartment_source,
+		"crown_standard_standard_01", local_position, yaw)
+	_crown_module_instance_count += 1
+
+
 func _queue_apartment_panel(building: Node3D, source_name: String,
 		local_position: Vector3, yaw: float = 0.0) -> void:
 	_queue_module(building, "apartment", _apartment_source, source_name, local_position, yaw)
@@ -260,13 +267,10 @@ func _flush_module_batches() -> void:
 		var batch_instance := MultiMeshInstance3D.new()
 		batch_instance.name = "CityModuleBatch_" + str(batch_key).replace(":", "_")
 		batch_instance.multimesh = multimesh
-		# Dense modular facade batches are a major mobile shadow-map cost.
-		# Keep their full PBR materials, but reserve real-time shadows for the
-		# vehicle, sunlit terrain and selected hero props on desktop.
-		batch_instance.cast_shadow = (
-			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		)
+		# Buildings provide the large-scale depth cues missing from the old flat
+		# mobile look. Batches are split into 256m cells to keep shadow-pass culling useful.
+		batch_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		batch_instance.add_to_group("pishtaz_city_shadow_casters")
 		add_child(batch_instance)
 		_module_batch_count += 1
 		_module_instance_count += transforms.size()
@@ -301,10 +305,8 @@ func _flush_roof_batch() -> void:
 	roof_batch.name = "CityRoofBatch"
 	roof_batch.multimesh = multimesh
 	roof_batch.material_override = _roof_material
-	roof_batch.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
+	roof_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	roof_batch.add_to_group("pishtaz_city_shadow_casters")
 	add_child(roof_batch)
 
 
@@ -437,6 +439,20 @@ func _build_residential_building(building_name: String, center: Vector2,
 			Vector3(-half_width, cornice_y, -half_depth + float(side_column) * 3.0), PI * 0.5)
 		_queue_module(building, "apartment", _apartment_source, "cornice_standard_standard_01",
 			Vector3(half_width, cornice_y, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
+
+	# A subset of homes uses the kit's real 0.75m crown module to vary the
+	# roofline silhouette. Its lower edge overlaps the roof cap as a parapet.
+	if posmod(seed_value, 3) == 0:
+		for column in range(width_units):
+			_queue_crown_module(building,
+				Vector3(-half_width + float(column + 1) * 3.0, cornice_y, -half_depth))
+			_queue_crown_module(building,
+				Vector3(-half_width + float(column) * 3.0, cornice_y, half_depth), PI)
+		for side_column in range(depth_units):
+			_queue_crown_module(building,
+				Vector3(-half_width, cornice_y, -half_depth + float(side_column) * 3.0), PI * 0.5)
+			_queue_crown_module(building,
+				Vector3(half_width, cornice_y, -half_depth + float(side_column + 1) * 3.0), -PI * 0.5)
 
 	_add_building_shell_collision(building, width, depth, wall_height)
 	_queue_roof(building, width, depth, wall_height, roof_color)
@@ -968,9 +984,9 @@ func _make_roof_material() -> StandardMaterial3D:
 
 
 func _finish_city_build() -> void:
-	print("PISHTAZ_CITY_ASSETS_READY buildings=%d residential=%d commercial=%d warehouse=%d module_batches=%d module_instances=%d trees=%d shrub_clusters=%d grass_strips=%d vegetation_batches=%d rock_props=%d" % [
+	print("PISHTAZ_CITY_ASSETS_READY buildings=%d residential=%d commercial=%d warehouse=%d module_batches=%d module_instances=%d crown_modules=%d trees=%d shrub_clusters=%d grass_strips=%d vegetation_batches=%d rock_props=%d" % [
 		_building_count, _residential_count, _commercial_count, _warehouse_count,
-		_module_batch_count, _module_instance_count, _tree_instance_count,
+		_module_batch_count, _module_instance_count, _crown_module_instance_count, _tree_instance_count,
 		_shrub_instance_count, _weed_instance_count, _vegetation_batch_count,
 		_placed_model_count
 	])
@@ -984,6 +1000,7 @@ func get_city_audit_data() -> Dictionary:
 		"warehouse_count": _warehouse_count,
 		"module_batch_count": _module_batch_count,
 		"module_instance_count": _module_instance_count,
+		"crown_module_instance_count": _crown_module_instance_count,
 		"roof_instance_count": _roof_transforms.size(),
 		"reflective_glass_surface_count": _reflective_glass_surface_count,
 		"tree_instance_count": _tree_instance_count,
