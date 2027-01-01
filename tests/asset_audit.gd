@@ -10,9 +10,9 @@ const REMOVED_VEHICLE_MODELS := [
 ]
 
 const EXPECTED_BATCHES := {
-	"RoadEdgeMarkingBatch": 6,
-	"ParkingLaneMarkingBatch": 6,
-	"CenterLaneMarkingBatch": 24,
+	"RoadEdgeMarkingBatch": 10,
+	"ParkingLaneMarkingBatch": 10,
+	"CenterLaneMarkingBatch": 22,
 	"ParkingBayMarkingBatch": 10,
 	"RoadsideLampPoleBatch": 14,
 	"RoadsideLampArmBatch": 14,
@@ -532,17 +532,17 @@ func _audit_procedural_vehicle_geometry() -> void:
 		if (
 			shoulder_batch == null
 			or shoulder_batch.multimesh == null
-			or shoulder_batch.multimesh.instance_count != 3
+			or shoulder_batch.multimesh.instance_count != 5
 			or not (shoulder_batch.multimesh.mesh is PlaneMesh)
 		):
-			push_error("CITY_SHOULDER_AUDIT_FAIL %s must contain three concrete sections." % shoulder_name)
+			push_error("CITY_SHOULDER_AUDIT_FAIL %s must contain five concrete sections." % shoulder_name)
 			failed = true
 			shoulder_errors += 1
 	if shoulder_errors == 0:
-		print("CITY_SHOULDER_AUDIT_PASS left_right_sections=3 junction_gaps=true")
+		print("CITY_SHOULDER_AUDIT_PASS left_right_sections=5 junction_gaps=true")
 
 	var cross_street_errors := 0
-	var expected_cross_street_positions := [-44.0, 96.0]
+	var expected_cross_street_positions := [-96.5, -26.5, 43.5, 113.5]
 	for index in range(expected_cross_street_positions.size()):
 		var street := scene.get_node_or_null("CityCrossStreet_%02d" % (index + 1)) as StaticBody3D
 		var west_collision := street.get_node_or_null("CollisionShape3D_West") as CollisionShape3D if street != null else null
@@ -558,21 +558,50 @@ func _audit_procedural_vehicle_geometry() -> void:
 			or absf(street.position.z - float(expected_cross_street_positions[index])) > 0.01
 			or west_shape == null
 			or east_shape == null
-			or west_shape.size != Vector3(84.0, 0.24, 7.0)
-			or east_shape.size != Vector3(84.0, 0.24, 7.0)
+			or west_shape.size != Vector3(139.0, 0.24, 8.0)
+			or east_shape.size != Vector3(139.0, 0.24, 8.0)
 			or west_collision.position.x >= 0.0
 			or east_collision.position.x <= 0.0
 			or west_plane == null
 			or east_plane == null
-			or west_plane.size != Vector2(84.0, 7.0)
-			or east_plane.size != Vector2(84.0, 7.0)
+			or west_plane.size != Vector2(139.0, 8.0)
+			or east_plane.size != Vector2(139.0, 8.0)
 		):
 			cross_street_errors += 1
 	if cross_street_errors > 0:
-		push_error("CITY_STREET_AUDIT_FAIL expected_two_connected_cross_streets errors=%d" % cross_street_errors)
+		push_error("CITY_STREET_AUDIT_FAIL expected_four_connected_cross_streets errors=%d" % cross_street_errors)
 		failed = true
 	else:
-		print("CITY_STREET_AUDIT_PASS cross_streets=2 west_east_segments=true shared_main_avenue_surface=true collision=true")
+		print("CITY_STREET_AUDIT_PASS cross_streets=4 west_east_segments=true shared_main_avenue_surface=true collision=true")
+
+	var side_street_errors := 0
+	var expected_side_street_positions := [-82.0, 82.0]
+	for index in range(expected_side_street_positions.size()):
+		var street := scene.get_node_or_null("CitySideStreet_%02d" % (index + 1)) as StaticBody3D
+		var collision := street.get_node_or_null("CollisionShape3D_SideRoad") as CollisionShape3D if street != null else null
+		var shape := collision.shape as BoxShape3D if collision != null else null
+		var surface := street.get_node_or_null("AsphaltPBRSurface_SideRoad") as MeshInstance3D if street != null else null
+		var plane := surface.mesh as PlaneMesh if surface != null else null
+		if (
+			street == null
+			or absf(street.position.x - float(expected_side_street_positions[index])) > 0.01
+			or shape == null
+			or shape.size != Vector3(8.0, 0.24, 340.0)
+			or plane == null
+			or plane.size != Vector2(8.0, 340.0)
+		):
+			side_street_errors += 1
+	if side_street_errors > 0:
+		push_error("CITY_SIDE_STREET_AUDIT_FAIL expected_two_collector_streets errors=%d" % side_street_errors)
+		failed = true
+	else:
+		print("CITY_SIDE_STREET_AUDIT_PASS side_streets=2 length=340m collision=true")
+	var neighbourhood_markings := scene.get_node_or_null("NeighbourhoodRoadCenterMarkings") as MultiMeshInstance3D
+	if neighbourhood_markings == null or neighbourhood_markings.multimesh == null or neighbourhood_markings.multimesh.instance_count <= 0:
+		push_error("CITY_ROAD_MARKING_AUDIT_FAIL connected neighbourhood streets have no centre markings.")
+		failed = true
+	else:
+		print("CITY_ROAD_MARKING_AUDIT_PASS connected_street_markings=%d" % neighbourhood_markings.multimesh.instance_count)
 
 	var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
 	var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
