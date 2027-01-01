@@ -777,16 +777,17 @@ func _audit_procedural_vehicle_geometry() -> void:
 	else:
 		print("LIGHTING_AUDIT_PASS desktop_two_split_shadows=true")
 
+	var expected_mobile_fps_cap := int(scene.call("_get_mobile_fps_limit"))
 	scene.call("_apply_mobile_runtime_profile", true)
 	var mobile_viewport := scene.get_viewport()
-	if mobile_viewport.msaa_3d != Viewport.MSAA_2X or absf(mobile_viewport.scaling_3d_scale - 0.96) > 0.001 or mobile_viewport.anisotropic_filtering_level != 4 or Engine.max_fps != 60:
-		push_error("MOBILE_PROFILE_AUDIT_FAIL scale=%.2f msaa=%d anisotropy=%d max_fps=%d" % [
+	if mobile_viewport.msaa_3d != Viewport.MSAA_2X or absf(mobile_viewport.scaling_3d_scale - 0.96) > 0.001 or mobile_viewport.anisotropic_filtering_level != 4 or Engine.max_fps != expected_mobile_fps_cap:
+		push_error("MOBILE_PROFILE_AUDIT_FAIL scale=%.2f msaa=%d anisotropy=%d max_fps=%d expected_display_cap=%d" % [
 			mobile_viewport.scaling_3d_scale, mobile_viewport.msaa_3d,
-			mobile_viewport.anisotropic_filtering_level, Engine.max_fps
+			mobile_viewport.anisotropic_filtering_level, Engine.max_fps, expected_mobile_fps_cap
 		])
 		failed = true
 	else:
-		print("MOBILE_PROFILE_AUDIT_PASS default_quality=high render_scale=0.96 msaa=2x anisotropy=4x fps_cap=60")
+		print("MOBILE_PROFILE_AUDIT_PASS default_quality=high render_scale=0.96 msaa=2x anisotropy=4x display_fps_cap=%d" % expected_mobile_fps_cap)
 
 	var mobile_sun := DirectionalLight3D.new()
 	scene.call("_configure_sunlight_profile", mobile_sun, true)
