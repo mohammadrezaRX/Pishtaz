@@ -14,6 +14,7 @@ const EXPECTED_BATCHES := {
 	"ParkingLaneMarkingBatch": 10,
 	"CenterLaneMarkingBatch": 22,
 	"ParkingBayMarkingBatch": 10,
+	"CityCrosswalkMarkings": 120,
 	"RoadsideLampPoleBatch": 14,
 	"RoadsideLampArmBatch": 14,
 	"RoadsideLampFixtureBatch": 14
