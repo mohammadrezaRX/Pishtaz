@@ -16,9 +16,8 @@ const EXPECTED_BATCHES := {
 	"CenterLaneMarkingBatch": 26,
 	"ParkingBayMarkingBatch": 14,
 	"RoadsideTreeTrunkBatch": 18,
-	"RoadsideTreeCanopy0Batch": 18,
-	"RoadsideTreeCanopy1Batch": 18,
-	"RoadsideTreeCanopy2Batch": 18,
+	"RoadsideTreeCanopyDarkBatch": 72,
+	"RoadsideTreeCanopyLightBatch": 36,
 	"RoadsideLampPoleBatch": 14,
 	"RoadsideLampArmBatch": 14,
 	"RoadsideLampFixtureBatch": 14,
@@ -313,6 +312,29 @@ func _audit_procedural_vehicle_geometry() -> void:
 			failed = true
 		else:
 			print("SCENE_BATCH_AUDIT_PASS %s instances=%d" % [batch_name, expected])
+
+	var landscape_root := scene.get_node_or_null("InstancedLandscapeVegetation")
+	var distant_trunks := scene.get_node_or_null("InstancedLandscapeVegetation/DistantTreeTrunks") as MultiMeshInstance3D
+	var distant_canopy_count := 0
+	for canopy_name in ["DistantTreeCanopy0", "DistantTreeCanopy1", "DistantTreeCanopy2"]:
+		var canopy_batch := scene.get_node_or_null("InstancedLandscapeVegetation/" + canopy_name) as MultiMeshInstance3D
+		if canopy_batch == null or canopy_batch.multimesh == null:
+			push_error("LANDSCAPE_VEGETATION_AUDIT_FAIL missing " + canopy_name)
+			failed = true
+		else:
+			distant_canopy_count += canopy_batch.multimesh.instance_count
+	var grass_batch := scene.get_node_or_null("InstancedLandscapeVegetation/InstancedGrassTufts") as MultiMeshInstance3D
+	if landscape_root == null or distant_trunks == null or distant_trunks.multimesh == null or distant_trunks.multimesh.instance_count != 34:
+		push_error("LANDSCAPE_VEGETATION_AUDIT_FAIL expected 34 instanced distant tree trunks.")
+		failed = true
+	elif distant_canopy_count != 170:
+		push_error("LANDSCAPE_VEGETATION_AUDIT_FAIL expected 170 instanced distant canopy clusters, got %d." % distant_canopy_count)
+		failed = true
+	elif grass_batch == null or grass_batch.multimesh == null or grass_batch.multimesh.instance_count < 900:
+		push_error("LANDSCAPE_VEGETATION_AUDIT_FAIL instanced grass batch is missing or unexpectedly sparse.")
+		failed = true
+	else:
+		print("LANDSCAPE_VEGETATION_AUDIT_PASS trees=34 canopy_clusters=170 grass_tufts=%d" % grass_batch.multimesh.instance_count)
 
 	var fixture_batch := scene.get_node_or_null("RoadsideLampFixtureBatch") as MultiMeshInstance3D
 	if fixture_batch == null or not (fixture_batch.multimesh.mesh is BoxMesh):
