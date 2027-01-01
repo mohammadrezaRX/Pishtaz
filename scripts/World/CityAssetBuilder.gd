@@ -346,13 +346,13 @@ func _build_collector_street_rows() -> void:
 	for index in range(z_positions.size()):
 		_build_residential_building(
 			"WestCollectorHome_%02d" % index,
-			Vector2(-108.0, z_positions[index]),
+			Vector2(-122.0, z_positions[index]),
 			widths[index], depths[index], floors[index], -PI * 0.5,
 			500 + index, index % 2 == 0, ROOF_COLORS[(index + 1) % ROOF_COLORS.size()]
 		)
 		_build_residential_building(
 			"EastCollectorHome_%02d" % index,
-			Vector2(108.0, z_positions[index] + (4.0 if index % 2 == 0 else -4.0)),
+			Vector2(122.0, z_positions[index] + (4.0 if index % 2 == 0 else -4.0)),
 			widths[(index + 2) % widths.size()],
 			depths[(index + 1) % depths.size()],
 			floors[(index + 1) % floors.size()], PI * 0.5,
@@ -585,8 +585,8 @@ func _build_vegetation() -> void:
 	var fringe_rng := RandomNumberGenerator.new()
 	fringe_rng.seed = 82034
 	for side in [-1.0, 1.0]:
-		for index in range(8):
-			var z := -170.0 + float(index) * 48.5 + fringe_rng.randf_range(-10.0, 10.0)
+		for index in range(11):
+			var z := -170.0 + float(index) * 34.0 + fringe_rng.randf_range(-10.0, 10.0)
 			var x := side * fringe_rng.randf_range(162.0, 178.0)
 			clear_tree_points.append(Vector2(x, z))
 	var tree_placements := _make_vegetation_transforms(clear_tree_points, 82031, 0.94, 1.06)
