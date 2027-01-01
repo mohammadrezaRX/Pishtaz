@@ -256,6 +256,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var warehouse_count := int(city_data.get("warehouse_count", 0))
 		var module_batch_count := int(city_data.get("module_batch_count", 0))
 		var module_instance_count := int(city_data.get("module_instance_count", 0))
+		var crown_module_instance_count := int(city_data.get("crown_module_instance_count", 0))
 		var roof_instance_count := int(city_data.get("roof_instance_count", 0))
 		var glass_surface_count := int(city_data.get("reflective_glass_surface_count", 0))
 		var tree_count := int(city_data.get("tree_instance_count", 0))
@@ -276,6 +277,33 @@ func _audit_procedural_vehicle_geometry() -> void:
 			failed = true
 		else:
 			print("CITY_LAYOUT_AUDIT_PASS buildings=33 residential=30 commercial=2 warehouse=1 unique_roofs=33")
+
+		if crown_module_instance_count < 80 or crown_module_instance_count > 220:
+			push_error("CITY_CROWN_AUDIT_FAIL expected a varied real-asset roofline, got %d crown modules." % crown_module_instance_count)
+			failed = true
+		else:
+			print("CITY_CROWN_AUDIT_PASS real_asset_modules=%d varied_rooflines=true" % crown_module_instance_count)
+
+		var city_facade_batches := city_assets.find_children("CityModuleBatch_*", "MultiMeshInstance3D", true, false)
+		var shadow_casting_facades := 0
+		for facade_node in city_facade_batches:
+			var facade_batch := facade_node as MultiMeshInstance3D
+			if facade_batch != null and facade_batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				shadow_casting_facades += 1
+		var city_roof_batch := city_assets.get_node_or_null("CityRoofBatch") as MultiMeshInstance3D
+		if (
+			city_facade_batches.size() < 16
+			or shadow_casting_facades != city_facade_batches.size()
+			or city_roof_batch == null
+			or city_roof_batch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		):
+			push_error("CITY_SHADOW_AUDIT_FAIL facades=%d shadowed=%d roofs_shadowed=%s" % [
+				city_facade_batches.size(), shadow_casting_facades,
+				city_roof_batch != null and city_roof_batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			])
+			failed = true
+		else:
+			print("CITY_SHADOW_AUDIT_PASS spatial_facades=%d roof_shadows=true" % shadow_casting_facades)
 
 		if module_batch_count < 16 or module_instance_count < 300:
 			push_error("CITY_MULTIMESH_AUDIT_FAIL spatial_batches=%d module_instances=%d" % [
