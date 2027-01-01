@@ -3,7 +3,8 @@ class_name TerrainGenerator
 
 const WORLD_SIZE := 512.0
 const CHUNK_SIZE := 128.0
-const GRID_RESOLUTION := 65
+const LOW_DETAIL_GRID_RESOLUTION := 65
+const HIGH_DETAIL_GRID_RESOLUTION := 129
 const COLLISION_GRID_RESOLUTION := int(CHUNK_SIZE) + 1
 const CHUNK_COUNT := 4
 const TOWN_PAD_FADE_WIDTH := 30.0
@@ -56,8 +57,9 @@ func _prepare_terrain_build() -> void:
 
 
 func _finish_terrain_build(chunk_total: int) -> void:
-	print("PISHTAZ_TERRAIN_READY chunks=%d grid=%dx%d world=%.0fm" % [
-		chunk_total, GRID_RESOLUTION, GRID_RESOLUTION, WORLD_SIZE
+	print("PISHTAZ_TERRAIN_READY chunks=%d high_detail_chunks=4 high_grid=%dx%d low_grid=%dx%d world=%.0fm" % [
+		chunk_total, HIGH_DETAIL_GRID_RESOLUTION, HIGH_DETAIL_GRID_RESOLUTION,
+		LOW_DETAIL_GRID_RESOLUTION, LOW_DETAIL_GRID_RESOLUTION, WORLD_SIZE
 	])
 
 
@@ -161,71 +163,69 @@ func _create_terrain_material() -> ShaderMaterial:
 
 
 func _build_chunk(chunk_x: int, chunk_z: int) -> void:
-	var spacing := CHUNK_SIZE / float(GRID_RESOLUTION - 1)
 	var center_x := -WORLD_SIZE * 0.5 + (float(chunk_x) + 0.5) * CHUNK_SIZE
 	var center_z := -WORLD_SIZE * 0.5 + (float(chunk_z) + 0.5) * CHUNK_SIZE
-
-	# Sample a one-vertex border once. Adjacent normal calculations then reuse
-	# those values instead of evaluating five height samples per visible vertex.
-	var sample_resolution := GRID_RESOLUTION + 2
+	# The four central driving chunks use one-metre visual spacing. Outer chunks
+	# remain at two metres; both LODs share the same one-metre height samples,
+	# so their borders line up exactly and their vertex normals stay consistent.
+	var high_detail := absf(center_x) < CHUNK_SIZE and absf(center_z) < CHUNK_SIZE
+	var grid_resolution := HIGH_DETAIL_GRID_RESOLUTION if high_detail else LOW_DETAIL_GRID_RESOLUTION
+	var spacing := CHUNK_SIZE / float(grid_resolution - 1)
+	var sample_resolution := COLLISION_GRID_RESOLUTION + 2
 	var sampled_heights := PackedFloat32Array()
 	sampled_heights.resize(sample_resolution * sample_resolution)
 	for sample_z in range(sample_resolution):
 		for sample_x in range(sample_resolution):
-			var world_x := center_x - CHUNK_SIZE * 0.5 + (float(sample_x) - 1.0) * spacing
-			var world_z := center_z - CHUNK_SIZE * 0.5 + (float(sample_z) - 1.0) * spacing
+			var world_x := center_x - CHUNK_SIZE * 0.5 + float(sample_x - 1)
+			var world_z := center_z - CHUNK_SIZE * 0.5 + float(sample_z - 1)
 			sampled_heights[sample_z * sample_resolution + sample_x] = height_at(world_x, world_z)
 
+	var visual_stride := 1 if high_detail else 2
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var collision_heights := PackedFloat32Array()
-	vertices.resize(GRID_RESOLUTION * GRID_RESOLUTION)
-	normals.resize(GRID_RESOLUTION * GRID_RESOLUTION)
-	uvs.resize(GRID_RESOLUTION * GRID_RESOLUTION)
+	vertices.resize(grid_resolution * grid_resolution)
+	normals.resize(grid_resolution * grid_resolution)
+	uvs.resize(grid_resolution * grid_resolution)
 	collision_heights.resize(COLLISION_GRID_RESOLUTION * COLLISION_GRID_RESOLUTION)
 
-	for z in range(GRID_RESOLUTION):
-		for x in range(GRID_RESOLUTION):
+	for z in range(grid_resolution):
+		for x in range(grid_resolution):
 			var local_x := -CHUNK_SIZE * 0.5 + float(x) * spacing
 			var local_z := -CHUNK_SIZE * 0.5 + float(z) * spacing
 			var world_x := center_x + local_x
 			var world_z := center_z + local_z
-			var sample_index := (z + 1) * sample_resolution + (x + 1)
-			var height := sampled_heights[sample_index]
-			var index := z * GRID_RESOLUTION + x
-			vertices[index] = Vector3(local_x, height, local_z)
+			var sample_index := (z * visual_stride + 1) * sample_resolution + (x * visual_stride + 1)
+			var index := z * grid_resolution + x
+			vertices[index] = Vector3(local_x, sampled_heights[sample_index], local_z)
 			uvs[index] = Vector2(world_x, world_z) * 0.075
 
+			# A fixed one-metre derivative prevents visible normal seams where
+			# the one-metre and two-metre mesh LODs meet.
 			var left_height := sampled_heights[sample_index - 1]
 			var right_height := sampled_heights[sample_index + 1]
 			var back_height := sampled_heights[sample_index - sample_resolution]
 			var front_height := sampled_heights[sample_index + sample_resolution]
 			normals[index] = Vector3(
 				left_height - right_height,
-				spacing * 2.0,
+				2.0,
 				back_height - front_height
 			).normalized()
 
-	# Build collision at 1 m spacing with unit scale. GodotPhysics3D does not
-	# support scaled HeightMapShape3D on a dynamic RigidBody3D, so collision
-	# resolution is independent of the 2 m visual mesh spacing.
 	for z in range(COLLISION_GRID_RESOLUTION):
 		for x in range(COLLISION_GRID_RESOLUTION):
-			var local_x := -CHUNK_SIZE * 0.5 + float(x)
-			var local_z := -CHUNK_SIZE * 0.5 + float(z)
-			var world_x := center_x + local_x
-			var world_z := center_z + local_z
-			collision_heights[z * COLLISION_GRID_RESOLUTION + x] = height_at(world_x, world_z)
+			var sample_index := (z + 1) * sample_resolution + (x + 1)
+			collision_heights[z * COLLISION_GRID_RESOLUTION + x] = sampled_heights[sample_index]
 
 	var indices := PackedInt32Array()
-	indices.resize((GRID_RESOLUTION - 1) * (GRID_RESOLUTION - 1) * 6)
+	indices.resize((grid_resolution - 1) * (grid_resolution - 1) * 6)
 	var cursor := 0
-	for z in range(GRID_RESOLUTION - 1):
-		for x in range(GRID_RESOLUTION - 1):
-			var top_left := z * GRID_RESOLUTION + x
+	for z in range(grid_resolution - 1):
+		for x in range(grid_resolution - 1):
+			var top_left := z * grid_resolution + x
 			var top_right := top_left + 1
-			var bottom_left := top_left + GRID_RESOLUTION
+			var bottom_left := top_left + grid_resolution
 			var bottom_right := bottom_left + 1
 			# Godot's ArrayMesh front-face winding is clockwise when viewed from above.
 			indices[cursor] = top_left
