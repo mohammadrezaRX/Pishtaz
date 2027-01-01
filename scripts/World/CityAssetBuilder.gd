@@ -667,6 +667,21 @@ func _add_vegetation_asset_batches(asset_name: String, asset_path: String,
 	var asset_root := packed.instantiate() as Node3D
 	if asset_root == null:
 		return 0
+
+	# Split instances into 128-metre cells. A single world-sized MultiMesh
+	# keeps far-away grass inside its AABB and defeats most frustum culling.
+	var placements_by_cell: Dictionary = {}
+	for placement in placements:
+		var cell := Vector2i(
+			floori(placement.origin.x / VEGETATION_BATCH_CELL_SIZE),
+			floori(placement.origin.z / VEGETATION_BATCH_CELL_SIZE)
+		)
+		if not placements_by_cell.has(cell):
+			placements_by_cell[cell] = []
+		var cell_placements: Array = placements_by_cell[cell]
+		cell_placements.append(placement)
+		placements_by_cell[cell] = cell_placements
+
 	var mesh_nodes := asset_root.find_children("*", "MeshInstance3D", true, false)
 	if asset_root is MeshInstance3D:
 		mesh_nodes.push_front(asset_root)
@@ -676,31 +691,34 @@ func _add_vegetation_asset_batches(asset_name: String, asset_path: String,
 		if source == null or source.mesh == null:
 			continue
 		var relative_transform := _relative_transform_to_root(source, asset_root)
-		var multimesh := MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.mesh = source.mesh
-		multimesh.instance_count = placements.size()
-		var mesh_bounds := source.mesh.get_aabb()
-		var combined_bounds := AABB()
-		for index in range(placements.size()):
-			var instance_transform := placements[index] * relative_transform
-			multimesh.set_instance_transform(index, instance_transform)
-			var instance_bounds: AABB = instance_transform * mesh_bounds
-			combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
-		multimesh.custom_aabb = combined_bounds.grow(0.7)
-		var batch := MultiMeshInstance3D.new()
-		batch.name = "CityVegetation_%s_%s" % [asset_name, str(source.name)]
-		batch.multimesh = multimesh
-		batch.cast_shadow = (
-			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		)
-		add_child(batch)
-		created_batches += 1
+		for cell in placements_by_cell:
+			var cell_placements: Array = placements_by_cell[cell]
+			var multimesh := MultiMesh.new()
+			multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multimesh.mesh = source.mesh
+			multimesh.instance_count = cell_placements.size()
+			var mesh_bounds := source.mesh.get_aabb()
+			var combined_bounds := AABB()
+			for index in range(cell_placements.size()):
+				var instance_transform: Transform3D = cell_placements[index] * relative_transform
+				multimesh.set_instance_transform(index, instance_transform)
+				var instance_bounds: AABB = instance_transform * mesh_bounds
+				combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
+			multimesh.custom_aabb = combined_bounds.grow(0.7)
+			var batch := MultiMeshInstance3D.new()
+			batch.name = "CityVegetation_%s_%s_%d_%d" % [
+				asset_name, str(source.name), cell.x, cell.y
+			]
+			batch.multimesh = multimesh
+			batch.cast_shadow = (
+				GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			)
+			add_child(batch)
+			created_batches += 1
 	asset_root.free()
 	_vegetation_batch_count += created_batches
 	return placements.size()
-
 
 func _relative_transform_to_root(node: Node3D, model_root: Node3D) -> Transform3D:
 	var result := node.transform
@@ -713,9 +731,8 @@ func _relative_transform_to_root(node: Node3D, model_root: Node3D) -> Transform3
 
 
 func _add_pachira_tree_variant_batches(placements: Array[Transform3D]) -> Array[Transform3D]:
-	# The source glTF is a presentation row of four separate Pachira variants.
-	# Select exactly one variant per location instead of rendering all four at
-	# every location. Normalize each pair to its own trunk origin before batching.
+	# Each location selects one of four real tree variants. The resulting
+	# MultiMeshes are additionally spatially partitioned for useful frustum culling.
 	var final_placements: Array[Transform3D] = []
 	var variant_names := ["a", "b", "c", "d"]
 	var variant_scales := [3.30, 5.20, 3.90, 2.80]
@@ -756,7 +773,7 @@ func _add_pachira_tree_variant_batches(placements: Array[Transform3D]) -> Array[
 			asset_root.free()
 			return []
 
-	var grouped_placements: Dictionary = {"a": [], "b": [], "c": [], "d": []}
+	var grouped_placements: Dictionary = {"a": {}, "b": {}, "c": {}, "d": {}}
 	for index in range(placements.size()):
 		var variant_index := index % variant_names.size()
 		var variant_name: String = variant_names[variant_index]
@@ -767,43 +784,54 @@ func _add_pachira_tree_variant_batches(placements: Array[Transform3D]) -> Array[
 			source_placement.origin
 		)
 		final_placements.append(final_transform)
-		var group: Array = grouped_placements[variant_name]
-		group.append(final_transform)
-		grouped_placements[variant_name] = group
+		var cell := Vector2i(
+			floori(final_transform.origin.x / VEGETATION_BATCH_CELL_SIZE),
+			floori(final_transform.origin.z / VEGETATION_BATCH_CELL_SIZE)
+		)
+		var variant_cells: Dictionary = grouped_placements[variant_name]
+		if not variant_cells.has(cell):
+			variant_cells[cell] = []
+		var cell_placements: Array = variant_cells[cell]
+		cell_placements.append(final_transform)
+		variant_cells[cell] = cell_placements
+		grouped_placements[variant_name] = variant_cells
 		_tree_variant_instance_counts[variant_name] = int(_tree_variant_instance_counts[variant_name]) + 1
 
 	for variant_name in variant_names:
 		var variant_root: Transform3D = variant_roots[variant_name]
 		var inverse_variant_root := variant_root.affine_inverse()
-		var variant_placements: Array = grouped_placements[variant_name]
-		for mesh_node in variant_sources[variant_name]:
-			var source := mesh_node as MeshInstance3D
-			var relative_transform := inverse_variant_root * _relative_transform_to_root(source, asset_root)
-			var multimesh := MultiMesh.new()
-			multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			multimesh.mesh = source.mesh
-			multimesh.instance_count = variant_placements.size()
-			var mesh_bounds := source.mesh.get_aabb()
-			var combined_bounds := AABB()
-			for index in range(variant_placements.size()):
-				var placement: Transform3D = variant_placements[index]
-				var instance_transform := placement * relative_transform
-				multimesh.set_instance_transform(index, instance_transform)
-				var instance_bounds: AABB = instance_transform * mesh_bounds
-				combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
-			multimesh.custom_aabb = combined_bounds.grow(0.7)
-			var batch := MultiMeshInstance3D.new()
-			batch.name = "CityTree_%s_%s" % [variant_name, str(source.name)]
-			batch.multimesh = multimesh
-			batch.cast_shadow = (
-				GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			)
-			add_child(batch)
-			_vegetation_batch_count += 1
+		var variant_cells: Dictionary = grouped_placements[variant_name]
+		for cell in variant_cells:
+			var cell_placements: Array = variant_cells[cell]
+			for mesh_node in variant_sources[variant_name]:
+				var source := mesh_node as MeshInstance3D
+				var relative_transform := inverse_variant_root * _relative_transform_to_root(source, asset_root)
+				var multimesh := MultiMesh.new()
+				multimesh.transform_format = MultiMesh.TRANSFORM_3D
+				multimesh.mesh = source.mesh
+				multimesh.instance_count = cell_placements.size()
+				var mesh_bounds := source.mesh.get_aabb()
+				var combined_bounds := AABB()
+				for index in range(cell_placements.size()):
+					var placement: Transform3D = cell_placements[index]
+					var instance_transform := placement * relative_transform
+					multimesh.set_instance_transform(index, instance_transform)
+					var instance_bounds: AABB = instance_transform * mesh_bounds
+					combined_bounds = instance_bounds if index == 0 else combined_bounds.merge(instance_bounds)
+				multimesh.custom_aabb = combined_bounds.grow(0.7)
+				var batch := MultiMeshInstance3D.new()
+				batch.name = "CityTree_%s_%s_%d_%d" % [
+					variant_name, str(source.name), cell.x, cell.y
+				]
+				batch.multimesh = multimesh
+				batch.cast_shadow = (
+					GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					if not _mobile_mode else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				)
+				add_child(batch)
+				_vegetation_batch_count += 1
 	asset_root.free()
 	return final_placements
-
 
 func _add_tree_trunk_collisions(placements: Array[Transform3D]) -> void:
 	# One compact trunk proxy per visible tree; the broad canopy stays non-solid.
