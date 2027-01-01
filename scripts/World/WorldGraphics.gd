@@ -62,7 +62,7 @@ static func build_terrain(parent: Node3D, material: Material) -> StaticBody3D:
 	var collision_shape := HeightMapShape3D.new()
 	collision_shape.map_width = TERRAIN_CELLS + 1
 	collision_shape.map_depth = TERRAIN_CELLS + 1
-	collision_shape.cell_size = Vector3(TERRAIN_STEP, 1.0, TERRAIN_STEP)
+	collision.scale = Vector3(TERRAIN_STEP, 1.0, TERRAIN_STEP)
 	collision_shape.map_data = height_data
 	collision.shape = collision_shape
 	terrain_body.add_child(collision)
@@ -96,9 +96,15 @@ static func build_city(parent: Node3D, concrete_material: Material) -> void:
 		Color(0.68, 0.57, 0.47)
 	]
 	var plaster_base := "res://Assets/Imported/Textures/Plaster001/Plaster001_1K-JPG_"
-	var plaster_color := load(plaster_base + "Color.jpg") as Texture2D
-	var plaster_normal := load(plaster_base + "NormalGL.jpg") as Texture2D
-	var plaster_roughness := load(plaster_base + "Roughness.jpg") as Texture2D
+	var plaster_color: Texture2D
+	var plaster_normal: Texture2D
+	var plaster_roughness: Texture2D
+	if ResourceLoader.exists(plaster_base + "Color.jpg"):
+		plaster_color = load(plaster_base + "Color.jpg") as Texture2D
+	if ResourceLoader.exists(plaster_base + "NormalGL.jpg"):
+		plaster_normal = load(plaster_base + "NormalGL.jpg") as Texture2D
+	if ResourceLoader.exists(plaster_base + "Roughness.jpg"):
+		plaster_roughness = load(plaster_base + "Roughness.jpg") as Texture2D
 	for color in wall_colors:
 		var wall := StandardMaterial3D.new()
 		wall.albedo_color = color
