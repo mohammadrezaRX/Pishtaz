@@ -1,5 +1,7 @@
 extends Node3D
 
+const GRAPHICS_MANAGER_SCRIPT := preload("res://scripts/Rendering/GraphicsManager.gd")
+
 const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
 const ROAD_ASPHALT_TILE_SIZE := 19.0
@@ -18,6 +20,8 @@ var asphalt_tile_slider: HSlider
 var grass_tile_slider: HSlider
 var asphalt_tile_value: Label
 var grass_tile_value: Label
+var graphics_quality_option: OptionButton
+var graphics_manager: PishtazGraphicsManager
 var _debug_visible := false
 var _debug_key_was_pressed := false
 var terrain_generator: TerrainGenerator
@@ -27,8 +31,6 @@ var touch_state: Dictionary = {"left": false, "right": false, "gas": false, "bra
 var _touch_control_buttons: Dictionary = {}
 
 var _mobile_mode := false
-var _mobile_fps_window_seconds := 0.0
-var _mobile_fps_window_frames := 0
 var _debug_refresh_accumulator := 0.0
 var _last_displayed_speed := -1
 var _last_displayed_gear := 999
@@ -104,8 +106,6 @@ func _notify_loading_overlay_gameplay_ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _mobile_mode and _gameplay_initialized:
-		_update_mobile_render_scale(delta)
 	if not is_instance_valid(player):
 		return
 	if is_instance_valid(speed_label):
@@ -200,6 +200,8 @@ func _refresh_debug_telemetry() -> void:
 			float(wheel.get("brake_slip", 0.0)),
 			float(wheel.get("camber_angle", 0.0)), float(wheel.get("toe_angle", 0.0))
 		])
+	if is_instance_valid(graphics_manager):
+		lines.append(graphics_manager.get_debug_summary())
 	debug_label.text = "\n".join(lines)
 
 
@@ -220,34 +222,9 @@ func _physics_process(_delta: float) -> void:
 func _apply_mobile_runtime_profile(force_mobile: bool = false) -> void:
 	if not _mobile_mode and not force_mobile:
 		return
-	var viewport := get_viewport()
-	viewport.msaa_3d = Viewport.MSAA_2X
-	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	viewport.scaling_3d_scale = 0.85
-	viewport.anisotropic_filtering_level = Viewport.ANISOTROPY_2X
+	# The graphics manager owns the selected quality profile and adaptive render scale.
+	# Keep a stable mobile frame cap; raising resolution is handled only after sustained headroom.
 	Engine.max_fps = 60
-
-
-func _update_mobile_render_scale(delta: float) -> void:
-	# Dynamic resolution preserves the full scene and material detail while
-	# reducing only the 3D render target when the GPU cannot sustain 60 FPS.
-	_mobile_fps_window_seconds += delta
-	_mobile_fps_window_frames += 1
-	if _mobile_fps_window_seconds < 1.25:
-		return
-	var measured_fps := float(_mobile_fps_window_frames) / maxf(_mobile_fps_window_seconds, 0.001)
-	var viewport := get_viewport()
-	var current_scale := viewport.scaling_3d_scale
-	var next_scale := current_scale
-	if measured_fps < 53.0:
-		next_scale = maxf(0.55, current_scale - 0.05)
-	elif measured_fps > 59.0:
-		next_scale = minf(0.90, current_scale + 0.025)
-	if not is_equal_approx(next_scale, current_scale):
-		viewport.scaling_3d_scale = next_scale
-		print("PISHTAZ_DYNAMIC_RESOLUTION fps=%.1f scale=%.2f" % [measured_fps, next_scale])
-	_mobile_fps_window_seconds = 0.0
-	_mobile_fps_window_frames = 0
 
 
 func _configure_sunlight_profile(sunlight: DirectionalLight3D, mobile: bool) -> void:
@@ -338,6 +315,11 @@ func _build_environment() -> void:
 	sunlight.name = "Sun"
 	_configure_sunlight_profile(sunlight, _mobile_mode)
 	add_child(sunlight)
+
+	graphics_manager = GRAPHICS_MANAGER_SCRIPT.new() as PishtazGraphicsManager
+	graphics_manager.name = "GraphicsManager"
+	add_child(graphics_manager)
+	graphics_manager.configure(get_viewport(), environment, sunlight, _mobile_mode)
 
 func _prepare_materials() -> void:
 	# Keep asphalt texel density consistent: one 1K tile per 4m in both axes.
@@ -708,7 +690,7 @@ func _build_hud() -> void:
 	debug_panel.offset_left = -390.0
 	debug_panel.offset_right = -16.0
 	debug_panel.offset_top = 66.0
-	debug_panel.offset_bottom = 470.0
+	debug_panel.offset_bottom = 590.0
 	debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.012, 0.025, 0.04, 0.91)
@@ -759,6 +741,19 @@ func _build_hud() -> void:
 	grass_tile_slider.custom_minimum_size = Vector2(330.0, 22.0)
 	grass_tile_slider.value_changed.connect(_on_grass_tile_changed)
 	debug_content.add_child(grass_tile_slider)
+
+	var graphics_label := Label.new()
+	graphics_label.text = "Graphics quality (saved on this device)"
+	graphics_label.add_theme_font_size_override("font_size", 12)
+	debug_content.add_child(graphics_label)
+	graphics_quality_option = OptionButton.new()
+	graphics_quality_option.custom_minimum_size = Vector2(330.0, 34.0)
+	graphics_quality_option.focus_mode = Control.FOCUS_NONE
+	for index in range(graphics_manager.get_profile_names().size()):
+		graphics_quality_option.add_item(graphics_manager.get_profile_names()[index], index)
+	graphics_quality_option.select(graphics_manager.get_profile_index())
+	graphics_quality_option.item_selected.connect(_on_graphics_quality_selected)
+	debug_content.add_child(graphics_quality_option)
 	debug_panel.visible = false
 	var hint := Label.new()
 	hint.text = "PISHTAZ  |  FREE DRIVE"
@@ -783,6 +778,11 @@ func _build_hud() -> void:
 	_create_gear_shift_button(overlay, "▲", -232.0, -188.0, true)
 	_create_gear_shift_button(overlay, "▼", -184.0, -140.0, false)
 	_layout_touch_controls()
+
+func _on_graphics_quality_selected(index: int) -> void:
+	if is_instance_valid(graphics_manager):
+		graphics_manager.set_quality_profile(index)
+
 
 func _on_asphalt_tile_changed(tile_size_m: float) -> void:
 	if is_instance_valid(asphalt_material):
