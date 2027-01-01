@@ -70,11 +70,49 @@ func _audit_procedural_vehicle_geometry() -> void:
 			or graphics_selector.item_count != 5
 			or graphics_manager.get_profile_names().size() != 5
 			or not graphics_manager.get_debug_summary().contains("Graphics:")
+			or not graphics_manager.get_debug_summary().contains("p95")
 		):
 			push_error("GRAPHICS_PROFILE_AUDIT_FAIL adaptive quality manager or five-profile selector is missing.")
 			failed = true
 		else:
-			print("GRAPHICS_PROFILE_AUDIT_PASS quality_profiles=5 auto_mode=true persistent_selector=true")
+			var original_graphics_profile := graphics_manager.get_profile_index()
+			var expected_scales := [0.78, 0.86, 0.96, 1.0]
+			for profile_index in range(1, 5):
+				graphics_manager.set_quality_profile(profile_index)
+				var expected_scale := float(expected_scales[profile_index - 1])
+				if absf(graphics_manager.get_render_scale() - expected_scale) > 0.001:
+					push_error("GRAPHICS_PROFILE_AUDIT_FAIL profile=%d expected_scale=%.2f actual=%.2f" % [
+						profile_index, expected_scale, graphics_manager.get_render_scale()
+					])
+					failed = true
+			graphics_manager.set_quality_profile(PishtazGraphicsManager.QualityProfile.AUTO)
+			graphics_manager.apply_mobile_runtime_profile(true)
+			graphics_manager._render_scale = 0.96
+			graphics_manager._shadow_distance = 84.0
+			graphics_manager._viewport.scaling_3d_scale = 0.96
+			graphics_manager._sun.directional_shadow_max_distance = 84.0
+			graphics_manager._average_fps = 100.0
+			graphics_manager._p95_frame_ms = 12.0
+			graphics_manager._average_cpu_ms = 4.0
+			graphics_manager._slow_windows = 0
+			graphics_manager._stable_windows = 0
+			graphics_manager._evaluate_adaptive_quality()
+			graphics_manager._evaluate_adaptive_quality()
+			var quality_reduced := graphics_manager.get_render_scale() < 0.96
+			graphics_manager._average_fps = float(Engine.max_fps)
+			graphics_manager._p95_frame_ms = (1000.0 / float(Engine.max_fps)) * 0.75
+			graphics_manager._average_cpu_ms = 4.0
+			graphics_manager._evaluate_adaptive_quality()
+			graphics_manager._evaluate_adaptive_quality()
+			graphics_manager._evaluate_adaptive_quality()
+			var quality_recovered := graphics_manager.get_render_scale() > 0.92
+			if not quality_reduced or not quality_recovered:
+				push_error("GRAPHICS_ADAPTIVE_AUDIT_FAIL reduced=%s recovered=%s scale=%.2f" % [
+					quality_reduced, quality_recovered, graphics_manager.get_render_scale()
+				])
+				failed = true
+			graphics_manager.set_quality_profile(original_graphics_profile)
+			print("GRAPHICS_PROFILE_AUDIT_PASS quality_profiles=5 frame_p95=true adaptive_reduce_recover=true persistent_selector=true")
 
 		debug_button.button_pressed = true
 		debug_button.pressed.emit()
