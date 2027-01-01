@@ -225,6 +225,8 @@ func _apply_mobile_runtime_profile(force_mobile: bool = false) -> void:
 	# The graphics manager owns the selected quality profile and adaptive render scale.
 	# Keep a stable mobile frame cap; raising resolution is handled only after sustained headroom.
 	Engine.max_fps = 60
+	if is_instance_valid(graphics_manager):
+		graphics_manager.apply_mobile_runtime_profile(force_mobile)
 
 
 func _configure_sunlight_profile(sunlight: DirectionalLight3D, mobile: bool) -> void:
