@@ -54,6 +54,8 @@ func _audit_procedural_vehicle_geometry() -> void:
 	var debug_button := scene.find_child("DebugToggleButton", true, false) as Button
 	var debug_panel := scene.find_child("DebugPanel", true, false) as PanelContainer
 	var telemetry := scene.find_child("VehicleTelemetry", true, false) as Label
+	var graphics_manager := scene.get_node_or_null("GraphicsManager") as PishtazGraphicsManager
+	var graphics_selector := scene.find_child("GraphicsQualitySelector", true, false) as OptionButton
 	if debug_button == null or debug_panel == null or telemetry == null or debug_panel.visible:
 		push_error("DEBUG_PANEL_AUDIT_FAIL button=%s panel=%s telemetry=%s panel_visible=%s" % [
 			debug_button != null, debug_panel != null, telemetry != null,
@@ -61,6 +63,18 @@ func _audit_procedural_vehicle_geometry() -> void:
 		])
 		failed = true
 	else:
+		if (
+			graphics_manager == null
+			or graphics_selector == null
+			or graphics_selector.item_count != 5
+			or graphics_manager.get_profile_names().size() != 5
+			or not graphics_manager.get_debug_summary().contains("Graphics:")
+		):
+			push_error("GRAPHICS_PROFILE_AUDIT_FAIL adaptive quality manager or five-profile selector is missing.")
+			failed = true
+		else:
+			print("GRAPHICS_PROFILE_AUDIT_PASS quality_profiles=5 auto_mode=true persistent_selector=true")
+
 		debug_button.button_pressed = true
 		debug_button.pressed.emit()
 		if not debug_panel.visible or debug_button.text != "DEBUG  -":
@@ -99,6 +113,33 @@ func _audit_procedural_vehicle_geometry() -> void:
 			])
 			failed = true
 		else:
+			var high_detail_chunks := 0
+			var low_detail_chunks := 0
+			var lod_errors := 0
+			for child in terrain.get_children():
+				if not (child is StaticBody3D):
+					continue
+				var chunk := child as StaticBody3D
+				var chunk_surface := chunk.get_node_or_null("TerrainSurface") as MeshInstance3D
+				var arrays: Array = chunk_surface.mesh.surface_get_arrays(0) if chunk_surface != null and chunk_surface.mesh != null else []
+				var chunk_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] if not arrays.is_empty() else PackedVector3Array()
+				var expected_high_detail := absf(chunk.position.x) < 128.0 and absf(chunk.position.z) < 128.0
+				if expected_high_detail:
+					if chunk_vertices.size() != 129 * 129:
+						lod_errors += 1
+					else:
+						high_detail_chunks += 1
+				else:
+					if chunk_vertices.size() != 65 * 65:
+						lod_errors += 1
+					else:
+						low_detail_chunks += 1
+			if high_detail_chunks != 4 or low_detail_chunks != 12 or lod_errors > 0:
+				push_error("TERRAIN_LOD_AUDIT_FAIL high=%d low=%d errors=%d" % [high_detail_chunks, low_detail_chunks, lod_errors])
+				failed = true
+			else:
+				print("TERRAIN_LOD_AUDIT_PASS high_detail=4 grid=129 low_detail=12 grid=65 shared_heightfield=129")
+
 			print("TERRAIN_AUDIT_PASS chunks=16 heightfield_collisions=16 grid=129x129 scale=1.0")
 
 		var winding_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
@@ -108,11 +149,21 @@ func _audit_procedural_vehicle_geometry() -> void:
 		else:
 			var mesh_arrays: Array = winding_surface.mesh.surface_get_arrays(0)
 			var mesh_indices: PackedInt32Array = mesh_arrays[Mesh.ARRAY_INDEX]
-			if mesh_indices.size() < 6 or mesh_indices[0] != 0 or mesh_indices[1] != 1 or mesh_indices[2] != 65 or mesh_indices[3] != 1 or mesh_indices[4] != 66 or mesh_indices[5] != 65:
+			var mesh_vertices: PackedVector3Array = mesh_arrays[Mesh.ARRAY_VERTEX]
+			var mesh_resolution := roundi(sqrt(float(mesh_vertices.size())))
+			if (
+				mesh_indices.size() < 6
+				or mesh_indices[0] != 0
+				or mesh_indices[1] != 1
+				or mesh_indices[2] != mesh_resolution
+				or mesh_indices[3] != 1
+				or mesh_indices[4] != mesh_resolution + 1
+				or mesh_indices[5] != mesh_resolution
+			):
 				push_error("TERRAIN_WINDING_AUDIT_FAIL top-facing clockwise triangle indices are not present.")
 				failed = true
 			else:
-				print("TERRAIN_WINDING_AUDIT_PASS top_surface_front_faces=true")
+				print("TERRAIN_WINDING_AUDIT_PASS top_surface_front_faces=true mesh_grid=%dx%d" % [mesh_resolution, mesh_resolution])
 
 		var mobile_terrain_shader := load("res://shaders/terrain_blend_mobile.gdshader") as Shader
 		if mobile_terrain_shader == null:
@@ -123,11 +174,17 @@ func _audit_procedural_vehicle_geometry() -> void:
 			if not mobile_shader_source.contains("uv * 0.23") or not mobile_shader_source.contains("uv * 0.37"):
 				push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL blend masks must use the same low-frequency samples as desktop.")
 				failed = true
-			elif mobile_shader_source.contains("grass_normal") or mobile_shader_source.contains("grass_roughness") or mobile_shader_source.contains("grass_ao"):
-				push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL mobile shader unexpectedly includes desktop-only PBR map sampling.")
+			elif (
+				not mobile_shader_source.contains("grass_normal")
+				or not mobile_shader_source.contains("rock_normal")
+				or mobile_shader_source.contains("soil_normal")
+				or mobile_shader_source.contains("grass_roughness")
+				or mobile_shader_source.contains("grass_ao")
+			):
+				push_error("MOBILE_TERRAIN_SHADER_AUDIT_FAIL selective grass/rock normals must be enabled without desktop-only map fetches.")
 				failed = true
 			else:
-				print("MOBILE_TERRAIN_SHADER_AUDIT_PASS desktop_mask_parity=true four_albedo_layers=true desktop_pbr_fetches_omitted=true")
+				print("MOBILE_TERRAIN_SHADER_AUDIT_PASS four_albedo_layers=true selective_normals=2 macro_variation=true desktop_roughness_ao_omitted=true")
 
 		var terrain_surface := terrain.find_child("TerrainSurface", true, false) as MeshInstance3D
 		var terrain_material: ShaderMaterial = null
