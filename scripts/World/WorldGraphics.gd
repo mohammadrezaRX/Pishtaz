@@ -36,6 +36,7 @@ static func build_terrain(parent: Node3D, material: Material) -> StaticBody3D:
 			var z1 := z0 + TERRAIN_STEP
 			_add_terrain_triangle(surface_tool, x0, z0, x0, z1, x1, z0)
 			_add_terrain_triangle(surface_tool, x1, z0, x0, z1, x1, z1)
+	surface_tool.index()
 	surface_tool.generate_normals()
 	var terrain_mesh := surface_tool.commit()
 	terrain_mesh.surface_set_name(0, "TerrainSurface")
