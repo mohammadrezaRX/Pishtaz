@@ -139,7 +139,12 @@ func _create_terrain_material() -> ShaderMaterial:
 		"leaf_mud_albedo": "res://Assets/Imported/Textures/Ground106/Ground106_1K-JPG_Color.jpg",
 		"rock_albedo": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_Color.jpg"
 	}
-	if not _mobile_mode:
+	if _mobile_mode:
+		texture_paths.merge({
+			"grass_normal": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_NormalGL.jpg",
+			"rock_normal": "res://Assets/Imported/Textures/Rock058/Rock058_1K-JPG_NormalGL.jpg"
+		})
+	else:
 		texture_paths.merge({
 			"grass_normal": "res://Assets/Imported/Textures/Grass003/Grass003_1K-JPG_NormalGL.jpg",
 			"soil_normal": "res://Assets/Imported/Textures/Ground109/Ground109_1K-JPG_NormalGL.jpg",
