@@ -384,7 +384,25 @@ func _audit_procedural_vehicle_geometry() -> void:
 			push_error("CITY_TREE_AUDIT_FAIL heavyweight jacaranda asset must not be instantiated.")
 			failed = true
 
-		var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
+		var sidewalk_batch := scene.get_node_or_null("CitySidewalkPavers") as MultiMeshInstance3D
+	var sidewalk_collision := scene.get_node_or_null("CitySidewalkCollision") as StaticBody3D
+	var sidewalk_mesh := sidewalk_batch.multimesh.mesh as BoxMesh if sidewalk_batch != null and sidewalk_batch.multimesh != null else null
+	if (
+		sidewalk_batch == null
+		or sidewalk_batch.multimesh == null
+		or sidewalk_batch.multimesh.instance_count != 52
+		or sidewalk_mesh == null
+		or sidewalk_mesh.size != Vector3(2.8, 0.16, 1.0)
+		or sidewalk_collision == null
+		or sidewalk_collision.get_child_count() != 52
+		or absf(float(sidewalk_collision.get_meta("surface_friction", 0.0)) - 0.82) > 0.001
+	):
+		push_error("CITY_SIDEWALK_AUDIT_FAIL expected_52_connected_pbr_walk_segments_with_matching_collision.")
+		failed = true
+	else:
+		print("CITY_SIDEWALK_AUDIT_PASS pbr_segments=52 collision_segments=52 raised_walkable_surface=true")
+
+	var residential_collision := scene.get_node_or_null("City01RealAssets/ResidentialApartmentBlock/BuildingCollision") as StaticBody3D
 		var industrial_collision := scene.get_node_or_null("City01RealAssets/IndustrialFactoryBlock/BuildingCollision") as StaticBody3D
 		var home_collision := scene.get_node_or_null("City01RealAssets/WestHome_00/BuildingCollision") as StaticBody3D
 		if residential_collision == null or residential_collision.get_child_count() != 5:
