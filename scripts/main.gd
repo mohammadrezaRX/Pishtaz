@@ -481,12 +481,14 @@ func _build_city_streets() -> void:
 			var segment_width := 139.0
 			var segment_center_x := float(side) * (11.0 + segment_width * 0.5)
 			var collision := CollisionShape3D.new()
+			collision.name = "CollisionShape3D_West" if side < 0.0 else "CollisionShape3D_East"
 			var shape := BoxShape3D.new()
 			shape.size = Vector3(segment_width, 0.24, 8.0)
 			collision.shape = shape
 			collision.position.x = segment_center_x
 			street.add_child(collision)
 			var surface := MeshInstance3D.new()
+			surface.name = "AsphaltPBRSurface_West" if side < 0.0 else "AsphaltPBRSurface_East"
 			var plane := PlaneMesh.new()
 			plane.size = Vector2(segment_width, 8.0)
 			surface.mesh = plane
