@@ -587,7 +587,7 @@ func _build_vegetation() -> void:
 	for side in [-1.0, 1.0]:
 		for index in range(11):
 			var z := -170.0 + float(index) * 34.0 + fringe_rng.randf_range(-10.0, 10.0)
-			var x := side * fringe_rng.randf_range(162.0, 178.0)
+			var x: float = float(side) * fringe_rng.randf_range(162.0, 178.0)
 			clear_tree_points.append(Vector2(x, z))
 	var tree_placements := _make_vegetation_transforms(clear_tree_points, 82031, 0.94, 1.06)
 	var tree_transforms := _add_pachira_tree_variant_batches(tree_placements)
@@ -624,7 +624,7 @@ func _build_vegetation() -> void:
 	# strips remain sparse and carefully clear of the carriageways.
 	for side in [-1.0, 1.0]:
 		for index in range(40):
-			var grass_x := side * fringe_rng.randf_range(138.0, 224.0)
+			var grass_x: float = float(side) * fringe_rng.randf_range(138.0, 224.0)
 			var grass_z := fringe_rng.randf_range(-224.0, 224.0)
 			var grass_point := Vector2(grass_x, grass_z)
 			if not _is_near_road_corridor(grass_point, 6.0):
