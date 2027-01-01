@@ -15,6 +15,7 @@ on:
       - integration/peugeot-pars-player-2026-12-29
       - fix/loading-terrain-performance-2026-12-30
       - debug/release-size-test-2026-12-31
+      - overhaul/vehicle-world-realism-2027-01
     paths:
       - "project.godot"
       - "scenes/**"
@@ -38,7 +39,7 @@ concurrency:
 
 jobs:
   build-android:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/debug/release-size-test-2026-12-31')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/overhaul/vehicle-world-realism-2027-01')
     name: Build Android APK (Godot 4.8)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
