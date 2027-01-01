@@ -199,9 +199,10 @@ static func build_vegetation(parent: Node3D) -> void:
 			Basis(Vector3.UP, rotation).scaled(Vector3(scale, scale, scale)),
 			position
 		))
-	var grass_batch := _add_multimesh(
+	_add_multimesh(
 		vegetation_root, "InstancedGrassTufts", grass_mesh, grass_material, grass_transforms
 	)
+	var grass_batch := vegetation_root.get_node_or_null("InstancedGrassTufts") as MultiMeshInstance3D
 	if grass_batch != null:
 		grass_batch.visibility_range_end = 105.0
 		grass_batch.visibility_range_end_margin = 12.0
