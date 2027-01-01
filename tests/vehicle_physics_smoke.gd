@@ -78,9 +78,28 @@ func _check_static_systems(config: VehicleConfig) -> bool:
 	if absf(config.final_drive - 4.529) > 0.0001:
 		push_error("Vehicle test failed: Peugeot Pars BE4 final drive does not match the documented set.")
 		return false
+	if absf(config.get_gear_speed_kmh(1, 5600.0) - 41.6) > 0.5:
+		push_error("Vehicle test failed: first-gear speed at the 5600 rpm power peak is incorrect.")
+		return false
+	if absf(config.get_gear_speed_kmh(1, config.redline_rpm) - 48.3) > 0.8:
+		push_error("Vehicle test failed: first-gear redline speed must come from gearing and tyre radius, not a separate cap.")
+		return false
 	if absf(config.get_gear_speed_kmh(5, 5600.0) - 189.6) > 0.4:
 		push_error("Vehicle test failed: fifth-gear speed derivation does not match the 5600 rpm reference.")
 		return false
+	var shift_cut_test := TRANSMISSION_SCRIPT.new()
+	shift_cut_test.gear_index = 0
+	if not shift_cut_test.shift_up(config, 0.0):
+		push_error("Vehicle test failed: valid clutch-disengaged upshift was rejected.")
+		return false
+	if shift_cut_test.get_torque_scale(config) > 0.001:
+		push_error("Vehicle test failed: manual gear change did not interrupt driveline torque.")
+		return false
+	shift_cut_test.update(3000.0, config.gear_shift_duration, config)
+	if shift_cut_test.get_torque_scale(config) < 0.999:
+		push_error("Vehicle test failed: driveline torque did not recover after the shift interval.")
+		return false
+
 	var neutral_transmission := TRANSMISSION_SCRIPT.new()
 	neutral_transmission.neutral_selected = true
 	if neutral_transmission.get_display_gear() != 0 or neutral_transmission.get_ratio(config) != 0.0:
