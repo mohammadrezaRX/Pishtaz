@@ -136,7 +136,7 @@ static func build_city(parent: Node3D, concrete_material: Material) -> void:
 			var width := rng.randf_range(9.0, 13.5)
 			var depth := rng.randf_range(12.0, 17.0)
 			var height := rng.randf_range(10.5, 23.0)
-			var center_x := side * (29.0 + width * 0.5 + rng.randf_range(0.0, 2.0))
+			var center_x: float = side * (29.0 + width * 0.5 + rng.randf_range(0.0, 2.0))
 			var center_z := z + rng.randf_range(-5.0, 5.0)
 			var base_y := terrain_height(center_x, center_z)
 			var material_index := rng.randi_range(0, wall_materials.size() - 1)
@@ -156,13 +156,13 @@ static func build_city(parent: Node3D, concrete_material: Material) -> void:
 				var floor_y := base_y + 1.75 + float(floor_index) * 2.75
 				for window_index in range(3):
 					var window_z := center_z + (float(window_index) - 1.0) * depth * 0.29
-					var facade_x := center_x - side * (width * 0.5 + 0.065)
+					var facade_x: float = center_x - side * (width * 0.5 + 0.065)
 					window_transforms.append(Transform3D(
 						Basis(),
 						Vector3(facade_x, floor_y, window_z)
 					))
 				if floor_index > 0 and rng.randf() < 0.38:
-					var balcony_x := center_x - side * (width * 0.5 + 0.48)
+					var balcony_x: float = center_x - side * (width * 0.5 + 0.48)
 					balcony_transforms.append(Transform3D(
 						Basis(),
 						Vector3(balcony_x, floor_y - 0.72, center_z)
