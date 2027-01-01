@@ -541,6 +541,10 @@ func _build_city_sidewalks() -> void:
 	# the cross streets so paths join instead of ending at random road edges.
 	var sidewalk_mesh := BoxMesh.new()
 	sidewalk_mesh.size = Vector3(2.8, 0.16, 1.0)
+	var sidewalk_material := concrete_material.duplicate() as StandardMaterial3D
+	# The 1K concrete map repeats at a pedestrian-scale texel density along
+	# long walkway segments, rather than stretching one image across 70 metres.
+	sidewalk_material.uv1_scale = Vector3(1.0, 18.0, 1.0)
 	var sidewalk_transforms: Array[Transform3D] = []
 	var collision_body := StaticBody3D.new()
 	collision_body.name = "CitySidewalkCollision"
@@ -590,7 +594,7 @@ func _build_city_sidewalks() -> void:
 				)
 
 	var sidewalk_batch := _add_multimesh_batch(
-		"CitySidewalkPavers", sidewalk_mesh, concrete_material, sidewalk_transforms
+		"CitySidewalkPavers", sidewalk_mesh, sidewalk_material, sidewalk_transforms
 	)
 	if sidewalk_batch != null:
 		sidewalk_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -666,6 +670,36 @@ func _build_road_markings() -> void:
 				continue
 			local_dash_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(road_x, 0.137, junction_z)))
 	_add_multimesh_batch("NeighbourhoodRoadCenterMarkings", local_dash_mesh, line, local_dash_transforms)
+
+	# Zebra crossings are built once into a white reflective-looking road-paint
+	# MultiMesh. Bars span each carriageway; five short strips mark both approaches.
+	var crosswalk_mesh := BoxMesh.new()
+	crosswalk_mesh.size = Vector3(1.0, 0.028, 0.52)
+	var crosswalk_transforms: Array[Transform3D] = []
+	for junction_value in CITY_CROSS_STREET_Z:
+		var junction_z := float(junction_value)
+		# Main avenue crossing: bars span the full two-way carriageway.
+		for side in [-1.0, 1.0]:
+			for stripe_index in range(5):
+				var stripe_z := junction_z + float(side) * 5.5 + (float(stripe_index) - 2.0) * 0.88
+				var transform := Transform3D(
+					Basis().scaled(Vector3(18.0, 1.0, 1.0)),
+					Vector3(0.0, 0.145, stripe_z)
+				)
+				crosswalk_transforms.append(transform)
+
+		# Collector streets get the same treatment on both approaches to each junction.
+		for road_x_value in CITY_SIDE_ROAD_X:
+			var road_x := float(road_x_value)
+			for side in [-1.0, 1.0]:
+				for stripe_index in range(5):
+					var stripe_z := junction_z + float(side) * 5.5 + (float(stripe_index) - 2.0) * 0.88
+					var transform := Transform3D(
+						Basis().scaled(Vector3(6.6, 1.0, 1.0)),
+						Vector3(road_x, 0.145, stripe_z)
+					)
+					crosswalk_transforms.append(transform)
+	_add_multimesh_batch("CityCrosswalkMarkings", crosswalk_mesh, line, crosswalk_transforms)
 
 func _build_roadside_props() -> void:
 	# Street lights remain as lightweight utility geometry until a matching
