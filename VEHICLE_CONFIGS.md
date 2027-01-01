@@ -9,7 +9,7 @@ Pishtaz vehicle dynamics are shared. Each vehicle is selected by assigning a dif
 
 ## Factory-published values used
 
-The TU5 profile uses the owner's-manual baseline of 1587 cc, 142 Nm at 4000 rpm, 105 hp at 5600 rpm, five-speed manual BE4, 1185 kg reference curb mass and 195/60 R15 tyre option.
+The 2007-era TU5 profile uses the earlier Pars owner's-manual baseline of 1587 cc, 142 Nm at 4000 rpm, 108 hp at 5600 rpm, five-speed manual BE4, 1185 kg reference curb mass and 195/60 R15 tyre option. Later manual editions list 105 hp, so the exact manual revision matters.
 
 The XU7 profile uses the owner's-manual baseline of 1761 cc, 153 Nm at 3000 rpm, 100 hp at 6000 rpm, five-speed manual BE3 and 1165 kg reference curb mass.
 
@@ -51,7 +51,7 @@ The engine-drag map deliberately reaches zero at zero RPM. It must not produce a
 
 ## Values requiring vehicle-specific calibration
 
-The owner's manual does not publish the complete measured engine torque curve, static front axle weight fraction, centre-of-gravity height, exact track width, spring rates, damper curves or tyre Magic-Formula coefficients. The intermediate torque-curve samples, idle speed/redline, and chassis/suspension entries remain tunable simulation estimates, not claimed factory measurements. The editable static front-weight fraction also derives the longitudinal centre-of-mass position from wheelbase when `derive_longitudinal_center_of_mass_from_weight_distribution` is enabled, so the spring preload, axle balance and rigid-body moment balance stay consistent.
+The owner's manual does not publish the complete measured engine torque curve, static front axle weight fraction, centre-of-gravity height, exact track width, spring rates, damper curves or tyre Magic-Formula coefficients. The 142 Nm at 4,000 rpm and 108 hp at 5,600 rpm are the older 2007-era manual baseline; 108 hp at 5,600 rpm corresponds to about 137.3 Nm. Intermediate torque-curve samples, idle speed, the 6,500 rpm simulation cutoff, and chassis/suspension entries remain tunable simulation estimates, not claimed factory measurements. The editable static front-weight fraction also derives the longitudinal centre-of-mass position from wheelbase when `derive_longitudinal_center_of_mass_from_weight_distribution` is enabled, so the spring preload, axle balance and rigid-body moment balance stay consistent.
 
 When a measured gearset or vehicle specification becomes available, only its Resource profile needs changing. The shared physics scripts remain reusable for other vehicles and drivetrain layouts.
 
