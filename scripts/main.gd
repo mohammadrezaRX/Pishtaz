@@ -219,12 +219,21 @@ func _physics_process(_delta: float) -> void:
 		bool(touch_state["reverse"])
 	)
 
+func _get_mobile_fps_limit() -> int:
+	var refresh_rate := DisplayServer.screen_get_refresh_rate()
+	if refresh_rate <= 0.0:
+		return 120
+	# Match the panel's actual refresh cadence, while avoiding unreasonably high
+	# frame-rate targets that would increase heat and battery drain on phones.
+	return clampi(roundi(refresh_rate), 60, 120)
+
+
 func _apply_mobile_runtime_profile(force_mobile: bool = false) -> void:
 	if not _mobile_mode and not force_mobile:
 		return
-	# The graphics manager owns the selected quality profile and adaptive render scale.
-	# Keep a stable mobile frame cap; raising resolution is handled only after sustained headroom.
-	Engine.max_fps = 60
+	# Match the display's refresh rate (up to 120 Hz); Auto quality adapts only
+	# when sustained frame-time measurements show a real rendering bottleneck.
+	Engine.max_fps = _get_mobile_fps_limit()
 	if is_instance_valid(graphics_manager):
 		graphics_manager.apply_mobile_runtime_profile(force_mobile)
 
