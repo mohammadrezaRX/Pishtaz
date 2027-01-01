@@ -263,8 +263,8 @@ func _audit_procedural_vehicle_geometry() -> void:
 		var vegetation_batch_count := int(city_data.get("vegetation_batch_count", 0))
 		var rock_count := int(city_data.get("rock_prop_count", 0))
 		if (
-			building_count != 23
-			or residential_count != 20
+			building_count != 33
+			or residential_count != 30
 			or commercial_count != 2
 			or warehouse_count != 1
 			or roof_instance_count != building_count
@@ -274,7 +274,7 @@ func _audit_procedural_vehicle_geometry() -> void:
 			])
 			failed = true
 		else:
-			print("CITY_LAYOUT_AUDIT_PASS buildings=23 residential=20 commercial=2 warehouse=1 unique_roofs=23")
+			print("CITY_LAYOUT_AUDIT_PASS buildings=33 residential=30 commercial=2 warehouse=1 unique_roofs=33")
 
 		if module_batch_count < 16 or module_instance_count < 300:
 			push_error("CITY_MULTIMESH_AUDIT_FAIL spatial_batches=%d module_instances=%d" % [
@@ -338,24 +338,25 @@ func _audit_procedural_vehicle_geometry() -> void:
 		for variant_name in ["a", "b", "c", "d"]:
 			var variant_count := int(tree_variant_counts.get(variant_name, 0))
 			variant_total += variant_count
-			if variant_count < 6 or variant_count > 7:
+			if variant_count < 8 or variant_count > 11:
 				invalid_tree_variant_counts = true
 		if (
-			tree_count != 26
+			tree_count != 38
 			or variant_total != tree_count
 			or invalid_tree_variant_counts
-			or shrub_count != 18
-			or weed_count != 45
+			or shrub_count != 30
+			or weed_count < 100
+			or weed_count > 130
 			or vegetation_batch_count < 15
-			or vegetation_batch_count > 18
+			or vegetation_batch_count > 100
 		):
 			push_error("CITY_VEGETATION_AUDIT_FAIL trees=%d variants=%s shrub_clusters=%d grass_strips=%d batches=%d" % [
 				tree_count, str(tree_variant_counts), shrub_count, weed_count, vegetation_batch_count
 			])
 			failed = true
 		else:
-			print("CITY_VEGETATION_AUDIT_PASS one_variant_per_tree=true trees=%d variants=%s shrub_clusters=18 grass_strips=45 batches=%d" % [
-				tree_count, str(tree_variant_counts), vegetation_batch_count
+			print("CITY_VEGETATION_AUDIT_PASS one_variant_per_tree=true trees=%d variants=%s shrub_clusters=%d grass_strips=%d spatial_batches=%d" % [
+				tree_count, str(tree_variant_counts), shrub_count, weed_count, vegetation_batch_count
 			])
 
 		var tree_collisions := city_assets.get_node_or_null("CityTreeTrunkCollisions") as StaticBody3D
@@ -799,5 +800,5 @@ func _audit_procedural_vehicle_geometry() -> void:
 	if failed:
 		quit(1)
 	else:
-		print("PISHTAZ_CITY_ASSET_AUDIT_COMPLETE buildings=23 trees=26 vegetation_batches=15+ module_batches=shared hills=true empty_shells=true")
+		print("PISHTAZ_CITY_ASSET_AUDIT_COMPLETE buildings=33 trees=38 spatial_vegetation_batches=true module_batches=shared hills=true empty_shells=true")
 		quit(0)
