@@ -2,6 +2,7 @@ extends Node3D
 
 const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
+const WORLD_GRAPHICS = preload("res://scripts/World/WorldGraphics.gd")
 
 var player: RigidBody3D
 var follow_camera: Camera3D
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_build_road_markings()
 	_build_parked_cars()
 	_build_roadside_props()
+	WORLD_GRAPHICS.build_city(self, concrete_material)
 	_build_player()
 	_build_camera()
 	_build_hud()
@@ -241,28 +243,7 @@ func _load_pbr_material(folder_name: String, texture_prefix: String, tiling: Vec
 	return material
 
 func _build_ground() -> void:
-	var ground := StaticBody3D.new()
-	ground.name = "GrassGround"
-	ground.position.y = -0.30
-	add_child(ground)
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(500.0, 0.5, 500.0)
-	shape.shape = box
-	ground.add_child(shape)
-	ground.set_meta("surface_friction", 0.62)
-	var physics := PhysicsMaterial.new()
-	physics.friction = 0.62
-	ground.physics_material_override = physics
-	var surface := MeshInstance3D.new()
-	surface.name = "GrassPBRSurface"
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(500.0, 500.0)
-	surface.mesh = plane
-	surface.position.y = 0.255
-	surface.material_override = grass_material
-	ground.add_child(surface)
-
+	WORLD_GRAPHICS.build_terrain(self, grass_material)
 func _build_road() -> void:
 	var road := StaticBody3D.new()
 	road.name = "AsphaltRoad"
