@@ -30,6 +30,7 @@ func _ready() -> void:
 	_build_ground()
 	_build_road()
 	_build_road_markings()
+	WORLD_GRAPHICS.build_crossroads(self, asphalt_material, concrete_material)
 	_build_parked_cars()
 	_build_roadside_props()
 	WORLD_GRAPHICS.build_city(self, concrete_material)
