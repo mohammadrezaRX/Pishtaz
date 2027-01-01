@@ -7,8 +7,8 @@ const FACTORY_KIT := MODEL_ROOT + "modular_factory_facade/modular_factory_facade
 const TREE_ASSET := MODEL_ROOT + "pachira_aquatica_01/pachira_aquatica_01_1k.gltf"
 const SHRUB_ASSET := MODEL_ROOT + "shrub_03/shrub_03_1k.gltf"
 const WEED_ASSET := MODEL_ROOT + "weed_plant_02/weed_plant_02_1k.gltf"
-const CITY_BATCH_CELL_SIZE := 128.0
-const VEGETATION_BATCH_CELL_SIZE := 128.0
+const CITY_BATCH_CELL_SIZE := 256.0
+const VEGETATION_BATCH_CELL_SIZE := 256.0
 
 const ROOF_COLORS: Array[Color] = [
 	Color(0.27, 0.31, 0.34),
