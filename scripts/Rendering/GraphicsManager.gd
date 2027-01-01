@@ -113,6 +113,13 @@ func set_quality_profile(profile_index: int) -> void:
 	print("PISHTAZ_GRAPHICS_PROFILE_CHANGED profile=%s" % PROFILE_NAMES[_quality_index])
 
 
+func apply_mobile_runtime_profile(force_mobile: bool = false) -> void:
+	if not _mobile and not force_mobile:
+		return
+	_mobile = true
+	_apply_profile()
+
+
 func _process(delta: float) -> void:
 	if not _mobile or _quality_index != QualityProfile.AUTO or delta <= 0.0:
 		return
