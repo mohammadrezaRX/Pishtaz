@@ -7,6 +7,7 @@ const GRID_RESOLUTION := 65
 const COLLISION_GRID_RESOLUTION := int(CHUNK_SIZE) + 1
 const CHUNK_COUNT := 4
 const TOWN_PAD_FADE_WIDTH := 30.0
+const DRIVABLE_SURFACE_FRICTION := 0.92
 
 var _broad_noise := FastNoiseLite.new()
 var _detail_noise := FastNoiseLite.new()
@@ -248,9 +249,9 @@ func _build_chunk(chunk_x: int, chunk_z: int) -> void:
 	var terrain_body := StaticBody3D.new()
 	terrain_body.name = "TerrainChunk_%d_%d" % [chunk_x, chunk_z]
 	terrain_body.position = Vector3(center_x, 0.0, center_z)
-	terrain_body.set_meta("surface_friction", 0.68)
+	terrain_body.set_meta("surface_friction", DRIVABLE_SURFACE_FRICTION)
 	var physics_material := PhysicsMaterial.new()
-	physics_material.friction = 0.68
+	physics_material.friction = DRIVABLE_SURFACE_FRICTION
 	physics_material.rough = true
 	terrain_body.physics_material_override = physics_material
 	add_child(terrain_body)
