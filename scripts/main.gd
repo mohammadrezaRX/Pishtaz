@@ -4,6 +4,8 @@ const ROAD_LENGTH := 380.0
 const ROAD_WIDTH := 22.0
 const ROAD_ASPHALT_TILE_SIZE := 19.0
 const GRASS_TEXTURE_TILE_SIZE := 40.0
+const CITY_SIDE_ROAD_X := [-82.0, 82.0]
+const CITY_CROSS_STREET_Z := [-96.5, -26.5, 43.5, 113.5]
 
 var player: RigidBody3D
 var follow_camera: Camera3D
@@ -375,6 +377,21 @@ func _build_ground() -> void:
 	terrain_generator.set_texture_scale(GRASS_TEXTURE_TILE_SIZE)
 
 
+func _get_main_road_curb_segments() -> Array[Vector2]:
+	var segments: Array[Vector2] = []
+	var cursor := -ROAD_LENGTH * 0.5
+	for junction_value in CITY_CROSS_STREET_Z:
+		var junction_z := float(junction_value)
+		var opening_start := junction_z - 4.5
+		if opening_start > cursor:
+			segments.append(Vector2((cursor + opening_start) * 0.5, opening_start - cursor))
+		cursor = junction_z + 4.5
+	var road_end := ROAD_LENGTH * 0.5
+	if road_end > cursor:
+		segments.append(Vector2((cursor + road_end) * 0.5, road_end - cursor))
+	return segments
+
+
 func _build_road() -> void:
 	var road := StaticBody3D.new()
 	road.name = "AsphaltRoad"
@@ -397,11 +414,7 @@ func _build_road() -> void:
 	surface.material_override = asphalt_material
 	road.add_child(surface)
 	# Ten-metre openings align with the two seven-metre cross streets.
-	var curb_segments := [
-		Vector2(-119.5, 141.0),
-		Vector2(26.0, 130.0),
-		Vector2(145.5, 89.0)
-	]
+	var curb_segments := _get_main_road_curb_segments()
 	for side in [-1.0, 1.0]:
 		for segment in curb_segments:
 			_add_static_box(
@@ -428,37 +441,54 @@ func _build_road() -> void:
 		)
 
 func _build_city_streets() -> void:
-	# Two short cross streets connect the residential rows to the main avenue.
-	# They occupy the gaps between alternating house rows and reuse asphalt PBR.
+	# A connected neighbourhood grid: parallel collector streets link residential
+	# blocks to four cross streets and the main avenue.
 	var street_material := asphalt_material.duplicate() as StandardMaterial3D
-	street_material.uv1_scale = Vector3(84.0 / ROAD_ASPHALT_TILE_SIZE, 7.0 / ROAD_ASPHALT_TILE_SIZE, 1.0)
-	var street_positions := [-44.0, 96.0]
-	for index in range(street_positions.size()):
-		var z := float(street_positions[index])
+	street_material.uv1_scale = Vector3(1.0, 340.0 / ROAD_ASPHALT_TILE_SIZE, 1.0)
+	for side_index in range(CITY_SIDE_ROAD_X.size()):
+		var x := float(CITY_SIDE_ROAD_X[side_index])
 		var street := StaticBody3D.new()
-		street.name = "CityCrossStreet_%02d" % (index + 1)
-		street.position = Vector3(0.0, 0.0, z)
+		street.name = "CitySideStreet_%02d" % (side_index + 1)
+		street.position = Vector3(x, 0.0, 0.0)
 		street.set_meta("surface_friction", 1.08)
 		var physics := PhysicsMaterial.new()
 		physics.friction = 1.0
 		street.physics_material_override = physics
-
-		# The main avenue already owns the central eleven-metre span. Build
-		# matching west/east halves so intersections share one surface and collider.
+		var collision := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(8.0, 0.24, 340.0)
+		collision.shape = shape
+		street.add_child(collision)
+		var surface := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(8.0, 340.0)
+		surface.mesh = plane
+		surface.position.y = 0.125
+		surface.material_override = street_material
+		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		street.add_child(surface)
+		add_child(street)
+	for street_index in range(CITY_CROSS_STREET_Z.size()):
+		var z := float(CITY_CROSS_STREET_Z[street_index])
+		var street := StaticBody3D.new()
+		street.name = "CityCrossStreet_%02d" % (street_index + 1)
+		street.position.z = z
+		street.set_meta("surface_friction", 1.08)
+		var physics := PhysicsMaterial.new()
+		physics.friction = 1.0
+		street.physics_material_override = physics
 		for side in [-1.0, 1.0]:
-			var segment_center_x: float = float(side) * 53.0
+			var segment_width := 139.0
+			var segment_center_x := float(side) * (11.0 + segment_width * 0.5)
 			var collision := CollisionShape3D.new()
-			collision.name = "CollisionShape3D_West" if side < 0.0 else "CollisionShape3D_East"
 			var shape := BoxShape3D.new()
-			shape.size = Vector3(84.0, 0.24, 7.0)
+			shape.size = Vector3(segment_width, 0.24, 8.0)
 			collision.shape = shape
 			collision.position.x = segment_center_x
 			street.add_child(collision)
-
 			var surface := MeshInstance3D.new()
-			surface.name = "AsphaltPBRSurface_West" if side < 0.0 else "AsphaltPBRSurface_East"
 			var plane := PlaneMesh.new()
-			plane.size = Vector2(84.0, 7.0)
+			plane.size = Vector2(segment_width, 8.0)
 			surface.mesh = plane
 			surface.position = Vector3(segment_center_x, 0.125, 0.0)
 			surface.material_override = street_material
@@ -478,11 +508,7 @@ func _build_road_markings() -> void:
 	parking_mesh.size = Vector3(0.12, 0.025, 1.0)
 	var parking_transforms: Array[Transform3D] = []
 	# Match the curb openings so longitudinal markings stop at each junction.
-	var road_segments := [
-		Vector2(-119.5, 141.0),
-		Vector2(26.0, 130.0),
-		Vector2(145.5, 89.0)
-	]
+	var road_segments := _get_main_road_curb_segments()
 	for side in [-1.0, 1.0]:
 		for segment in road_segments:
 			var segment_basis := Basis().scaled(Vector3(1.0, 1.0, segment.y))
@@ -496,7 +522,12 @@ func _build_road_markings() -> void:
 	var dash_transforms: Array[Transform3D] = []
 	for z in range(-175, 176, 14):
 		var dash_z := float(z)
-		if absf(dash_z + 44.0) <= 7.0 or absf(dash_z - 96.0) <= 7.0:
+		var near_junction := false
+		for junction_value in CITY_CROSS_STREET_Z:
+			if absf(dash_z - float(junction_value)) <= 7.0:
+				near_junction = true
+				break
+		if near_junction:
 			continue
 		dash_transforms.append(Transform3D(Basis(), Vector3(0.0, 0.137, dash_z)))
 	_add_multimesh_batch("CenterLaneMarkingBatch", dash_mesh, line, dash_transforms)
@@ -506,11 +537,33 @@ func _build_road_markings() -> void:
 	var bay_transforms: Array[Transform3D] = []
 	for z in range(-145, 146, 48):
 		var bay_z := float(z)
-		if absf(bay_z + 44.0) <= 7.0 or absf(bay_z - 96.0) <= 7.0:
+		var near_junction := false
+		for junction_value in CITY_CROSS_STREET_Z:
+			if absf(bay_z - float(junction_value)) <= 7.0:
+				near_junction = true
+				break
+		if near_junction:
 			continue
 		for side in [-1.0, 1.0]:
 			bay_transforms.append(Transform3D(Basis(), Vector3(side * 7.35, 0.138, bay_z)))
 	_add_multimesh_batch("ParkingBayMarkingBatch", bay_mesh, line, bay_transforms)
+
+	# Dashed centre lines make the new side and cross streets read as connected roads.
+	var local_dash_mesh := BoxMesh.new()
+	local_dash_mesh.size = Vector3(0.13, 0.024, 3.5)
+	var local_dash_transforms: Array[Transform3D] = []
+	for road_x_value in CITY_SIDE_ROAD_X:
+		var road_x := float(road_x_value)
+		for z in range(-164, 165, 12):
+			local_dash_transforms.append(Transform3D(Basis(), Vector3(road_x, 0.137, float(z))))
+	for junction_value in CITY_CROSS_STREET_Z:
+		var junction_z := float(junction_value)
+		for x in range(-140, 141, 12):
+			var road_x := float(x)
+			if absf(road_x) < 18.0 or absf(absf(road_x) - 82.0) < 7.0:
+				continue
+			local_dash_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(road_x, 0.137, junction_z)))
+	_add_multimesh_batch("NeighbourhoodRoadCenterMarkings", local_dash_mesh, line, local_dash_transforms)
 
 func _build_roadside_props() -> void:
 	# Street lights remain as lightweight utility geometry until a matching
