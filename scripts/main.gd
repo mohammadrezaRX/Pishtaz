@@ -34,6 +34,7 @@ func _ready() -> void:
 	_build_parked_cars()
 	_build_roadside_props()
 	WORLD_GRAPHICS.build_city(self, concrete_material)
+	WORLD_GRAPHICS.build_vegetation(self)
 	_build_player()
 	_build_camera()
 	_build_hud()
@@ -366,19 +367,32 @@ func _build_roadside_props() -> void:
 		trunk_transforms.append(Transform3D(Basis(), tree_position + Vector3(0.0, 1.4, 0.0)))
 	_add_multimesh_batch("RoadsideTreeTrunkBatch", trunk_mesh, trunk_material, trunk_transforms)
 
-	for layer in range(3):
-		var crown_mesh := CylinderMesh.new()
-		crown_mesh.top_radius = 0.04
-		crown_mesh.bottom_radius = 1.35 - float(layer) * 0.18
-		crown_mesh.height = 2.35
-		var spread := 1.0 - float(layer) * 0.12
-		var crown_transforms: Array[Transform3D] = []
-		for tree_position in tree_positions:
-			var crown_position := tree_position + Vector3(0.0, 2.75 + float(layer) * 0.62, 0.0)
-			var crown_basis := Basis().scaled(Vector3(spread, 1.0, spread))
-			crown_transforms.append(Transform3D(crown_basis, crown_position))
-		var crown_material: Material = foliage_material if layer != 1 else foliage_light_material
-		_add_multimesh_batch("RoadsideTreeCanopy%dBatch" % layer, crown_mesh, crown_material, crown_transforms)
+	var crown_mesh := SphereMesh.new()
+	crown_mesh.radius = 1.0
+	crown_mesh.height = 2.0
+	crown_mesh.radial_segments = 10
+	crown_mesh.rings = 6
+	var dark_crowns: Array[Transform3D] = []
+	var light_crowns: Array[Transform3D] = []
+	var tree_rng := RandomNumberGenerator.new()
+	tree_rng.seed = 44127
+	for tree_position in tree_positions:
+		for cluster_index in range(6):
+			var angle := float(cluster_index) * TAU / 5.0 + tree_rng.randf_range(-0.2, 0.2)
+			var offset := Vector3.ZERO
+			if cluster_index > 0:
+				offset = Vector3(cos(angle) * 0.78, tree_rng.randf_range(-0.12, 0.42), sin(angle) * 0.78)
+			var size := tree_rng.randf_range(0.78, 1.08)
+			var crown_transform := Transform3D(
+				Basis().scaled(Vector3(size * 1.12, size, size * 1.12)),
+				tree_position + Vector3(0.0, 3.35, 0.0) + offset
+			)
+			if cluster_index % 3 == 0:
+				light_crowns.append(crown_transform)
+			else:
+				dark_crowns.append(crown_transform)
+	_add_multimesh_batch("RoadsideTreeCanopyDarkBatch", crown_mesh, foliage_material, dark_crowns)
+	_add_multimesh_batch("RoadsideTreeCanopyLightBatch", crown_mesh, foliage_light_material, light_crowns)
 
 	var lamp_positions: Array[Vector3] = []
 	for i in range(7):
