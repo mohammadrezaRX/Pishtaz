@@ -549,14 +549,14 @@ func _build_city_sidewalks() -> void:
 	sidewalk_physics.friction = 0.86
 	collision_body.physics_material_override = sidewalk_physics
 	add_child(collision_body)
-	const SIDEWALK_CENTER_Y := 0.205
+	var sidewalk_center_y := 0.205
 
 	# Main avenue sidewalks sit directly beyond the existing concrete shoulders.
 	for side in [-1.0, 1.0]:
 		for segment in _get_main_road_curb_segments():
 			_queue_sidewalk_segment(
 				sidewalk_transforms, collision_body,
-				Vector3(float(side) * 15.55, SIDEWALK_CENTER_Y, segment.x),
+				Vector3(float(side) * 15.55, sidewalk_center_y, segment.x),
 				segment.y
 			)
 
@@ -566,7 +566,7 @@ func _build_city_sidewalks() -> void:
 		for segment in _get_collector_road_segments():
 			_queue_sidewalk_segment(
 				sidewalk_transforms, collision_body,
-				Vector3(float(side) * 87.4, SIDEWALK_CENTER_Y, segment.x),
+				Vector3(float(side) * 87.4, sidewalk_center_y, segment.x),
 				segment.y
 			)
 
@@ -584,7 +584,7 @@ func _build_city_sidewalks() -> void:
 			for segment in cross_segments:
 				_queue_sidewalk_segment(
 					sidewalk_transforms, collision_body,
-					Vector3(segment.x, SIDEWALK_CENTER_Y, junction_z + float(side) * 5.4),
+					Vector3(segment.x, sidewalk_center_y, junction_z + float(side) * 5.4),
 					segment.y,
 					true
 				)
