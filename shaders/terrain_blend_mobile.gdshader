@@ -5,6 +5,8 @@ uniform sampler2D grass_albedo : source_color, repeat_enable;
 uniform sampler2D soil_albedo : source_color, repeat_enable;
 uniform sampler2D leaf_mud_albedo : source_color, repeat_enable;
 uniform sampler2D rock_albedo : source_color, repeat_enable;
+uniform sampler2D grass_normal : hint_normal, repeat_enable;
+uniform sampler2D rock_normal : hint_normal, repeat_enable;
 
 uniform float texture_scale = 0.075;
 varying vec3 world_position;
@@ -32,6 +34,23 @@ void vertex() {
 	terrain_weights = vec4(grass_weight, mud_weight, leaf_weight, rock_weight) / weight_sum;
 }
 
+float hash_noise(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+float value_noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 blend = fract(p);
+	blend = blend * blend * (3.0 - 2.0 * blend);
+	float a = hash_noise(cell);
+	float b = hash_noise(cell + vec2(1.0, 0.0));
+	float c = hash_noise(cell + vec2(0.0, 1.0));
+	float d = hash_noise(cell + vec2(1.0, 1.0));
+	return mix(mix(a, b, blend.x), mix(c, d, blend.x), blend.y);
+}
+
 void fragment() {
 	vec2 uv = world_position.xz * texture_scale;
 	// Keep the same four-layer color blend as desktop while removing twelve
@@ -48,10 +67,24 @@ void fragment() {
 	float leaf_weight = terrain_weights.z;
 	float rock_weight = terrain_weights.w;
 
-	ALBEDO = grass_color * grass_weight
+	vec3 blended_color = grass_color * grass_weight
 		+ soil_color * mud_weight
 		+ leaf_mud_color * leaf_weight
 		+ rock_color * rock_weight;
-	ROUGHNESS = 0.94;
+
+	// Broad, smooth world-space variation breaks up the repeated 1K material
+	// tiles without another texture lookup or visible procedural noise pattern.
+	float macro_variation = value_noise(world_position.xz * 0.035);
+	float fine_variation = value_noise(world_position.xz * 0.21);
+	float color_variation = 0.91 + macro_variation * 0.10 + fine_variation * 0.035;
+	ALBEDO = blended_color * color_variation;
+
+	// Two selective normal reads recover real surface relief on grass and rock
+	// while avoiding the twelve per-pixel PBR reads of the desktop four-layer path.
+	vec3 grass_normal_sample = texture(grass_normal, uv).rgb * 2.0 - 1.0;
+	vec3 rock_normal_sample = texture(rock_normal, uv).rgb * 2.0 - 1.0;
+	vec3 blended_normal = normalize(mix(grass_normal_sample, rock_normal_sample, rock_weight));
+	NORMAL_MAP = blended_normal * 0.5 + 0.5;
+	ROUGHNESS = mix(0.93, 0.80, rock_weight);
 	SPECULAR = 0.16;
 }
