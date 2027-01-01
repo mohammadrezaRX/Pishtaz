@@ -62,6 +62,10 @@ var _render_scale := 1.0
 var _shadow_distance := 84.0
 var _average_fps := 0.0
 var _average_cpu_ms := 0.0
+var _average_frame_ms := 0.0
+var _p95_frame_ms := 0.0
+var _worst_frame_ms := 0.0
+var _frame_time_samples := PackedFloat32Array()
 var _window_seconds := 0.0
 var _window_frames := 0
 var _cpu_time_sum := 0.0
@@ -128,6 +132,7 @@ func _process(delta: float) -> void:
 		return
 	_window_seconds += delta
 	_window_frames += 1
+	_frame_time_samples.append(delta * 1000.0)
 	_cpu_time_sum += (
 		Performance.get_monitor(Performance.TIME_PROCESS)
 		+ Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
@@ -135,19 +140,41 @@ func _process(delta: float) -> void:
 	if _window_seconds < 2.0:
 		return
 	_average_fps = float(_window_frames) / maxf(_window_seconds, 0.001)
+	_average_frame_ms = 1000.0 / maxf(_average_fps, 0.001)
 	_average_cpu_ms = _cpu_time_sum * 1000.0 / maxf(float(_window_frames), 1.0)
+	if not _frame_time_samples.is_empty():
+		var sorted_frame_times: PackedFloat32Array = _frame_time_samples.duplicate()
+		sorted_frame_times.sort()
+		var p95_index := clampi(
+			ceili(float(sorted_frame_times.size() - 1) * 0.95),
+			0,
+			sorted_frame_times.size() - 1
+		)
+		_p95_frame_ms = sorted_frame_times[p95_index]
+		_worst_frame_ms = sorted_frame_times[sorted_frame_times.size() - 1]
 	_evaluate_adaptive_quality()
 	_window_seconds = 0.0
 	_window_frames = 0
 	_cpu_time_sum = 0.0
+	_frame_time_samples.clear()
 
 
 func _evaluate_adaptive_quality() -> void:
 	# Resolution is adjusted only when the main-thread workload is not already
 	# consuming the frame budget. This avoids blurring the whole image to hide
 	# a CPU/physics bottleneck that lower resolution cannot solve.
-	var likely_gpu_limited := _average_fps < 57.0 and _average_cpu_ms < 12.5
-	var comfortably_running := _average_fps >= 60.0 and _average_cpu_ms < 12.5
+	var target_frame_ms := 1000.0 / maxf(float(Engine.max_fps), 60.0)
+	var cpu_headroom_limit := target_frame_ms * 0.70
+	var likely_gpu_limited := (
+		_average_fps < float(Engine.max_fps) * 0.95
+		and _p95_frame_ms > target_frame_ms * 1.12
+		and _average_cpu_ms < cpu_headroom_limit
+	)
+	var comfortably_running := (
+		_average_fps >= float(Engine.max_fps) * 0.98
+		and _p95_frame_ms < target_frame_ms * 0.92
+		and _average_cpu_ms < cpu_headroom_limit
+	)
 	if likely_gpu_limited:
 		_slow_windows += 1
 		_stable_windows = 0
@@ -171,8 +198,8 @@ func _evaluate_adaptive_quality() -> void:
 			_sun.directional_shadow_max_distance = _shadow_distance
 			_adaptive_status = "GPU pressure; shadow distance reduced"
 		if not is_equal_approx(previous_scale, _render_scale) or _shadow_distance > 52.0:
-			print("PISHTAZ_ADAPTIVE_QUALITY fps=%.1f cpu_ms=%.2f scale=%.2f shadows=%.0fm" % [
-				_average_fps, _average_cpu_ms, _render_scale, _shadow_distance
+			print("PISHTAZ_ADAPTIVE_QUALITY fps=%.1f p95_ms=%.2f cpu_ms=%.2f scale=%.2f shadows=%.0fm" % [
+				_average_fps, _p95_frame_ms, _average_cpu_ms, _render_scale, _shadow_distance
 			])
 		_slow_windows = 0
 	elif _stable_windows >= 3:
@@ -190,8 +217,8 @@ func _evaluate_adaptive_quality() -> void:
 			)
 			_viewport.scaling_3d_scale = _render_scale
 		if not is_equal_approx(previous_scale, _render_scale):
-			print("PISHTAZ_ADAPTIVE_QUALITY_RECOVER fps=%.1f scale=%.2f shadows=%.0fm" % [
-				_average_fps, _render_scale, _shadow_distance
+			print("PISHTAZ_ADAPTIVE_QUALITY_RECOVER fps=%.1f p95_ms=%.2f scale=%.2f shadows=%.0fm" % [
+				_average_fps, _p95_frame_ms, _render_scale, _shadow_distance
 			])
 		_stable_windows = 0
 		_adaptive_status = "headroom; quality recovering"
@@ -224,11 +251,14 @@ func _apply_profile() -> void:
 
 
 func get_debug_summary() -> String:
-	return "Graphics: %s | scale %.2f | shadows %.0fm\nFPS avg %.1f | CPU %.1f ms | %s" % [
+	return "Graphics: %s | scale %.2f | shadows %.0fm\nFPS avg %.1f | frame avg %.2f ms | p95 %.2f ms | max %.2f ms | CPU %.1f ms | %s" % [
 		PROFILE_NAMES[_quality_index],
 		_render_scale,
 		_shadow_distance,
 		_average_fps,
+		_average_frame_ms,
+		_p95_frame_ms,
+		_worst_frame_ms,
 		_average_cpu_ms,
 		_adaptive_status
 	]
